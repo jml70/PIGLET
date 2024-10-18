@@ -1,0 +1,197 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%
+% perform Kriging reconstruction of turbulent channel flow
+addpath([pwd '/../shenfun']);
+addpath([pwd '/../misc']);
+addpath([pwd '/fastspcol']);
+
+%% input parameters
+src_dir         = 'L:\shenfun\Re180\';
+if isunix
+    src_dir     = '/scratch/jml1g18/tcf/Re180/';
+end
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+
+%correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
+%recon_pat       = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
+
+correl_pat      = '%s/downsample%dx/noise0/CFC_50000_60000_500_PSD.mat';
+%correl_pat      = '%s/downsample%dx/../CFC_50000_60000_500_REF.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-500-PSD.mat';
+
+n_downsample    = 2;       % factor by which to downsample particles
+
+n_modes_max     = 50000;    % maximum number of modes for reconstruction
+font_size       = 20;
+
+trecon          = 50000;    % timesteps to perform reconstructions for
+subdomain_range = 1:72;%reshape(1:72, 6, []);% : 72;
+slurm_task_id   = getenv('SLURM_ARRAY_TASK_ID');
+if ~isempty(slurm_task_id)
+    slurm_task_id   = str2double(slurm_task_id);
+    slurm_chunk_size= 1;
+    if ~isempty(getenv('SLURM_ARRAY_CHUNK_SIZE'))
+        slurm_chunk_size= str2double(getenv('SLURM_ARRAY_CHUNK_SIZE'));
+    end
+    subdomain_range = reshape(subdomain_range, [], slurm_chunk_size);
+    subdomain_range = subdomain_range(slurm_task_id,:);
+else
+    subdomain_range = subdomain_range(1);
+end
+if ~isempty(getenv('DOWNSAMPLE'))
+    n_downsample = str2num(getenv('DOWNSAMPLE'));
+end
+
+%% start parallel pool
+pool            = gcp('nocreate');
+if isempty(pool)
+    pool        = parpool('Threads');
+end
+
+%% load correlation from file
+correl_file     = sprintf(correl_pat, src_dir, n_downsample);
+fprintf('loading twopoint correlation from %s\n', correl_file);
+if exist('correlation', 'var') == 0
+    fs              = load(correl_file);
+    correlation     = fs.correlation;
+    clear fs;
+else
+    warning('using previously loaded correlation object');
+end
+
+%% iterate over timestep and subdomain
+for tstep = trecon
+    %% iterate over subdomains
+    for s = subdomain_range
+        %% load input
+        input_file      = sprintf(input_pat, src_dir, n_downsample, tstep, s);
+        fprintf('t=%6d, s=%3d\n', tstep, s);
+        fprintf('   loading particle cloud: %s\n', input_file);
+        ds              = load(input_file);
+        ds.correl_file  = correl_file;% save which correlation object was used for Kriging
+
+        %% differentiate trajectory
+        assert(length(ds.xp) == 2);
+        n_p0            = size(ds.xp{1}, 2);
+        ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
+        ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
+
+        %% define grid for reconstruction
+        % use x1 grid defined by correlation object
+        %ds.x1vec        = correlation.x1vec;
+        ds.x1vec        = linspace(-1,0,length(correlation.x1vec));
+        ds.x2vec        = ds.x2ref;
+        ds.x3vec        = ds.x3ref;
+        [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
+        n_grid          = size(x1m);
+        ximat           = [x1m(:) x2m(:) x3m(:)].';
+
+        %% reconstruct
+        fprintf('   kriging reconstruction:\n');
+        t_interp = tic;
+        ui_recon = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1);
+        ui_recon = reshape(ui_recon, [3 n_grid]);
+        ui_recon = permute(ui_recon, [2 3 4 1]);
+        toc(t_interp);
+        % save in structure
+        ds.ui_recon = ui_recon;
+
+        %% save reconstruction to file
+        recon_file      = sprintf(recon_pat, src_dir, n_downsample, trecon, s);
+        fprintf('   saving reconstruction to %s\n', recon_file);
+        recon_dir       = fileparts(recon_file);
+        if exist(recon_dir, 'dir') == 0
+            mkdir(recon_dir);
+        end
+        save(recon_file, '-struct', 'ds');
+    end
+end
+
+if isunix
+    return;
+end
+%% interpolate reference on reconstruction grid
+xp_sel=ds.xp{1};
+up_sel=ds.up{1};
+x1vec=ds.x1vec;
+x2vec=ds.x2vec;
+x3vec=ds.x3vec;
+[x1m,x2m,x3m]   = ndgrid(x1vec, x2vec, x3vec);
+ui_ref = zeros(size(ui_recon));
+for c=1:3
+    ui_ref(:,:,:,c) = interpn(ds.x1ref, ds.x2ref, ds.x3ref, ds.ui_ref(:,:,:,c), x1m, x2m, x3m, 'spline');
+end
+ui_error = ui_recon-ui_ref;
+ui_error_profile=squeeze(sqrt(var(ui_error,[],[2 3])));
+
+%% display reconstruction in 3D
+figure(1);
+clf;
+scale=0.05;
+plot3(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), 'ko', 'markerfacecolor', 'k', 'markersize', 4);
+hold on;
+quiver3sc(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), ...
+    up_sel(1,:), up_sel(2,:), up_sel(3,:), scale, 'k-');
+
+c = 1;
+h_slice = slicen(x1vec, x2vec, x3vec, ui_recon(:,:,:,c), x1vec([1 end]), x2vec(end), x3vec(end));
+set(h_slice, 'EdgeColor', 'k', 'FaceColor', 'interp');
+
+axis equal xy;
+xlim(x1vec([1 end]));
+ylim(x2vec([1 end]));
+zlim(x3vec([1 end]));
+view(30,-60);
+camup([1 0 0]);
+box on;
+xlabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
+zlabel('$z/h$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+cb=colorbar;
+caxis([-1 1]*.1);
+colormap(redblue);
+title(cb,'$v/U_b$', 'interpreter', 'latex', 'fontsize', font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+
+%% display slice in 2D
+figure(2);
+clf;
+c = 2;
+ix3=find(x3vec==0);
+scale=.05;
+bg = ui_error(:,:,ix3,c);
+
+% background
+h = pcolor(x2vec, x1vec, bg);
+set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+hold on;
+% reconstructed vectors
+quiversc(x2m(:,:,ix3), x1m(:,:,ix3), ui_recon(:,:,ix3,2), ui_recon(:,:,ix3,1), scale, 'r-');
+% reference vectors
+quiversc(x2m(:,:,ix3), x1m(:,:,ix3), ui_ref(:,:,ix3,2), ui_ref(:,:,ix3,1), scale, 'k-');
+% data points
+plot(xp_sel(2,:), xp_sel(1,:), 'ro', 'markerfacecolor', 'r', 'markersize', 4);
+%quiversc(xp_sel(2,:), xp_sel(1,:), up_sel(2,:), up_sel(1,:), scale, 'r');
+
+axis equal tight xy;
+cb=colorbar;
+colormap(redblue);
+caxis([-1 1]*0.2);
+xlim(x2vec([1 end]));
+ylim(x1vec([1 end]));
+title(cb,'$\Delta u/U_b$', 'interpreter', 'latex', 'fontsize', font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+
+ylabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
+title('Reconstruction Error', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+
+%% plot error profile
+figure(3);
+clf;
+plot(x1vec, ui_error_profile, '-');
+set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
+xlabel('$y/h$','interpreter','latex','fontsize',font_size);
+ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fontsize',font_size);

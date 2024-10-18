@@ -1,0 +1,186 @@
+addpath([pwd '/../misc/']);
+
+%% input parameters
+src_dir             = 'L:\shenfun\Re180\';
+simname             = 'Re180_128_192_192';
+%recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-ref.mat';
+
+downsample          = 2;
+tstep               = 50000;
+sampleid            = 2;%46;26;41;46;72;
+
+font_size           = 28;
+fig_offset          = 10;
+
+%% load reconstruction
+src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);
+fprintf('loading reconstruction from %s\n', src_file);
+fs                  = load(src_file);
+x1ref               = fs.x1ref;
+x2ref               = fs.x2ref;
+x3ref               = fs.x3ref;
+xp                  = fs.xp{1};
+up                  = fs.up{1};
+flow                = fs.flow;
+domain_lim          = fs.domain_lim;
+
+if ~isfield(fs, 'x1vec')
+    x1vec=linspace(-1,0,length(x1ref));
+    x2vec=x2ref;
+    x3vec=x3ref;
+else
+    x1vec           = fs.x1vec;
+    x2vec           = fs.x2vec;
+    x3vec           = fs.x3vec;
+end
+
+n_p_recon           = size(xp,2);
+n_grid              = [length(x1vec) length(x2vec) length(x3vec)];
+[x1m,x2m,x3m]       = ndgrid(x1vec,x2vec,x3vec);
+
+if isfield(fs, 'ui_recon')
+    ui_recon        = fs.ui_recon;
+else
+    ui_recon        = zeros([n_grid 3]);
+end
+
+%% interpolate reference
+ui_ref              = zeros([n_grid 3]);
+for c = 1 : 3
+    ui_ref(:,:,:,c) = interpn(x1ref, x2ref, x3ref, fs.ui_ref(:,:,:,c), x1m, x2m, x3m, 'spline');
+end
+ui_error            = ui_recon-ui_ref;
+ui_error_profile    =squeeze(sqrt(var(ui_error,[],[2 3])));
+
+%% evaluate velocity gradients
+V               = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec, ...
+    'ux', ui_recon(:,:,:,1), 'uy', ui_recon(:,:,:,2), 'uz', ui_recon(:,:,:,3));
+Vref            = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec, ...
+    'ux', ui_ref(:,:,:,1), 'uy', ui_ref(:,:,:,2), 'uz', ui_ref(:,:,:,3));
+
+V               = gradient_fun(V, @gradient_o2, {'QA', 'QW'});
+Vref            = gradient_fun(Vref, @gradient_o2, {'QA', 'QW'});
+                    
+%% display reconstruction in 3D
+figure(fig_offset+1);
+clf;
+rng         = 1:min(2000,n_p_recon);
+c           = 1;
+showslice   = true; % show slice
+showslicevec= true;
+showpart    = false; % show particle cloud with vectors
+showsurf    = true; % show isosurfaces
+r1slice     = [];
+r2slice     = 3:8:n_grid(2);
+r3slice     = [n_grid(3)];
+
+Vplot       = V;
+u_hat       = Vplot.ux / flow.u_tau;
+omega_hat   = squeeze(Vplot.omega(c,:,:,:)) * flow.tau_nu;
+enst_hat    = Vplot.QA*4 * flow.tau_nu^2;
+c_lim       = [-1 1]*1.5;%[0 1.2];
+cmap        = brewermap(64,'RdBu');1-inferno;%
+
+colormap(gca, cmap);
+clim(c_lim);
+hold on;
+
+if showpart
+    %h_scat = scatter3(xp(1,rng), xp(2,rng), xp(3,rng), 12*ones(size(rng)), up(c,rng)/flow.u_tau);
+    %set(h_scat,'MarkerFaceColor','flat');
+    mcolor=[0 0 0]*.8;
+    h_scat = plot3(xp(1,rng), xp(2,rng), xp(3,rng), 'o', 'color', mcolor, 'markerfacecolor', mcolor, 'markersize', 4);    
+    scale=0.05;
+    hquiv = quiver3(xp(1,rng), xp(2,rng), xp(3,rng), ...
+        up(1,rng)*scale, up(2,rng)*scale, up(3,rng)*scale, 0, 'k');
+    set(hquiv, 'LineWidth', 1)
+    %scale=3e-3;
+    %quiverC3D(xp(1,rng), xp(2,rng), xp(3,rng), ...
+    %    up(1,rng)/flow.u_tau, up(2,rng)/flow.u_tau, up(3,rng)/flow.u_tau, scale, 'CLim', c_lim, 'LineWidth', 1);
+end
+
+% slice of velocity field
+if showslice
+    h_slice = slicen(x1vec, x2vec, x3vec, u_hat, x1vec(r1slice), x2vec(r2slice), x3vec(r3slice));
+    set(h_slice, 'EdgeColor', 'none', 'FaceColor', 'interp');
+end
+
+% vectors on velocity field slices
+if showslicevec
+    % slices in x-z plane
+    r1=1:1:n_grid(1);
+    r2=r2slice;
+    r3=1:1:n_grid(3);
+    scale=.25;
+    hquiv_xz = quiver3(x1m(r1,r2,r3),x2m(r1,r2,r3),x3m(r1,r2,r3),...
+        scale*Vplot.ux(r1,r2,r3), 0*Vplot.uy(r1,r2,r3), scale*Vplot.uz(r1,r2,r3), ...
+        0, 'k');
+    % slices in x-y plane
+    scale=.05;
+    r1=1:1:n_grid(1);
+    r2=1:1:n_grid(2);
+    r3=r3slice;
+    hquiv_xy = quiver3(x1m(r1,r2,r3),x2m(r1,r2,r3),x3m(r1,r2,r3),...
+        scale*Vplot.ux(r1,r2,r3), scale*Vplot.uy(r1,r2,r3), 0*Vplot.uz(r1,r2,r3), ...
+        0, 'k');
+    %
+    set([hquiv_xy, hquiv_xz],'LineWidth',1);
+end
+
+if showsurf
+    enst_max  = max(enst_hat, [], 'all');  
+    enst_levels= [.03];%[.2 .5]* enst_max;
+    h_surf  = [];
+    for n = 1 : length(enst_levels)
+        fv      = isosurfacend(x1m, x2m, x3m, enst_hat, enst_levels(n));
+        fv_caps = isocapsnd(x1m, x2m, x3m, enst_hat, enst_levels(n));
+        n_verts = size(fv.vertices,1);
+        nc      = isocolorsnd(x1m, x2m, x3m, u_hat, fv.vertices);
+        h_surf(n) = patch(fv, 'FaceColor', 'interp', ...
+            'EdgeColor', 'none', ...
+            'FaceVertexCData', nc);
+        patch(fv_caps, 'EdgeColor', 'none', 'FaceColor', [.2 .2 .2]);
+    end
+end
+
+% wall boundary patch
+patch(domain_lim(1,[1 1 1 1]), domain_lim([1 1 2 2],2), domain_lim([1 2 2 1],3), [1 1 1]*.5)
+%patch(domain_lim(1,[1 1 2 2]), domain_lim([1 2 2 1],2), domain_lim([2 2 2 2],3), [1 1 1]*.5)
+
+
+axis equal xy;
+axis(domain_lim(:))
+clim(c_lim);
+
+view(40,-60);
+%view(90,-90);
+camup([1 0 0]);
+box on;
+xlabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
+zlabel('$z/h$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+
+
+%cmap        = redblue;% brewermap(64, 'PRGn');
+
+cb=colorbar;
+title(cb,'$v^+$', 'interpreter', 'latex', 'fontsize', font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+set(gcf,'color','w');
+
+camlight headlight;
+%camlight(30,-60)
+lighting gouraud;
+
+exportgraphics(gcf, 'ukfluids/tcf_particles.png', 'Resolution', 300);
+
+%% plot error profile
+figure(fig_offset+3);
+clf;
+plot(x1vec, ui_error_profile, '-');%.^2/flow.u_tau^2, '-');
+set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
+xlabel('$y/h$','interpreter','latex','fontsize',font_size);
+ylabel('MSE $\langle\Delta u^2\rangle^+$','interpreter','latex','fontsize',font_size);
