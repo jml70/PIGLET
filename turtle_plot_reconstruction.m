@@ -8,9 +8,9 @@ simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
 recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d.mat';
 
-downsample          = 2;
+downsample          = 32;
 tstep               = 2^14-32;% 8160;
-sampleid            = 4;
+sampleid            = 1;
 
 font_size           = 28;
 fig_offset          = 100;

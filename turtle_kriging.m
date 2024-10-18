@@ -3,7 +3,7 @@
 % perform Kriging reconstruction of Homogeneous isotropic turbulence
 addpath([pwd '/../shenfun']);
 addpath([pwd '/../misc']);
-addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
+makepath;
 
 %% input parameters
 if isunix
@@ -13,11 +13,11 @@ else
 end
 input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
 
-correl_pat          = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
-%correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352.mat';
+%correl_pat          = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
+correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352.mat';
 %correl_pat      = '%s/downsample%dx/../p512_p008128_p008128_eulerian_reference.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-oldcorrel.mat';
-n_downsample    = 2;       % factor by which to downsample particles
+recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-dingsbums.mat';
+n_downsample    = 32;       % factor by which to downsample particles
 
 font_size       = 20;
 
