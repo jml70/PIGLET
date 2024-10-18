@@ -1,1 +1,0 @@
-function blockperm(A, B, C, D)
