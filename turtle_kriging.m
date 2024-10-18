@@ -13,16 +13,16 @@ else
 end
 input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
 
-%correl_pat          = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
+%correl_pat      = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
 correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352.mat';
 %correl_pat      = '%s/downsample%dx/../p512_p008128_p008128_eulerian_reference.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-dingsbums.mat';
-n_downsample    = 32;       % factor by which to downsample particles
+recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d.mat';
+n_downsample    = 2;       % factor by which to downsample particles
 
 font_size       = 20;
 
 n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
-checkoutput     = true;     % check output exists before processing
+checkoutput     = false;     % check output exists before processing
 uncertainty     = false;    % evaluate kriging uncertainty
 cokriging       = false;    % enable co-kriging with vorticity transport eqn
 trecon          = 16352;    % timesteps to perform reconstructions for

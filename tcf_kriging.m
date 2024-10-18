@@ -15,9 +15,9 @@ input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
 %correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
 %recon_pat       = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
 
-correl_pat      = '%s/downsample%dx/noise0/CFC_50000_60000_500_PSD.mat';
+correl_pat      = '%s/downsample%dx/noise0/CFC_50000_60000_500_Weight00.mat';
 %correl_pat      = '%s/downsample%dx/../CFC_50000_60000_500_REF.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-500-PSD.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-dingsbums.mat';
 
 n_downsample    = 2;       % factor by which to downsample particles
 

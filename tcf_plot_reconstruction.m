@@ -6,14 +6,14 @@ src_dir             = 'L:\shenfun\Re180\';
 simname             = 'Re180_128_192_192';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-ref.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-dingsbums.mat';
 
-downsample          = 2;
+downsample          = 32;
 tstep               = 50000;
-sampleid            = 2;%46;26;41;46;72;
+sampleid            = 1;%46;26;41;46;72;
 
 font_size           = 28;
-fig_offset          = 10;
+fig_offset          = 200;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);

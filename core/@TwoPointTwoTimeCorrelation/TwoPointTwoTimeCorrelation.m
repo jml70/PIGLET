@@ -259,16 +259,14 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             EE                  = reshape(EE, [eventsize eventsize]);
             event_var           = max(0, event_var);% ensure positive
 
-            %% replace diagonal with noise contribution
-            warning('hack!');
-            %EE                  = EE + eye(eventsize)*obj.noiseVariance;
-            %noise_var           = ones(eventsize,1)*obj.noiseVariance;
-            %EE_diag             = diag(EE);
-            %EE                  = EE - diag(EE_diag) + diag(event_var);
+            %% add noise contribution on diagonal
+            % replace diagonal with noise contribution
             EE_diag             = diag(EE);
             noise_var           = event_var - EE_diag;
-            mean_noise_var      = mean(abs(noise_var));
-            EE_noisy_energy     = sum(event_var);% represents energy of noisy signal
+            mean_noise_var      = mean(abs(noise_var));% ensure noise variance is non-negative
+            EE_total_energy     = sum(EE_diag);% represents energy of underlying signal
+            EE                  = EE + speye(eventsize)*mean_noise_var;% add spatially uniform noise contribution to diagonal
+            EE_noisy_energy     = trace(EE);% represents energy of noisy signal
 
             %% normalise event
             % normalisation is required when we mix velocity/acceleration
@@ -308,8 +306,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             tic;    
             % truncate modes
             energy_frac     = 0.9999;% aim to recover 99.99% of signal energy
-            n_modes         = find(cumsum(EE_eigs)>trEE*energy_frac, 1, 'first');
-            %n_modes         = find(cumsum(EE_eigs)>EE_noisy_energy*energy_frac, 1, 'first');
+            n_modes         = find(cumsum(EE_eigs)>EE_noisy_energy*energy_frac, 1, 'first');
             if isempty(n_modes)
                 n_modes     = eventsize;
             end
@@ -325,7 +322,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             fprintf('      %0.2f%% of energy captured\n', EE_truncated_energy/EE_total_energy*100);
             fprintf('      solving for whitened event\n');
             
-            Sigma_vec       = EE_eigs(1:n_modes) + mean_noise_var;
+            Sigma_vec       = EE_eigs(1:n_modes);
             U               = U(:,1:n_modes);
             Sigma           = diag(sparse(Sigma_vec));
             assert(all(Sigma_vec>0), 'event variance must be positive');
