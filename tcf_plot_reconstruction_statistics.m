@@ -1,4 +1,5 @@
 addpath([pwd '/../shenfun/'])
+makepath;
 
 %% input parameters
 src_dir                 = 'L:\shenfun\Re180\';

@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % convert Eulerian correlation data to IsotropicTwoPointTwoTimeCorrelation
-addpath([pwd '/fastspcol'])
+makepath;
 %% input parameters
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';

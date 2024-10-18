@@ -3,6 +3,8 @@
 % evaluate statistics of Kriging reconstruction in different turbulent
 % flows
 addpath([pwd '/../shenfun/']);
+makepath;
+
 %% input parameters
 dset            = 'hit';
 if strcmp(dset, 'tcf')

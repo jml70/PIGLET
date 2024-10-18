@@ -1,7 +1,7 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % accumulate training data from ChannelFlowCorrelation objects 
 addpath([pwd '/../shenfun']);
-addpath([pwd '/../L-BFGS-B/Matlab']);
+makepath;
 
 %% input parameters
 if isunix

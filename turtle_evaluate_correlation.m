@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % evaluate two point correlation model
-addpath([pwd '/fastspcol']);
+addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
 sim_dir             = 'L:\turtle\p512';

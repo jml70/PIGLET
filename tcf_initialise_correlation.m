@@ -3,7 +3,7 @@
 % perform Kriging reconstruction of turbulent channel flow
 addpath([pwd '/../shenfun']);
 addpath([pwd '/../misc']);
-addpath([pwd '/../cmcl-nufft/matlab'])
+makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

@@ -3,7 +3,7 @@
 % reconstruct the two point correlation and mean flow from multiple
 % datasets
 addpath([pwd '/../shenfun']);
-addpath([pwd '/../L-BFGS-B/Matlab']);
+makepath;
 
 %% input parameters
 if isunix

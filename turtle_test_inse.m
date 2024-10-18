@@ -1,4 +1,5 @@
 addpath([pwd '/../misc/']);
+makepath;
 
 %% input parameters
 src_dir             = 'L:\turtle\p512';

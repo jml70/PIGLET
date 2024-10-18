@@ -3,7 +3,7 @@
 % perform Kriging reconstruction of Homogeneous isotropic turbulence
 addpath([pwd '/../shenfun']);
 addpath([pwd '/../misc']);
-addpath([pwd '/fastspcol']);
+addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
 if isunix

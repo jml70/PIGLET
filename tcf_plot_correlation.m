@@ -1,4 +1,6 @@
-addpath([pwd '/../shenfun'])
+addpath([pwd '/../shenfun']);
+makepath;
+
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';

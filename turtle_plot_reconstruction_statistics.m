@@ -1,3 +1,5 @@
+addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
+
 %% input parameters
 src_dir                 = 'L:\turtle\p512\';
 recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics.mat';

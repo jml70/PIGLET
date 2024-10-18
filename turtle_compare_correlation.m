@@ -1,5 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % compare correlation functions obtained by regression to ground truth
+addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
 sim_dir             = 'L:\turtle\p512';
