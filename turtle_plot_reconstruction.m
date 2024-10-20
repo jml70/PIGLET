@@ -6,14 +6,14 @@ src_dir             = 'L:\turtle\p512';
 simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-dingsbums2.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise0/fail/s%04d.mat';
 
-downsample          = 2;
+downsample          = 8;
 tstep               = 2^14-32;% 8160;
 sampleid            = 1;
 
 font_size           = 28;
-fig_offset          = 100;
+fig_offset          = 200;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);
@@ -60,6 +60,7 @@ ui_error            = ui_recon-ui_ref;
 ui_error_profile    =squeeze(sqrt(var(ui_error,[],[2 3])));
 
 fprintf('MSE: %g %g %g\n', squeeze(mean(ui_error.^2, [1 2 3])));
+fprintf('%g\n', mean(ui_error.^2,'all'));
 
 %% evaluate velocity gradients
 V               = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec, ...

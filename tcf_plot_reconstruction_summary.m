@@ -1,7 +1,7 @@
 addpath([pwd '/../shenfun/'])
 
 %% input parameters
-dset_id                 = 5;
+dset_id                 = 6;
 n_downsample            = [2 8 32];
 
 switch(dset_id)
@@ -43,7 +43,7 @@ case 4
     u_norm              = flow.u_tau;
 case 5
     src_dir             = 'L:\turtle\p512\';
-    recon_stat_pat      = '%s/downsample%dx/t008160/noise0/kriging_statistics.mat';
+    recon_stat_pat      = '%s/downsample%dx/t016352/noise1/kriging_statistics_r3.mat';
     fig_offset          = 0;
     fig_dir             = sprintf('./article/hit/downsample%dx/kriging-noise0/', n_downsample);
     marker              = 'o-';
@@ -52,7 +52,7 @@ case 5
     u_norm              = 8.028913e-01;
 case 6
     src_dir             = 'L:\turtle\p512\';
-    recon_stat_pat      = '%s/downsample%dx/t016352/noise0/vicplus_statistics.mat';
+    recon_stat_pat      = '%s/downsample%dx/t016352/noise1/vicplus_statistics.mat';
     fig_offset          = 10;
     fig_dir             = sprintf('./article/hit/downsample%dx/vicplus-noise0/', n_downsample);
     marker              = '+-';

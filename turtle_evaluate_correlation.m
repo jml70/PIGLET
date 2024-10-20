@@ -6,16 +6,16 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-correl_pat          = '%s/downsample2x/noise0/TwoPointSingleTimeCorrelationSpectral_t016352_r2.mat';
+correl_pat          = '%s/downsample32x/noise1/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
 
-% downsample32x / noise0 / [5e1 1e1]
-% downsample8x  / noise0 / [8e1 1e1]
-% downsample2x  / noise0 / [1.9e1 1e1]
-% downsample32x / noise1 / [6.15e1 1e1]
-% downsample8x  / noise1 / [8e1 1e1]
-% downsample2x  / noise1 / [1.9e1 1e1]
+% downsample32x / noise0 / [5e1 1e1] / [3.5e0 1e1] / 17e1
+% downsample8x  / noise0 / [8e1 1e1] / [5.0e0 1e1] / 45e1
+% downsample2x  / noise0 / [1.9e1 1e1]/[1.5e1 1e1] / 70e1
+% downsample32x / noise1 / [6.15e1 1e1] / xx / 1e2
+% downsample8x  / noise1 / [8e1 1e1]    / xx / 6e2
+% downsample2x  / noise1 / [1.9e1 1e1]  / xx / 21e2
 
-lambdaR             = [190 1e1];%7.3e1 3e-1];%3e-2;%15e-3;  % regularisation parameter
+lambdaR             = [2e2 1e1];%7.3e1 3e-1];%3e-2;%15e-3;  % regularisation parameter
 posdef              = true;  % enforce positive definite condition?
 usewindow           = false;
 

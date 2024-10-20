@@ -108,6 +108,11 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
                 kr    = obj.kappa .* r(:);
                 basis = (-2*cos(kr) + (2-kr.^2).*sinc(kr/pi)) ./ r(:).^2;
                 basis(r==0,:)=-obj.kappa.^2/3;% avoid NaN at origin
+            case 3
+                kr    = obj.kappa .* r(:);
+                basis = obj.kappa.^3.*(-kr.*(-6+kr.^2).*cos(kr) + 3*(-2+kr.^2).*sin(kr))./kr.^4; 
+                basis(r==0,:)=0;
+                basis(:,obj.kappa==0)=0;
             otherwise
                 error('derivative %d not implemented', deriv);
             end
@@ -627,24 +632,26 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
                 [kimat,kjmat]= ndgrid(obj.kappa, obj.kappa);
                 k1mat       = min(kimat, kjmat);
                 k2mat       = max(kimat, kjmat);
+                %{
                 Gamma_uu    = k1mat.^4 ./ k2mat * pi / 10;
                 Gamma_uu(k2mat==0) = 0;
                 Gamma_aa    = Gamma_uu;
                 Gamma_au    = k1mat.^4 ./ k2mat * pi * 4 / 5;
                 Gamma_au(k2mat==0) = 0;
-                
-                %{
-                rfine       = refine(obj.rvec, 4);% increase grid resolution by 2^4 times
+                %}
+                rfine       = refine(obj.rvec, 5);% increase grid resolution by 2^4 times
                 B2_fine     = obj.sincbasis(rfine, 2);% second derivative
+                B3_fine     = obj.sincbasis(rfine, 3);
+                C2_fine     = 2*B2_fine + 1/2*rfine.*B3_fine;
                 Gamma_uu    = zeros(obj.n_kappa, obj.n_kappa);
                 for i = 1 : obj.n_kappa
                     for j = 1 : obj.n_kappa
-                        Gamma_uu = trapz(rfine.^3/3, B2_fine(:,i).*B2_fine(:,j));
+                        %r2 Gamma_uu(i,j) = trapz(rfine, B2_fine(:,i).*B2_fine(:,j) + 2*C2_fine(:,i).*C2_fine(:,j)); 
+                        Gamma_uu(i,j) = trapz(rfine.^3/3, B2_fine(:,i).*B2_fine(:,j) + 2*C2_fine(:,i).*C2_fine(:,j)); %r3
                     end
                 end
                 Gamma_aa    = Gamma_uu;
                 Gamma_au    = Gamma_uu;
-                %}
 
                 % add smoothness penalty
                 LHS_uu      = LHS_uu + lambda(1) * Gamma_uu;
@@ -771,7 +778,7 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
 
             %% solve for spline coefficients
             % refine spline grid
-            rfine       = obj.rvec;
+            rfine       = refine(obj.rvec,0)';
             obj.knots   = {augknt(rfine,obj.splineorder+1)};
             obj.n_knots = length(obj.knots{1});% number of spline basis function
             obj.n_basis = length(obj.knots{1}) - (obj.splineorder+1); 

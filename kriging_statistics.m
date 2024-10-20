@@ -18,11 +18,11 @@ if strcmp(dset, 'tcf')
 elseif strcmp(dset, 'hit')
     src_dir         = 'L:\turtle\p512\';
     simname         = 'p512';
-    recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-t0.mat';
-    recon_stat_pat  = '%s/downsample%dx/t%06d/noise0/kriging_statistics_t0.mat';
+    recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-r3.mat';
+    recon_stat_pat  = '%s/downsample%dx/t%06d/noise1/kriging_statistics_r3.mat';
     %recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
     %recon_stat_pat  = '%s/downsample%dx/t%06d/noise1/vicplus_statistics.mat';
-    t_range         = 2^13-32;%16352;
+    t_range         = 2^14-32;%16352;
     subdomain_range = 1:512;
     n_downsample    = 2;
     flow            = turtle_parameters([src_dir simname '.h5']);

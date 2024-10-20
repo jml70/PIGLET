@@ -12,18 +12,21 @@ sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 particles_pat       = '%s/%s_particles.h5';
 check_pat           = '%s/%s_checkpoint_%d.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
+recon_pat           = '%s/downsample%dx/t%06d/s%04d-4f-noise0.mat';
 
-x_noise_std         = 4.4354e-05;   % uncertainty in particle position
-n_downsample        = 32;            % factor by which to downsample particles
+x_noise_std         = 0;%4.4354e-05;   % uncertainty in particle position
+%n_downsample        = 32;            % factor by which to downsample particles
 n_box_per_side      = 8;            % split domain into equal parts
 refinement          = 1;
 
-taylor_series       = true;        % use taylor series to evaluate trajectory?
-delta_iter          = [-4 4];       % time lag, in number of iterations
-iter0               = 16352;                     % timestep to begin at
-iter1               = 16352;                     % timestep to stop at
-iter0_range         = iter0 : 1024 : iter1;       % range of timesteps to process
+taylor_series       = true;             % use taylor series to evaluate trajectory?
+delta_iter_trk      = [-4 4 28 36];     % time lag, in number of iterations, for track
+delta_iter_fit      = [0 32];           % time lag, in number of iterations, where polynomial fit is evaluated
+polyorder           = 2;                % order of polynomial used for track fitting
+
+iter0               = 16352;            % timestep to begin at
+iter1               = 16352;            % timestep to stop at
+iter0_range         = [iter0 iter1];    % range of timesteps to process
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
     slurm_task_id   = str2double(slurm_task_id);
@@ -77,14 +80,15 @@ kvec                = (0:n_k-1).'/(n_k-1) * kmax;
 
 %% define timesteps to evaluate correlation functions
 n_timestep          = length(iter0_range);
-n_delta             = length(delta_iter);
-k0                  = find(delta_iter == 0);
+track_length        = length(delta_iter_trk);
+fit_length          = length(delta_iter_fit);
 
 %% evaluate correlation functions
 for n = 1 : n_timestep
     %% define in/output filenames
     it0             = iter0_range(n);
-    iter            = it0 + delta_iter;
+    iter_trk        = it0 + delta_iter_trk;
+    iter_fit        = it0 + delta_iter_fit;
     part_file       = sprintf(particles_pat, sim_dir, sim_name);
     checkpoint0     = sprintf(check_pat, sim_dir, sim_name, floor(it0/(niter_vel*checkpoints_per_file)));
 
@@ -93,81 +97,66 @@ for n = 1 : n_timestep
     ui_full         = turtle_read_checkpoint_velocity_phys(checkpoint0, it0);
 
     %% load particle velocity point cloud
-    if taylor_series
-        xp_t0           = h5read(part_file, sprintf('/tracers0/position/%d', it0), [1 1], [3 n_particles]);
-        up_t0           = h5read(part_file, sprintf('/tracers0/velocity/%d', it0), [1 1], [3 n_particles]);
-        ap_t0           = h5read(part_file, sprintf('/tracers0/acceleration/%d', it0), [1 1], [3 n_particles]);
-    else
-        xp_t            = cell(1,n_delta);
-        up_t            = cell(1,n_delta);
-        ap_t            = cell(1,n_delta);
-        for k = 1 : n_delta
-            fprintf('read particles at t=%d\n', iter(k));
-            xp_t{k}     = h5read(part_file, sprintf('/tracers0/position/%d', iter(k)), [1 1], [3 n_particles]);
-            up_t{k}     = h5read(part_file, sprintf('/tracers0/velocity/%d', iter(k)), [1 1], [3 n_particles]);
-            ap_t{k}     = h5read(part_file, sprintf('/tracers0/acceleration/%d', iter(k)), [1 1], [3 n_particles]);
-            xp_t{k}     = mod(xp_t{k},2*pi);
-        end
-        xp_t0           = xp_t{delta_iter==0};
-        up_t0           = up_t{delta_iter==0};
-        ap_t0           = ap_t{delta_iter==0};
+    % nearest timestep for Taylor series expansion
+    iter_ts0        = round(iter_trk/niter_vel)*niter_vel;
+    
+    % load
+    xp_ts0          = cell(1,track_length);
+    up_ts0          = cell(1,track_length);
+    ap_ts0          = cell(1,track_length);
+    for k = 1 : track_length
+        fprintf('read particles at t=%d\n', iter_trk(k));
+        xp_ts0{k}     = h5read(part_file, sprintf('/tracers0/position/%d', iter_ts0(k)), [1 1], [3 n_particles]);
+        up_ts0{k}     = h5read(part_file, sprintf('/tracers0/velocity/%d', iter_ts0(k)), [1 1], [3 n_particles]);
+        ap_ts0{k}     = h5read(part_file, sprintf('/tracers0/acceleration/%d', iter_ts0(k)), [1 1], [3 n_particles]);
+        xp_ts0{k}     = mod(xp_ts0{k},2*pi);
     end
 
     %% iterate over subdomains
     tic;
     for s = 1 : n_box
         %% extract subset of particles and velocities
-        % select particles which are inside box at time t0
-        xrel            = mod(xp_t0 - x0box(:,s) + pi, 2*pi) - pi;
+        % select particles which are inside box at iter(1)
+        xrel            = mod(xp_ts0{1} - x0box(:,s) + pi, 2*pi) - pi;
         sel             = all(xrel >= 0 & xrel < box_size, 1);
 
-        %% create track using Taylor series expansion at t=t0
-        xp_ref          = cell(1,n_delta);
-        up_ref          = cell(1,n_delta);
-        ap_ref          = cell(1,n_delta);
-        id              = repmat({find(sel)}, [1 n_delta]);
-        n_sel           = nnz(sel)*ones(1,n_delta);
-        tau             = delta_iter*dt;
-        for k = 1 : n_delta
-            if taylor_series
-                xp_ref{k}   = xrel(:,sel) + tau(k)*up_t0(:,sel) + 1/2*tau(k)^2*ap_t0(:,sel);
-                up_ref{k}   = up_t0(:, sel) + tau(k)*ap_t0(:,sel);
-                ap_ref{k}   = ap_t0(:, sel);% constant acceleration
-            else
-                xp_ref{k}   = mod(xp_t{k}(:,sel) - x0box(:,s) + pi, 2*pi) - pi;
-                up_ref{k}   = up_t{k}(:,sel);
-                ap_ref{k}   = ap_t{k}(:,sel);
-            end
+        %% create track using Taylor series expansion
+        xp_ref          = cell(1,track_length);
+        up_ref          = cell(1,track_length);
+        ap_ref          = cell(1,track_length);
+        id              = repmat({find(sel)}, [1 track_length]);
+        n_sel           = nnz(sel)*ones(1,track_length);
+        tau             = (iter_trk - iter_ts0)*dt;
+        for k = 1 : track_length
+            ap_ref{k}   = ap_ts0{k}(:, sel);% constant acceleration
+            up_ref{k}   = up_ts0{k}(:, sel) + tau(k)*ap_ref{k};
+            xp_ref{k}   = xp_ts0{k}(:, sel) + tau(k)*up_ts0{k}(:,sel) + 1/2*tau(k)^2*ap_ref{k} - x0box(:,s);
         end
+        clear tau;
 
         %% add noise
-        if taylor_series
-            xp_noisy        = cell2mat(reshape(xp_ref, [1 1 n_delta]));
-            xp_noisy        = permute(xp_noisy, [3 1 2]);
-            xp_noisy        = xp_noisy + randn(size(xp_noisy)) * x_noise_std;
-            % differentiate track using polynomial interpolation
-            [Vkernel,Akernel]= ppkernel(tau);
-            up_noisy        = pagemtimes(Vkernel, xp_noisy);
-            ap_noisy        = pagemtimes(Akernel, xp_noisy);
-            % find tracks which remain inside domain
-            stillinbox      = all(all(xp_noisy >= 0 & xp_noisy <= box_size, 2), 1);
-            xp_noisy        = xp_noisy(:,:,stillinbox);
-            up_noisy        = up_noisy(:,:,stillinbox);
-            ap_noisy        = ap_noisy(:,:,stillinbox);
-            xp_ref          = cellfun(@(x)x(:,stillinbox), xp_ref, 'UniformOutput', false);
-            up_ref          = cellfun(@(x)x(:,stillinbox), up_ref, 'UniformOutput', false);
-            ap_ref          = cellfun(@(x)x(:,stillinbox), ap_ref, 'UniformOutput', false);
-            id              = cellfun(@(x)x(:,stillinbox), id    , 'UniformOutput', false);
-            % convert back to cell array
-            n_p             = size(xp_noisy,3);
-            xp              = reshape(mat2cell(permute(xp_noisy, [2 3 1]), 3, n_p, ones(1,n_delta)), [1 n_delta]);
-            up              = reshape(mat2cell(permute(up_noisy, [2 3 1]), 3, n_p, ones(1,n_delta)), [1 n_delta]);
-            ap              = reshape(mat2cell(permute(ap_noisy, [2 3 1]), 3, n_p, ones(1,n_delta)), [1 n_delta]);#
-        else
-            xp=xp_ref;
-            up=up_ref;
-            ap=ap_ref;
-        end
+        xp_noisy        = cell2mat(reshape(xp_ref, [1 1 track_length]));
+        xp_noisy        = permute(xp_noisy, [3 1 2]);
+        xp_noisy        = xp_noisy + randn(size(xp_noisy)) * x_noise_std;
+        % check particles are still in domain
+        stillinbox      = all(all(xp_noisy >= 0 & xp_noisy <= box_size, 2), 1);
+        xp_noisy        = xp_noisy(:,:,stillinbox);
+        n_p             = size(xp_noisy,3);
+        % truncate reference data
+        xp_ref          = cellfun(@(x)x(:,stillinbox), xp_ref, 'UniformOutput', false);
+        up_ref          = cellfun(@(x)x(:,stillinbox), up_ref, 'UniformOutput', false);
+        ap_ref          = cellfun(@(x)x(:,stillinbox), ap_ref, 'UniformOutput', false);
+        id              = cellfun(@(x)x(:,stillinbox), id    , 'UniformOutput', false);
+        
+        %% differentiate track using polynomial interpolation
+        [Xkernel,Vkernel,Akernel]= ppkernel(delta_iter_trk*dt, delta_iter_fit*dt, polyorder);
+        xp              = pagemtimes(Xkernel, xp_noisy);
+        up              = pagemtimes(Vkernel, xp_noisy);
+        ap              = pagemtimes(Akernel, xp_noisy);
+        % convert back to cell array
+        xp              = reshape(mat2cell(permute(xp, [2 3 1]), 3, n_p, ones(1,fit_length)), [1 fit_length]);
+        up              = reshape(mat2cell(permute(up, [2 3 1]), 3, n_p, ones(1,fit_length)), [1 fit_length]);
+        ap              = reshape(mat2cell(permute(ap, [2 3 1]), 3, n_p, ones(1,fit_length)), [1 fit_length]);
 
         %% map to reconstruction domain
         x1lim           = x0box(1,s) + [0 1]*box_size;
@@ -201,18 +190,21 @@ for n = 1 : n_timestep
         fs.tstep0   = it0;
         fs.t0       = dt*it0;
         fs.xoffset  = x0box(:,s);
-        % particle velocity data for reconstruction
-        fs.tstep    = iter;
-        fs.t        = tau;
-        fs.dt       = dt;
         % noisy trajectory data
         fs.x_noise_std=x_noise_std;
+        fs.tracks   = xp_noisy;
+        % particle velocity data for reconstruction
+        fs.tstep    = iter_fit;
+        fs.t        = iter_fit*dt;
+        fs.dt       = dt;
         fs.xp       = xp; % position
         fs.up       = up; % velocity
         fs.ap       = ap; % acceleration
         fs.np       = n_sel;
         fs.id       = id; % unique particle identifier
         % reference trajectory data
+        fs.tstep_ref= iter_trk;
+        fs.t_ref    = iter_trk*dt;
         fs.xp_ref   = xp_ref; % position
         fs.up_ref   = up_ref; % velocity
         fs.ap_ref   = ap_ref; % acceleration
@@ -228,20 +220,21 @@ for n = 1 : n_timestep
     end
 
     %% debug plot
+    continue;
     figure(1);
     clf;
     hold on
-    for it=1%:n_delta
+    for it=1:fit_length
         %plot3(fs.xp{it}(1,:),fs.xp{it}(2,:),fs.xp{it}(3,:),'*'); 
         plot3(fs.xp{it}(1,:),fs.xp{it}(2,:),fs.xp{it}(3,:),'ko','MarkerFaceColor','k','MarkerSize',4); 
     end
-    xp_mat = reshape(cell2mat(xp), [3, n_p, n_delta]);
+    xp_mat = reshape(cell2mat(xp), [3, n_p, fit_length]);
     xp_mat = permute(xp_mat,[1 3 2]);
     for tr=1:n_p
         %plot3(xp_mat(1,:,tr), xp_mat(2,:,tr), xp_mat(3,:,tr), 'ko-');
     end
     set(gca,'ColorOrderIndex',1);
-    for it=1%:n_delta
+    for it=1:fit_length
         hquiv = quiver3(fs.xp{it}(1,:),fs.xp{it}(2,:),fs.xp{it}(3,:),fs.up{it}(1,:),fs.up{it}(2,:),fs.up{it}(3,:));
         set(hquiv,'linewidth',2);
     end

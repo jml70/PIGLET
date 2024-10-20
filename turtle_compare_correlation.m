@@ -6,13 +6,13 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-n_downsample        = 2;
+n_downsample        = 32;
 %correl_pat          = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
-%correl_pat          = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352_r2.mat';
-correl_pat          = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352.mat';
+correl_pat          = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
+%correl_pat          = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352.mat';
 reference_pat       = '%s/%s_p016352_p016352_eulerian_reference.mat';
 font_size           = 20;
-fig_offset          = 100;
+fig_offset          = 200;
 
 markers             = {'--', '--', '--'; 
                        '-', '-', '-'};

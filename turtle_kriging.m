@@ -11,13 +11,13 @@ if isunix
 else
     src_dir     = 'L:\turtle\p512';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 
 %correl_pat      = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
-correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352.mat';
+correl_pat      = '%s/downsample%dx/noise1/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
 %correl_pat      = '%s/downsample%dx/../p512_p008128_p008128_eulerian_reference.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d.mat';
-n_downsample    = 2;       % factor by which to downsample particles
+recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-r3.mat';
+n_downsample    = 32;       % factor by which to downsample particles
 
 font_size       = 20;
 
@@ -27,10 +27,15 @@ uncertainty     = false;    % evaluate kriging uncertainty
 cokriging       = false;    % enable co-kriging with vorticity transport eqn
 trecon          = 16352;    % timesteps to perform reconstructions for
 itrecon         = [1];      % sub-steps to perform reconstructions for
-subdomain_range = reshape(1:512, [], 16);
+subdomain_range = 1:512;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
     slurm_task_id   = str2double(slurm_task_id);
+    slurm_chunk_size= 1;
+    if ~isempty(getenv('SLURM_ARRAY_CHUNK_SIZE'))
+        slurm_chunk_size= str2double(getenv('SLURM_ARRAY_CHUNK_SIZE'));
+    end
+    subdomain_range = reshape(subdomain_range, [], slurm_chunk_size);
     subdomain_range = subdomain_range(slurm_task_id,:);
 else
     subdomain_range = subdomain_range(1);

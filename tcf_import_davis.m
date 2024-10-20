@@ -8,12 +8,12 @@ addpath([pwd '/../readimx']);
 % dst_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
 src_dir         = 'L:\turtle\p512\';
 src_pat         = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
-vc7_pat         = '%s/downsample%dx/t%06d/noise0/s%04d/VIC+/B00001.vc7';
-dst_pat         = '%s/downsample%dx/t%06d/noise0/s%04d/B00001.mat';
+vc7_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/VIC+/B00001.vc7';
+dst_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
 
 t_range         = 2^14-32;%50000;
-subdomain_range = 1:512;%1:72;
-dsfactor        = 8;
+subdomain_range = 407:512;%1:72;
+dsfactor        = 32;
 vecskip         = [1 1 1];%[1 4 2];%
 
 %% iterate

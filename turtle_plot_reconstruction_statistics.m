@@ -2,9 +2,9 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
 src_dir                 = 'L:\turtle\p512\';
-recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics.mat';
-n_downsample            = 2;
-fig_offset              = 0;
+recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_oldcorrel.mat';
+n_downsample            = 32;
+fig_offset              = 300;
 
 font_size               = 20;
 
