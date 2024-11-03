@@ -294,7 +294,7 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
                     D_dot_D         = 0;
                     D_dot_Rau_SS    = 0;
 
-                    for chunk = 1 : n_chunks
+                    parfor chunk = 1 : n_chunks
                         %% exhaustively index all particle pairs
                         [pp,qq]     = ndgrid(prange{chunk}, 1:P(n));
                         pp          = pp(:);
@@ -428,6 +428,7 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
                     % avoid duplicating effort for
                     %       xp = pos(m) and xq = pos(n)
                     % with  xp = pos(n) and xq = pos(m)
+                    continue;
                     ip1                 = obj.pairmap(n,m);
                     obj.BtB(:,:,ip1)    = obj.BtB(:,:,ip1)  + B_dot_B;
                     obj.BtUU(:,1,ip1)   = obj.BtUU(:,1,ip1) + B_dot_Ruu_LL;
@@ -588,7 +589,7 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
         end
 
         %% fit correlation function to training data
-        function fit(obj, lambda, posdef)
+        function fit(obj, lambda, posdef, skewsym)
             % fit(solenoidal)
             %
             % fit correlation function to training data
@@ -598,10 +599,14 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
             %   posdef      (1,1)   logical
             %       flag indicating whether positive definite property
             %       should be enforced
+            %   skewsym     (1,1)   logical
+            %       flag indicating whether R_ua correlation is skew
+            %       symmetric
             arguments
                 obj         (1,1)   IsotropicTwoPointTwoTimeCorrelation
                 lambda      (1,2)   double {mustBeNonnegative} = [0 0]
                 posdef      (1,1)   logical = true
+                skewsym     (1,1)   logical = false
             end
             obj.lambda      = lambda;
             %% fit variance
@@ -610,23 +615,35 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
             obj.au_var      = obj.au_var_sum/ obj.n_var_sum;
 
             %% set up linear system to solve in time domain
-            RHS_uu_ary      = cell(obj.n_covar,1);
-            RHS_aa_ary      = cell(obj.n_covar,1);
-            RHS_au_ary      = cell(obj.n_covar,1);
-            LHS_uu_ary      = cell(obj.n_covar,1);
-            LHS_aa_ary      = cell(obj.n_covar,1);
-            LHS_au_ary      = cell(obj.n_covar,1);
+            % longitudinal function for solenoidal vel field only
+            RHS_uu_ll_ary   = cell(obj.n_covar,1);
+            LHS_uu_ll_ary   = cell(obj.n_covar,1);
+            % longitudinal and transverse for non-solenoidal auxiliary field
+            RHS_aa_ln_ary      = cell(obj.n_covar,1);
+            LHS_aa_ln_ary      = cell(obj.n_covar,1);
+            % skew and longitudinal for cross correlation
+            RHS_au_ll_ary   = cell(obj.n_covar,1);
+            RHS_au_ss_ary   = cell(obj.n_covar,1);
+            LHS_au_ll_ary   = cell(obj.n_covar,1);
+            LHS_au_ss_ary   = cell(obj.n_covar,1);
 
             for c = 1 : obj.n_covar
                 %% set up linear system
-                % velocity-velocity and acceleration-acceleration correlation
-                RHS_uu      = obj.BtUU(:,1,c) + 2*obj.CtUU(:,2,c);
-                RHS_aa      = obj.BtAA(:,1,c) + 2*obj.CtAA(:,2,c);
-                LHS_uu      = obj.BtB(:,:,c) + 2*obj.CtC(:,:,c);
-                LHS_aa      = LHS_uu;
+                % velocity-velocity 
+                RHS_uu_ll   = obj.BtUU(:,1,c) + 2*obj.CtUU(:,2,c);
+                LHS_uu_ll   = obj.BtB(:,:,c) + 2*obj.CtC(:,:,c);
+                % acceleration-acceleration correlation
+                RHS_aa_ln   = obj.BtAA(:,:,c);
+                LHS_aa_ln   = obj.BtB(:,:,c);
+                %RHS_aa      = obj.BtAA(:,1,c) + 2*obj.CtAA(:,2,c);
+                %LHS_aa      = LHS_uu;
+                
+                % longitudinal part of velocity-accn correlation
+                LHS_au_ll   = obj.BtB(:,:,c) + 2*obj.CtC(:,:,c);
+                RHS_au_ll   = obj.BtAU(:,1,c) + 2*obj.CtAU(:,2,c);
                 % skew symmetric part of velocity-acceleration correlation
-                RHS_au      = obj.DtAU(:,c);
-                LHS_au      = 2*obj.DtD(:,:,c);
+                RHS_au_ss   = obj.DtAU(:,c);
+                LHS_au_ss   = 2*obj.DtD(:,:,c);
 
                 %% define smoothness penalty
                 [kimat,kjmat]= ndgrid(obj.kappa, obj.kappa);
@@ -644,37 +661,45 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
                 B3_fine     = obj.sincbasis(rfine, 3);
                 C2_fine     = 2*B2_fine + 1/2*rfine.*B3_fine;
                 Gamma_uu    = zeros(obj.n_kappa, obj.n_kappa);
+                Gamma_aa    = zeros(obj.n_kappa, obj.n_kappa);
                 for i = 1 : obj.n_kappa
                     for j = 1 : obj.n_kappa
                         %r2 Gamma_uu(i,j) = trapz(rfine, B2_fine(:,i).*B2_fine(:,j) + 2*C2_fine(:,i).*C2_fine(:,j)); 
-                        Gamma_uu(i,j) = trapz(rfine.^3/3, B2_fine(:,i).*B2_fine(:,j) + 2*C2_fine(:,i).*C2_fine(:,j)); %r3
+                        %r3 Gamma_uu(i,j) = trapz(rfine.^3/3, B2_fine(:,i).*B2_fine(:,j) + 2*C2_fine(:,i).*C2_fine(:,j)); %r3
+                        Gamma_uu(i,j) = trapz(rfine.^3/3, B2_fine(:,i).*B2_fine(:,j) + 2*C2_fine(:,i).*C2_fine(:,j));
+                        Gamma_aa(i,j) = trapz(rfine.^3/3, B2_fine(:,i).*B2_fine(:,j));
                     end
                 end
-                Gamma_aa    = Gamma_uu;
                 Gamma_au    = Gamma_uu;
 
                 % add smoothness penalty
-                LHS_uu      = LHS_uu + lambda(1) * Gamma_uu;
-                LHS_aa      = LHS_aa + lambda(2) * Gamma_aa;
-                LHS_au      = LHS_au + sqrt(lambda(1)*lambda(2)) * Gamma_au;
+                LHS_uu_ll      = LHS_uu_ll + lambda(1) * Gamma_uu;
+                LHS_aa_ln      = LHS_aa_ln + lambda(2) * Gamma_aa;
+                LHS_au_ss   = LHS_au_ss + sqrt(lambda(1)*lambda(2)) * Gamma_au;
+                LHS_au_ll   = LHS_au_ll + sqrt(lambda(1)*lambda(2)) * Gamma_au;
 
                 %% store problem
-                LHS_uu_ary{c}= LHS_uu;
-                LHS_aa_ary{c}= LHS_aa;
-                LHS_au_ary{c}= LHS_au;
-                RHS_uu_ary{c}= RHS_uu;
-                RHS_aa_ary{c}= RHS_aa;
-                RHS_au_ary{c}= RHS_au;
+                LHS_uu_ll_ary{c}= LHS_uu_ll;
+                LHS_aa_ln_ary{c}= LHS_aa_ln;
+                LHS_au_ss_ary{c}= LHS_au_ss;
+                LHS_au_ll_ary{c}= LHS_au_ll;
+                RHS_uu_ll_ary{c}= RHS_uu_ll;
+                RHS_aa_ln_ary{c}= RHS_aa_ln;
+                RHS_au_ll_ary{c}= RHS_au_ll;
+                RHS_au_ss_ary{c}= RHS_au_ss;
             end
 
             %% construct big linear system in time
-            LHS_uu_time = blkdiag(LHS_uu_ary{:});
-            RHS_uu_time = cell2mat(RHS_uu_ary(:));
-            LHS_aa_time = blkdiag(LHS_aa_ary{:});
-            RHS_aa_time = cell2mat(RHS_aa_ary(:));
-            LHS_au_time = blkdiag(LHS_au_ary{:});
-            RHS_au_time = cell2mat(RHS_au_ary(:));
+            RHS_uu_ll_time  = cell2mat(RHS_uu_ll_ary(:));
+            RHS_aa_ln_time  = cell2mat(RHS_aa_ln_ary(:));
+            RHS_au_ss_time  = cell2mat(RHS_au_ss_ary(:));
+            RHS_au_ll_time  = cell2mat(RHS_au_ll_ary(:));
 
+            LHS_uu_ll_time  = blkdiag(LHS_uu_ll_ary{:});
+            LHS_aa_ln_time  = blkdiag(LHS_aa_ln_ary{:});
+            LHS_au_ss_time  = blkdiag(LHS_au_ss_ary{:});
+            LHS_au_ll_time  = blkdiag(LHS_au_ll_ary{:});
+            
             %% define frequency coordinate
             dt          = mean(diff(obj.lags));
             omega       = (0 : (obj.n_covar-1)/2) / obj.n_covar * 2*pi/dt;
@@ -685,13 +710,17 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
 
             %% perform a change of basis from time to frequency domain
             % b_{ij} = cos(tau_i*omega_j) * a_ij
-            freqbasis   = cos(omega(:) .* obj.lags);
-            bigfreqbasis= kron(freqbasis, speye(obj.n_kappa));
-            LHS_uu_freq = bigfreqbasis * LHS_uu_time * bigfreqbasis';
-            RHS_uu_freq = bigfreqbasis * RHS_uu_time;
-            LHS_aa_freq = bigfreqbasis * LHS_aa_time * bigfreqbasis';
-            RHS_aa_freq = bigfreqbasis * RHS_aa_time;
-
+            freqbasis       = cos(omega(:) .* obj.lags);
+            bigfreqbasis    = kron(freqbasis, speye(obj.n_kappa));
+            LHS_uu_ll_freq  = bigfreqbasis * LHS_uu_ll_time * bigfreqbasis';
+            RHS_uu_ll_freq  = bigfreqbasis * RHS_uu_ll_time;
+            LHS_aa_ln_freq  = bigfreqbasis * LHS_aa_ln_time * bigfreqbasis';
+            RHS_aa_ln_freq  = bigfreqbasis * RHS_aa_ln_time;
+            LHS_au_ss_freq  = bigfreqbasis * LHS_au_ss_time * bigfreqbasis';
+            RHS_au_ss_freq  = bigfreqbasis * RHS_au_ss_time;
+            LHS_au_ll_freq  = bigfreqbasis * LHS_au_ll_time * bigfreqbasis';
+            RHS_au_ll_freq  = bigfreqbasis * RHS_au_ll_time;
+            
             %% define upper bound on energy
             A_bound     = kron(ones(1,n_omega), obj.sincbasis(0,0));
             b_bound_uu  = obj.u_var;
@@ -710,71 +739,88 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
 
             % solve velocity-velocity correlation function
             fprintf('solving velocity-velocity correlation function:\n')
-            dEuu_0      = lsqminnorm(LHS_uu_freq, RHS_uu_freq);
+            dEuu_0      = lsqminnorm(LHS_uu_ll_freq, RHS_uu_ll_freq);
             if posdef
                 dEuu_lb = zeros(size(dEuu_0));
             else
                 dEuu_lb = [];
             end
-            objective   = @(x) quadratic_objective(x, LHS_uu_freq, RHS_uu_freq);
-            options.HessianFcn = @(x,lambda) (LHS_uu_freq+LHS_uu_freq');
-            dEuu_freq   = fmincon(objective, dEuu_0(:), A_bound, b_bound_uu, [], [], dEuu_lb(:), [], [], options);
+            objective   = @(x) quadratic_objective(x, LHS_uu_ll_freq, RHS_uu_ll_freq);
+            options.HessianFcn = @(x,lambda) (LHS_uu_ll_freq+LHS_uu_ll_freq');
+            dEuu_ll_freq= fmincon(objective, dEuu_0(:), A_bound, b_bound_uu, [], [], dEuu_lb(:), [], [], options);
             
-            % solve acceleration-acceleration correlation
+            %% solve acceleration-acceleration correlation
             fprintf('solving acceleration-acceleration correlation function:\n')
-            dEaa_0      = lsqminnorm(LHS_aa_freq, RHS_aa_freq);
+            dEaa_ll_0   = lsqminnorm(LHS_aa_ln_freq, RHS_aa_ln_freq(:,1));
+            dEaa_nn_0   = lsqminnorm(LHS_aa_ln_freq, RHS_aa_ln_freq(:,2));
             if posdef
-                dEaa_lb = zeros(size(dEaa_0));
+                dEaa_lb = zeros(size(dEaa_ll_0));
             else
                 dEaa_lb = [];
             end
-            objective   = @(x) quadratic_objective(x, LHS_aa_freq, RHS_aa_freq);
-            options.HessianFcn = @(x,lambda) (LHS_aa_freq+LHS_aa_freq');
-            dEaa_freq   = fmincon(objective, dEaa_0(:), A_bound, b_bound_aa, [], [], dEaa_lb(:), [], [], options);
+            % longitudinal correlation
+            objective   = @(x) quadratic_objective(x, LHS_aa_ln_freq, RHS_aa_ln_freq(:,1));
+            options.HessianFcn = @(x,lambda) (LHS_aa_ln_freq+LHS_aa_ln_freq');
+            dEaa_ll_freq= fmincon(objective, dEaa_ll_0(:), A_bound, b_bound_aa, [], [], dEaa_lb(:), [], [], options);
+            % transverse correlation
+            objective   = @(x) quadratic_objective(x, LHS_aa_ln_freq, RHS_aa_ln_freq(:,2));
+            dEaa_nn_freq= fmincon(objective, dEaa_nn_0(:), ...
+                A_bound, b_bound_aa, ...
+                A_bound, A_bound*dEaa_ll_freq, ...
+                dEaa_lb(:), [], [], options);
 
-            %% solve for transverse correlation function
-            % this function is odd in space and time
+            %% solve for cross correlation function
             % define basis function in time
             fprintf('solving velocity-acceleration correlation function:\n')
-            sinebasis   = sin(omega(:) .* obj.lags); % exclude sin(0) = 0
-            bigsinebasis= kron(sinebasis, speye(obj.n_kappa));
-            LHS_au_freq = bigsinebasis * LHS_au_time * bigsinebasis';
-            RHS_au_freq = bigsinebasis * RHS_au_time;
-            % solve minimisation problem without constraints
-            dEau_freq0   = lsqminnorm(LHS_au_freq, RHS_au_freq);
             % bounds on spectrum from cross-correlation
             A_ub        = (1:obj.n_kappa)' <= (1:obj.n_kappa);
-            Euu_freq    = A_ub * reshape(dEuu_freq, obj.n_kappa, n_omega);% cumulative sum over wavenumbers
-            Eaa_freq    = A_ub * reshape(dEaa_freq, obj.n_kappa, n_omega);
-            Eau_ub      = sqrt(max(0, Euu_freq .* Eaa_freq));
-            Eau_ub      = Eau_ub(:, 1:end);% remove DC component not present in sine model
+            Euu_ll_freq = A_ub * reshape(dEuu_ll_freq, obj.n_kappa, n_omega);% cumulative sum over wavenumbers
+            Euu_nn_freq = Euu_ll_freq/2;
+            Eaa_ll_freq = A_ub * reshape(dEaa_ll_freq, obj.n_kappa, n_omega);
+            Eaa_nn_freq = A_ub * reshape(dEaa_nn_freq, obj.n_kappa, n_omega);
+            Eau_ll_ub   = sqrt(max(0, Euu_ll_freq .* Eaa_ll_freq));
+            Eau_ss_ub   = sqrt(max(0, Euu_nn_freq .* Eaa_nn_freq));
             A_ub        = kron(eye(n_omega), A_ub);
-            b_ub        = Eau_ub(:);
             A_lb        = -A_ub;
-            b_lb        = b_ub;
 
+            % skew symmetric component
+            % solve minimisation problem without constraints
+            dEau_ll_freq0= lsqminnorm(LHS_au_ll_freq, RHS_au_ll_freq);
             % solve minimisation problem with upper/lower bound constraints
-            objective   = @(x) quadratic_objective(x, LHS_au_freq, RHS_au_freq);
-            options.HessianFcn = @(x,lambda) (LHS_au_freq+LHS_au_freq');
-            dEau_freq   = fmincon(objective, dEau_freq0(:), [A_ub;A_lb], [b_ub;b_lb], [], [], [], [], [], options);
-            dEau_freq   = dEau_freq0;
+            objective   = @(x) quadratic_objective(x, LHS_au_ll_freq, RHS_au_ll_freq);
+            options.HessianFcn = @(x,lambda) (LHS_au_ll_freq+LHS_au_ll_freq');
+            dEau_ll_freq= fmincon(objective, dEau_ll_freq0(:), [A_ub;A_lb], [Eau_ll_ub(:);Eau_ll_ub(:)], [], [], [], [], [], options);
+            %dEau_ll_freq=dEau_ll_freq0;
 
+            % skew symmetric component
+            % solve minimisation problem without constraints
+            dEau_ss_freq0= lsqminnorm(LHS_au_ss_freq, RHS_au_ss_freq);
+            % solve minimisation problem with upper/lower bound constraints
+            objective   = @(x) quadratic_objective(x, LHS_au_ss_freq, RHS_au_ss_freq);
+            options.HessianFcn = @(x,lambda) (LHS_au_ss_freq+LHS_au_ss_freq');
+            dEau_ss_freq= fmincon(objective, dEau_ss_freq0(:), [A_ub;A_lb], [Eau_ss_ub(:);Eau_ss_ub(:)], [], [], [], [], [], options);
+            %dEau_freq   = dEau_freq0;
+            
             %% convert solution back to time domain
-            dEuu_freq   = reshape(dEuu_freq, obj.n_kappa, n_omega);
-            dEaa_freq   = reshape(dEaa_freq, obj.n_kappa, n_omega);
-            dEau_freq   = reshape(dEau_freq, obj.n_kappa, n_omega);
-            dEuu_time   = dEuu_freq * freqbasis;
-            dEaa_time   = dEaa_freq * freqbasis;
-            dEau_time   = dEau_freq * sinebasis;
+            dEuu_ll_freq= reshape(dEuu_ll_freq, obj.n_kappa, n_omega);
+            dEaa_ll_freq= reshape(dEaa_ll_freq, obj.n_kappa, n_omega);
+            dEaa_nn_freq= reshape(dEaa_nn_freq, obj.n_kappa, n_omega);
+            dEau_ll_freq= reshape(dEau_ll_freq, obj.n_kappa, n_omega);
+            dEau_ss_freq= reshape(dEau_ss_freq, obj.n_kappa, n_omega);
+            dEuu_ll_time= dEuu_ll_freq * freqbasis;
+            dEaa_ll_time= dEaa_ll_freq * freqbasis;
+            dEaa_nn_time= dEaa_nn_freq * freqbasis;
+            dEau_ll_time= dEau_ll_freq * freqbasis;
+            dEau_ss_time= dEau_ss_freq * freqbasis;
 
             %% evaluate correlation functions on large support
             bigrvec     = (-obj.n_kappa+1 : obj.n_kappa-1) * pi/obj.kappa(end);
             B0_bigr     = obj.sincbasis(bigrvec, 0);
             C0_bigr     = 1/2*(B0_bigr + obj.cosinebasis(bigrvec,0));
-            Ruu_LL_bigr = B0_bigr * dEuu_time;
-            Ruu_NN_bigr = C0_bigr * dEuu_time;
-            Raa_LL_bigr = B0_bigr * dEaa_time;
-            Raa_NN_bigr = C0_bigr * dEaa_time;
+            Ruu_LL_bigr = B0_bigr * dEuu_ll_time;
+            Ruu_NN_bigr = C0_bigr * dEuu_ll_time;
+            Raa_LL_bigr = B0_bigr * dEaa_ll_time;
+            Raa_NN_bigr = B0_bigr * dEaa_nn_time;
 
             %% solve for spline coefficients
             % refine spline grid
@@ -786,34 +832,36 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
             % evaluate correlation functions using sinc basis on fine grid
             B0_sinc     = obj.sincbasis(rfine, 0);
             B1_sinc     = obj.sincbasis(rfine([1 end]), 1);
-            B2_sinc     = obj.sincbasis(rfine(1), 2);
+            B2_sinc     = obj.sincbasis(rfine([1 end]), 2);
             C0_sinc     = 1/2*(B0_sinc + obj.cosinebasis(rfine, 0));
             C1_sinc     = 1/2*(B1_sinc + obj.cosinebasis(rfine([1 end]), 1));
             C2_sinc     = 1/2*(B2_sinc + obj.cosinebasis(rfine(1), 2));
             
             % velocity correlation function
-            Ruu_LL_r    = B0_sinc * dEuu_time;% longitudinal correlation function at each r
-            Ruu_NN_r    = C0_sinc * dEuu_time;% transverse correlation function at each r
-            Ruu_LL_dr   = B1_sinc * dEuu_time;% first derivative at r=0
-            Ruu_NN_dr   = C1_sinc * dEuu_time;% 
-            Ruu_LL_drdr = B2_sinc * dEuu_time;% second derivative at r=0
-            Ruu_NN_drdr = C2_sinc * dEuu_time;
+            Ruu_LL_r    = B0_sinc * dEuu_ll_time;% longitudinal correlation function at each r
+            Ruu_NN_r    = C0_sinc * dEuu_ll_time;% transverse correlation function at each r
+            Ruu_LL_dr   = B1_sinc * dEuu_ll_time;% first derivative at r=0
+            Ruu_NN_dr   = C1_sinc * dEuu_ll_time;% 
+            Ruu_LL_drdr = B2_sinc * dEuu_ll_time;% second derivative at r=0
+            Ruu_NN_drdr = C2_sinc * dEuu_ll_time;
             % acceleration correlation function
-            Raa_LL_r    = B0_sinc * dEaa_time;
-            Raa_NN_r    = C0_sinc * dEaa_time;
-            Raa_LL_dr   = B1_sinc * dEaa_time;
-            Raa_NN_dr   = C1_sinc * dEaa_time;
-            Raa_LL_drdr = B2_sinc * dEaa_time;
-            Raa_NN_drdr = C2_sinc * dEaa_time;
+            Raa_LL_r    = B0_sinc * dEaa_ll_time;
+            Raa_NN_r    = B0_sinc * dEaa_nn_time;
+            Raa_LL_dr   = B1_sinc * dEaa_ll_time;
+            Raa_NN_dr   = B1_sinc * dEaa_nn_time;
+            Raa_LL_drdr = B2_sinc * dEaa_ll_time;
+            Raa_NN_drdr = B2_sinc * dEaa_nn_time;
             % velocity-acceleration correlation function
             D0_sine     = obj.sinebasis(rfine, 0);
             D1_sine     = obj.sinebasis(rfine([1 end]), 1);
             D2_sine     = obj.sinebasis(rfine([1 end]), 2);
-            %B1_sinc     = obj.sincbasis(obj.rvec, 1);
-            %B2_sinc     = obj.sincbasis(obj.rvec([1 end]), 2);
-            Rau_SS_r    = D0_sine * dEau_time;% (odd) basis function for skew symmetric correlation evaluated at each r
-            Rau_SS_dr   = D1_sine * dEau_time;% first derivative at end points
-            Rau_SS_drdr = D2_sine * dEau_time;% second derivative at end points
+            Rau_SS_r    = D0_sine * dEau_ss_time;% (odd) basis function for skew symmetric correlation evaluated at each r
+            Rau_SS_dr   = D1_sine * dEau_ss_time;% first derivative at end points
+            Rau_SS_drdr = D2_sine * dEau_ss_time;% second derivative at end points
+            Rau_LL_r    = B0_sinc * dEau_ll_time;
+            Rau_LL_dr   = B1_sinc * dEau_ll_time;
+            Rau_NN_r    = C0_sinc * dEau_ll_time;
+            Rau_NN_dr   = C1_sinc * dEau_ll_time;
 
             % evaluate spline coefficients using boundary condition at 
             % RLL'(0) = 0, RLL''(0) = xx, RLL(r) = yy
@@ -824,25 +872,24 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
             Ruu_NN      = lsqminnorm([B0_r; B1_0], [Ruu_NN_r; Ruu_NN_dr]);
             Raa_LL      = lsqminnorm([B0_r; B1_0], [Raa_LL_r; Raa_LL_dr]);
             Raa_NN      = lsqminnorm([B0_r; B1_0], [Raa_NN_r; Raa_NN_dr]);
+            Rau_LL      = lsqminnorm([B0_r; B1_0], [Rau_LL_r; Rau_LL_dr]);
+            Rau_NN      = lsqminnorm([B0_r; B1_0], [Rau_NN_r; Rau_NN_dr]);
             Rau_SS      = lsqminnorm([B0_r; B2_0], [Rau_SS_r; Rau_SS_drdr]);
+            
+            %% store 
             obj.alphaUU = zeros(obj.n_basis, 2, obj.n_covar);
             obj.alphaAA = zeros(obj.n_basis, 2, obj.n_covar);
             obj.alphaAU = zeros(obj.n_basis, 3, obj.n_covar);
-%             for i=1:obj.n_covar
-%                 obj.alphaUU(:,1,i) = lsqlin(B0_r, Ruu_LL_r(:,i), [], [], [B1_0;B2_0], [Ruu_LL_dr(i);Ruu_LL_drdr(i)]);
-%                 obj.alphaUU(:,2,i) = lsqlin(B0_r, Ruu_NN_r(:,i), [], [], [B1_0;B2_0], [Ruu_NN_dr(i);Ruu_NN_drdr(i)]);
-%                 obj.alphaAA(:,1,i) = lsqlin(B0_r, Raa_LL_r(:,i), [], [], [B1_0;B2_0], [Raa_LL_dr(i);Raa_LL_drdr(i)]);
-%                 obj.alphaAA(:,2,i) = lsqlin(B0_r, Raa_NN_r(:,i), [], [], [B1_0;B2_0], [Raa_NN_dr(i);Raa_NN_drdr(i)]);
-%                 obj.alphaAU(:,3,i) = lsqlin(B0_r, Rau_SS_r(:,i), [], [], [B1_0;B2_0], [Rau_SS_dr(i);Rau_SS_drdr(i)]);
-%             end
-
-            %% store 
             obj.alphaUU(:,1,:) = permute(Ruu_LL, [1 3 2]);
             obj.alphaUU(:,2,:) = permute(Ruu_NN, [1 3 2]);
             obj.alphaAA(:,1,:) = permute(Raa_LL, [1 3 2]);
             obj.alphaAA(:,2,:) = permute(Raa_NN, [1 3 2]);
-            obj.alphaAU(:,1:2,:)=0;
-            obj.alphaAU(:,3,:) = permute(Rau_SS, [1 3 2]);
+            if skewsym
+                obj.alphaAU(:,3,:) = permute(Rau_SS, [1 3 2]);
+            else
+                obj.alphaAU(:,1,:) = permute(Rau_LL, [1 3 2]);
+                obj.alphaAU(:,2,:) = permute(Rau_NN, [1 3 2]);
+            end
         end
 
         %% apply window function to correlation

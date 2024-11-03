@@ -306,7 +306,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             tic;    
             % truncate modes
             energy_frac     = 0.9999;% aim to recover 99.99% of signal energy
-            n_modes         = find(cumsum(EE_eigs)>EE_noisy_energy*energy_frac, 1, 'first');
+            n_modes         = find(cumsum(EE_eigs)>trEE*energy_frac, 1, 'first');
             if isempty(n_modes)
                 n_modes     = eventsize;
             end
@@ -402,8 +402,15 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 k_dot_C     = sum(UtC.^2 ./ Sigma_vec(:), 1);
                 k_dot_C     = reshape(k_dot_C, 3, []);
                 % evaluate autocorrelation
-                u_var_max   = obj.reynoldsStress(query(:,qq));
-                u_var_max   = [u_var_max(:,1,1), u_var_max(:,2,2), u_var_max(:,3,3)]';
+                %u_var_max   = obj.reynoldsStress(query(:,qq));
+                %u_var_max   = [u_var_max(:,1,1), u_var_max(:,2,2), u_var_max(:,3,3)]';
+                u_var_max   = zeros(3, length(qq));
+                for i = 1 : length(qq)
+                    Rij_qq  = squeeze(obj.covarianceTensor(query(:,qq(i)), query(:,qq(i)), m, m));
+                    u_var_max(:,i) = diag(Rij_qq);
+                end
+                % apply uniform white noise model
+                u_var_max   = u_var_max + mean_noise_var;
                 u_var       = u_var_max - k_dot_C;
                 u_var_ary{1,chunk} = u_var;
             end

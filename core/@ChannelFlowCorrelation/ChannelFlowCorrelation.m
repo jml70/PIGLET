@@ -495,7 +495,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         end
 
         %% fit reynolds stresses to training data
-        function uiuj_mean = fitReynoldsStress(obj, lambdaU)
+        function uiuj_mean = fitReynoldsStress(obj, lambdaU, applyBC)
             % fitMeanFlow(lambda)
             %
             % fit correlation function to training data for mean flow
@@ -505,6 +505,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             arguments
                 obj         (1,1)   ChannelFlowCorrelation
                 lambdaU     (1,1)   double {mustBeNonnegative} = 0
+                applyBC     (1,1)   logical = true
             end
 
             %% construct derivative penalty on knots
@@ -527,8 +528,12 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             uu_wall         = zeros(length(obj.xwall), 1);
 
             %% solve regularised system with linear equality constraints
-            % constrained solution using lsqlineq
-            obj.alphaUU     = lsqlineq(Sigma, obj.CtY_UU, [B0_wall; B1_wall], [uu_wall; uu_wall]);
+            if applyBC
+                % constrained solution using lsqlineq
+                obj.alphaUU = lsqlineq(Sigma, obj.CtY_UU, [B0_wall; B1_wall], [uu_wall; uu_wall]);
+            else
+                obj.alphaUU = pagemldivide(Sigma, obj.CtY_UU);
+            end
             
             %% evaluate on x1 grid
             B0_x1           = full(obj.splinebasis(obj.x1vec, 0));
@@ -536,7 +541,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         end
 
         %% fit correlation function
-        function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, posdef, pgtol)
+        function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, noslip, posdef, pgtol)
             % fit(solenoidal)
             %
             % fit two-point correlation function to training data
@@ -545,11 +550,14 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             %   lambda      (1,1)   smoothness penalty, >=0
             %   solenoidal  (1,1)   solenoidal flag. if true, enforces mass
             %                       continuity of incompressible velocity field
+            %   noslip      (1,1)   wall boundary condition flag. if true, enforces
+            %                       no slip condition at walls
             %   posdef      (1,1)   positive definite flag. if true,
             %                       enforces correlation to be positive definite
             arguments
                 obj         (1,1)   ChannelFlowCorrelation
                 solenoidal  (1,1)   logical = true % flag to apply solenoidal constraint
+                noslip      (1,1)   logical = true % flag to apply wall boundary constraint
                 posdef      (1,1)   {mustBeInteger,mustBeNonnegative} = 0 % maximum iterations for positive definite least squares minimisation
                 pgtol       (1,1)   double = 1e-6 % tolerance for objective gradient convergence
             end
@@ -622,7 +630,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             % no slip constraint constraint at wall
             P_wall          = blkdiag(B0x1_wall, B0x1_wall, B0x1_wall);
             % solve for cospectrum
-            Q_wall          = null(full(P_wall));
+            %Q_wall          = null(full(P_wall));
             %Ctilde          = CtC3 * Q_wall;
             %Ctilde_inv      = B0_xtra3 * Q_wall * pinv(Ctilde);
             Ctilde_inv      = B0_xtra3 / CtC3;
@@ -644,7 +652,30 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             %grid_covariance = grid_covariance ./ repmat(rdf_x_grid(:),[3 1]);
             %grid_covariance = grid_covariance ./ repmat(rdf_x_grid(:),[3 1])';
             % extract variance at x2=0,x3=0 of each component
-            grid_variance   = diag(grid_covariance(:,:,1));
+            grid_variance       = diag(grid_covariance(:,:,1));
+
+            %% estimate noise variance
+            % noise-contaminated variance estimate from single-point statistics
+            % fit Reynolds stress without boundary conditions
+            obj.fitReynoldsStress(1e-14,false);
+            grid_variance_noisy = obj.reynoldsStress([1;0;0]*x1xtra);
+            grid_variance_noisy = [grid_variance_noisy(:,1,1); grid_variance_noisy(:,2,2); grid_variance_noisy(:,3,3)];
+            mean_noise_var      = mean(grid_variance_noisy - grid_variance);
+            fprintf('average noise: %g\n', mean_noise_var);
+            obj.noiseVariance   = max(0, mean_noise_var);
+            % fit Reynolds stress with boundary conditions
+            obj.fitReynoldsStress(1e-14, true);
+            
+            %% improve variance estimate
+            % single point statistic has better statistical confidence, but
+            % is contaminated by noise. update the covariance with a (noise
+            % corrected) estimate of the variance
+            grid_variance_target= max(0, grid_variance_noisy - obj.noiseVariance);
+            if posdef
+                for m = 1 : size(grid_covariance,1)
+                    grid_covariance(m,m,1,1) = grid_variance_target(m);
+                end
+            end
             % fourier transform back
             grid_cospectrum = fft(fft(grid_covariance, [], 3), [], 4);
             clear grid_covariance;
@@ -663,12 +694,21 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
                     % apply additional solenoidal constraint at wall
                     P_solenoidal_w  = [B1x1_grid([1 end],:), 1i*obj.k2vec(ik2)*B0x1_grid([1 end],:), 1i*obj.k3vec(ik3)*B0x1_grid([1 end],:)];
                     %P_solenoidal    = [B1x1_grid, 1i*obj.k2vec(ik2)*B0x1_grid, 1i*obj.k3vec(ik3)*B0x1_grid];
+                    
                     % collect boundary conditions
+                    P_linear        = [];
+                    if noslip
+                        P_linear    = P_wall;
+                    end
                     if solenoidal
-                        P_linear    = [P_wall; P_solenoidal; P_solenoidal_w].';
-                        %P_linear    = [P_wall; P_solenoidal].';
-                    else
-                        P_linear    = P_wall.';
+                        P_linear    = [P_linear; P_solenoidal; P_solenoidal_w];
+                    end
+                    P_linear        = P_linear.';
+
+                    %% skip if no boundary conditions
+                    if isempty(P_linear)
+                        Q_proj{1,1,ik2,ik3} = full(B0_xtra3);
+                        continue;
                     end
 
                     %% create orthogonal basis for solution on weighted regular grid
@@ -733,6 +773,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             rho_xxyz(:,:,1) = sum(rho_xxyz,[3 4]);
             for m = 1 : size(rho_xxyz,1)
                 rho_xxyz(m,m,1,1) = sum(rho_xxyz(m,:,1,1), 'all');
+                %rho_xxyz(m,m,1,1) = sum(rho_xxyz(m,:,:,:), 'all');%Weight02
             end
             % normalise weighting to unit norm
             %rho_xxyz        = rho_xxyz / norm(rho_xxyz,'fro') * numel(rho_xxyz);
@@ -971,8 +1012,12 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             assert(n <= obj.featureDimension, 'time lag n=%d should be in interval [1,%d]', n, obj.featureDimension);
             icorrel     = obj.pairmap(m, n); % index of correlation function
 
+            %% sort by x1,x1' coordinate
+            [~,porder]  = sort(xp(1,:));
+            [~,qorder]  = sort(xq(1,:));
+            
             %% exhaustively index all particle pairs
-            [pp,qq]     = ndgrid(1:P, 1:Q);
+            [pp,qq]     = ndgrid(porder, qorder);
             pp          = pp(:);
             qq          = qq(:);
             n_pairs     = numel(pp);
@@ -985,7 +1030,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             n_chunks    = length(i0);
             Rij_chunks  = cell(n_chunks,1);
             parfor c = 1 : n_chunks
-                %% select only pairs with same x1' coordinate
+                %% select pairs within chunk
                 rng         = i0(c):min(i0(c)+chunksize-1, n_pairs);
                 pprng       = pp(rng);
                 qqrng       = qq(rng);
@@ -1025,6 +1070,9 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             % Rij is (n_pairs,9) array, need to convert to (3,P,3,Q) array
             Rij         = reshape(Rij, [P Q 3 3]);
             Rij         = permute(Rij, [3 1 4 2]);
+
+            %% undo sort
+            Rij(:,porder,:,qorder) = Rij;
         end
 
         %% assign correlation function from reference data
