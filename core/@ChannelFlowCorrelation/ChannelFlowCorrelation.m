@@ -15,6 +15,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         n_x         (1,4)   double = 0; % number of break points in (x1',x1,x2,x3) directions   
         n_wall      (1,1)   double = 0; % number of wall boundary conditions
         domain      (1,3)   double = [1 2*pi 2*pi];% size of domain covered by grid
+        nu          (1,1)   double = 0; % kinematic viscosity
         % mean velocity profile U(x1')
         alphaU      (:,3)   double = 0;% spline coefficients for mean velocity profile
         alphaUU     (:,3,3) double = 0;% spline coefficients for velocity variance
@@ -69,6 +70,8 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             %% define wavenumber axes for fitting data spectrally
             nx2         = length(x2);
             nx3         = length(x3);
+            assert(mod(nx2,2)==1, 'expected length(x2) to be odd')
+            assert(mod(nx3,2)==1, 'expected length(x3) to be odd')
             L2          = mean(diff(x2)) * length(x2);
             L3          = mean(diff(x3)) * length(x3);
             %[~,obj.k2vec,obj.k3vec]=nufft2grid(0, [0 0], [length(x2) length(x3)], [L2 L3]);
@@ -79,12 +82,7 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             obj.nPSD    = numel(k2m);
 
             %% define knot vector for spline basis
-            k           = obj.splineorder+1;
-            obj.knots   = {augknt(sort([xwall, x1]),k), augknt(sort([xwall, x1]),k), augknt(x2,k), augknt(x3,k)};
-            % number of spline basis functions
-            obj.n_knots = cellfun(@(x) length(x), obj.knots);
-            obj.n_basis = obj.n_knots - k; 
-            obj.basisDimension=4;
+            obj.makeknots();
             % number of spline coefficients
             n_alpha     = prod(obj.n_basis);
             % size of domain
@@ -142,7 +140,8 @@ classdef ChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         %% fit reynolds stresses to training data
         
         %% fit correlation function
-        
+        [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fitResolvent(obj, ngrid, niter, nu);
+
         %% accumulate
         
         %% covariance tensor

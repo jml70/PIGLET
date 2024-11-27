@@ -40,17 +40,19 @@ Rij_mean        = euler.Rij_mean(:,:,ix2,ix3,:,:);
 ui_mean         = euler.ui_mean;
 %ui_var          = euler.ui_var;
 
+
 %% enforce translation symmetry of two point correlation
 % Rij(x1', x1, x2, x3) = Rji(x1, x1', -x2, -x3)
 if b_apply_translation_symmetry
     fprintf('enforcing translation symmetry:\n');
-    [flipx1,dx1]    = knnsearch(x1vec, -x1vec, 'K', 1);
-    [flipx1p,dx1p]  = knnsearch(x1prime,-x1prime, 'K', 1);
-    [flipx2,dx2]    = knnsearch(x2vec, -x2vec, 'K', 1);
-    [flipx3,dx3]    = knnsearch(x3vec, -x3vec, 'K', 1);
+    [flipx1,dx1]    = knnsearch(x1vec(:), -x1vec(:), 'K', 1);
+    [flipx1p,dx1p]  = knnsearch(x1prime(:),-x1prime(:), 'K', 1);
+    [flipx2,dx2]    = knnsearch(x2vec(:), -x2vec(:), 'K', 1);
+    [flipx3,dx3]    = knnsearch(x3vec(:), -x3vec(:), 'K', 1);
     for i = 1 : 3
         for j = 1 : 3
             Rji     = permute(Rij_mean(:,:,flipx2,flipx3,j,i), [2 1 3 4]);
+            fprintf('error in R%d%d translation symmetry: %g\n', i, j, norm((Rij_mean(:,:,:,:,i,j) - Rji),'fro'))
             Rij_mean(:,:,:,:,i,j) = (Rij_mean(:,:,:,:,i,j) + Rji)/2;
         end
     end
@@ -101,17 +103,28 @@ end
 Rij_mean    = pagemtimes(basis, pagemtimes(Rij_mean, basis'));
 ui_mean     = basis*ui_mean;%interp1(x1padded, [0 0 0; ui_mean; 0 0 0], x1vec, 'spline', 'extrap');
 
-%{
-x1vec       = x1vec(ix1);
-x1prime     = x1prime(ix1);
-H_truncated = H/2+x1vec(end);
-Rij_mean    = Rij_mean(ix1,ix1,:,:,:,:);
-ui_mean     = ui_mean(ix1,:);
-ui_var      = ui_var(ix1,:);
-xwall       = H/2;
-%}
+%% define grid size
+n_grid      = size(Rij_mean,2:4);
 
-return;
+%% check positive definite
+fprintf('checking eigenvalues...\n');
+Rij_cospectrum= fft(fft(ifftshift(ifftshift(Rij_mean,4),3),[],3),[],4);
+Rij_cospectrum= permute(Rij_cospectrum, [1 5 2 6 3 4]);
+Rij_cospectrum= reshape(Rij_cospectrum, 3*n_grid(1), 3*n_grid(1), n_grid(2), n_grid(3));
+Rij_mineig   = zeros(n_grid(2),n_grid(3));
+Rij_transperr= zeros(n_grid(2),n_grid(3));
+for k2idx = 1 : n_grid(2)
+    for k3idx = 1 : n_grid(3)
+        R       = Rij_cospectrum(:,:,k2idx,k3idx);
+        Rij_transperr(k2idx,k3idx) = norm(R-R','fro');
+        R       = 1/2*(R+R');
+        lambda  = eig(R);
+        Rij_mineig(k2idx,k3idx) = min(lambda);
+    end
+end
+fprintf('max error in symmetry: %g\n', max(Rij_transperr(:)));
+fprintf('minimum eigenvalue: %g\n', min(Rij_mineig(:)));
+
 %% obtain variance
 ui_var      = zeros(length(x1vec), 3);
 for m = 1 : length(x1vec)
@@ -146,9 +159,9 @@ ix1p            = 65;
                          correlation.x2vec,...
                          correlation.x3vec);
 n_points        = numel(x1p);
-n_grid          = prod(correlation.n_x);
-fprintf('selecting %d points at random from %d x %d x %d x %d = %d element grid\n', ...
-    n_points, correlation.n_x, n_grid);
+n_elements      = prod(correlation.n_x);
+fprintf('selecting %d points from %d x %d x %d x %d = %d element grid\n', ...
+    n_points, correlation.n_x, n_elements);
 
 xp              = [correlation.x1prime(ix1p); 0; 0];
 xq              = [x1m(:) x2m(:) x3m(:)].';

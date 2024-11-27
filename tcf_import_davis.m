@@ -2,19 +2,19 @@
 % import davis VIC# reconstructions back into MATALB format
 addpath([pwd '/../readimx']);   
 %% input parameters
-% src_dir         = 'L:\shenfun\Re180\';
-% src_pat         = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
-% vc7_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/VIC+/B00001.vc7';
-% dst_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
-src_dir         = 'L:\turtle\p512\';
-src_pat         = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+src_dir         = 'L:\shenfun\Re180\';
+src_pat         = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 vc7_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/VIC+/B00001.vc7';
 dst_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
+% src_dir         = 'L:\turtle\p512\';
+% src_pat         = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+% vc7_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/VIC+/B00001.vc7';
+% dst_pat         = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
 
-t_range         = 2^14-32;%50000;
-subdomain_range = 407:512;%1:72;
+t_range         = 50000;
+subdomain_range = 1;%1:72;
 dsfactor        = 32;
-vecskip         = [1 1 1];%[1 4 2];%
+vecskip         = [1 4 2];%[1 1 1];%
 
 %% iterate
 for it = t_range
@@ -47,7 +47,7 @@ for it = t_range
         % get velocity field reconstruction
         ds.ui_recon     = cat(4, V.U, V.V, V.W)*1e3;
         ds.ui_recon     = ds.ui_recon(r1,r2,r3,:);
-
+    return;
         %% save
         dst_file        = sprintf(dst_pat, src_dir, dsfactor, it, s);
         fprintf('   saving reconstruction to %s\n', dst_file);

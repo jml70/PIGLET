@@ -23,6 +23,9 @@ function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, noslip, pos
     n_x3            = obj.n_x(4);
     usegpu          = true;%gpuDeviceCount() > 0;
 
+    %% ensure knot vector is correct for x2 and x3
+    obj.makeknots();
+    
     %% evaluate spline basis at grid collocation points
     B0x1_grid       = obj.splinebasis(obj.x1vec, 0); % zeroth derivative (interpolant) at grid points
     B1x1_grid       = obj.splinebasis(obj.x1vec, 1); % first derivative at grid points
@@ -116,6 +119,7 @@ function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, noslip, pos
     % fit Reynolds stress without boundary conditions
     obj.fitReynoldsStress(1e-14,false);
     grid_variance_noisy = obj.reynoldsStress([1;0;0]*x1xtra);
+    uiuj_vav            = squeeze(trapz(x1xtra, grid_variance_noisy, 1));
     grid_variance_noisy = [grid_variance_noisy(:,1,1); grid_variance_noisy(:,2,2); grid_variance_noisy(:,3,3)];
     mean_noise_var      = mean(grid_variance_noisy - grid_variance);
     fprintf('average noise: %g\n', mean_noise_var);
@@ -181,31 +185,6 @@ function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, noslip, pos
     end
     Q_proj          = cell2mat(Q_proj);
 
-    %% ensure mirror symmetry in plane x3=0
-    % under the mirror symmetry transformation in x3=0
-    %   x1 -> x1, x2 -> x2, x3 -> -x3
-    %   x1 -> x1, k2 -> k2, k3 -> -k3
-    %    u -> u ,  v -> v ,  w -> -w
-    % hence:
-    %   Rij(x1', x1, kx2, kx3) = Rij(x1', x1, kx2, -kx3)
-    %       for (i,j) = (1,1), (2,2), (3,3), (1,2), (2,1)
-    % and
-    %   Rij(x1', x1, kx2, kx3) =-Rij(x1', x1, kx2, -kx3)
-    %       for (i,j) = (1,3), (3,1), (2,3), (3,2)
-    %{
-    fprintf('enforcing mirror symmetry...\n');
-    ik3p            = 1 : n_x3;
-    ik3m            = knnsearch(obj.k3vec(:), -obj.k3vec(:), 'K', 1);
-    grid_cospectrum = reshape(grid_cospectrum, [n_basis 3 n_basis 3 n_x2 n_x3]);
-    for i = 1 : 3
-        for j = 1 : 3
-            flipsign        = (1 - 2*(i==3)) * (1 - 2*(j==3));
-            grid_cospectrum(:,i,:,j,:,ik3p)  = 1/2*(grid_cospectrum(:,i,:,j,:,ik3p) + flipsign * grid_cospectrum(:,i,:,j,:,ik3m));
-        end
-    end
-    grid_cospectrum = reshape(grid_cospectrum, [n_basis*3 n_basis*3 n_x2 n_x3]);
-    %}
-
     %% find nearest positive-definite solution 
     % solution satisfies the boundary conditions and continuity
     % solution is nearest to uiuj_covariance in the least-squares
@@ -216,34 +195,28 @@ function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, noslip, pos
     % uncertainty; 
     %uncertainty     = diag(B0_xtra * (CtC \ B0_xtra'));
     %rho_x           = 1./uncertainty;
-    %rho_x           = repmat(rho_x(:), [3 1]);% ./ sqrt(abs(grid_variance(:)));
-    rho_x           = repmat(rdf_x_grid(:), [3 1]);% ./ sqrt(abs(grid_variance(:)));
+    rho_x           = repmat(rdf_x_grid(:), [3 1]);
     rho_x           = rho_x / mean(rho_x);
     CtC3B           = CtC3 * B0_xtra3_inv;
     rho_x           = rho_x .* diag(CtC3B)/geomean(abs(eig(CtC3B)));
-    % weight rho_x by 1/tke
-    %rho_x           = rho_x ./ abs(grid_variance(:));
+    % weight rho_x by 1/<u_i^2> since uncertainty \propto <u_i^2>
+    %rho_x           = rho_x ./ (abs(grid_variance_noisy(:)) + obj.noiseVariance);
+    rho_x           = rho_x ./ [ones(n_basis,1)*uiuj_vav(1,1); ones(n_basis,1)*uiuj_vav(2,2); ones(n_basis,1)*uiuj_vav(3,3)];
+    % zero weighting at x1=-h where model is constrained
+    %rho_x           = rho_x .* (~ismember([x1xtra,x1xtra,x1xtra]',obj.xwall));
     rho_xxyz        = reshape(rho_x, [3*n_basis 1 1 1]) ...
                     .*reshape(rho_x, [1 3*n_basis 1 1]) ...
                     .*reshape(rdf_y_grid, [1 1 n_x2 1]) ...
                     .*reshape(rdf_z_grid, [1 1 1 n_x3]);
-    rho_xxyz(:,:,1) = sum(rho_xxyz,[3 4]);
+    rho_xxyz(:,:,1) = sum(rho_xxyz,[3 4]);%Weight00
     for m = 1 : size(rho_xxyz,1)
-        rho_xxyz(m,m,1,1) = sum(rho_xxyz(m,:,1,1), 'all');
+        rho_xxyz(m,m,1,1) = sum(rho_xxyz(m,:,1,1), 'all');%Weight01
         %rho_xxyz(m,m,1,1) = sum(rho_xxyz(m,:,:,:), 'all');%Weight02
     end
     % normalise weighting to unit norm
     %rho_xxyz        = rho_xxyz / norm(rho_xxyz,'fro') * numel(rho_xxyz);
     
-    % define filter to weight high wavenumbers
-    lambdaH         = 0;%0.012;
-    [k2mat,k3mat]   = ndgrid(obj.k2vec, obj.k3vec);
-    H_filter        = 1 + lambdaH^2*(k2mat.^2 + k3mat.^2);
-    H_filter        = shiftdim(H_filter, -2);
-    % solve in least squares sense for a positive definite solution
-    grid_cospectrum = grid_cospectrum .* H_filter;
     [~,grid_cospectrum] = lsqrdft2(grid_cospectrum, Q_proj, rho_xxyz, posdef, pgtol);
-    grid_cospectrum = grid_cospectrum ./ H_filter;
     fprintf('took %0.1f seconds\n', toc);
 
     %% apply POD filter to ensure consistent energy
@@ -372,31 +345,28 @@ function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, solenoidal, noslip, pos
     % we need a set of interpolation functions
     %   basis{dim} * alpha_dim(:)
     % that interpolate along each dimension
-    B0x2_grid       = obj.splinebasis([0;0;1;0] * obj.x2vec);
-    B1x2_grid       = obj.splinebasis([0;0;1;0] * obj.x2vec, [0 0 1 0]);
-    B0x3_grid       = obj.splinebasis([0;0;0;1] * obj.x3vec);
-    B1x3_grid       = obj.splinebasis([0;0;0;1] * obj.x3vec, [0 0 0 1]);
-    B0x2_grid       = full(B0x2_grid{3});% basis function over x2
-    B0x3_grid       = full(B0x3_grid{4});% basis function over x3
-    B1x2_grid       = full(B1x2_grid{3});% first derivative over x2
-    B1x3_grid       = full(B1x3_grid{4});% first derivative over x3
     
-    % solve for spline coefficients
-    %   B * alpha(:,k) = Rij(:,k) for all k = 1 : n_k
-    %   B'* alpha(:,1) = d/dx Rij(:,k)
-    % solve along third dimension x2
-    % evaluate derivatives
-    k2              = reshape(+1i * obj.k2vec, [1 1 n_x2 1]);
-    Rij_alpha_dx2   = ifft(k2 .* fft(Rij_alpha,[],3), [], 3);
-    Rij_alpha_dx2   = Rij_alpha_dx2(:,:,[1 end],:,:,:);
-    basis           = [B0x2_grid; B1x2_grid([1 end],:)];
-    Rij_alpha       = mldividen(basis, cat(3, Rij_alpha, Rij_alpha_dx2), 3);
+    % solve for spline coefficients along third dimension x2
+    % this dimension is periodic
+    %   B(xg  ) = Rg
+    %    B(-L/2) =  B(+L/2)         % periodic 
+    %   B'(-L/2) = B'(+L/2)     % 
+    %  B''(-L/2) =B''(+L/2)
+    B0x2_grid       = obj.splinebasis([0;0;1;0] * obj.x2vec);% basis evaluated on x2 grid
+    B0x2_edge       = obj.splinebasis([0;0;1;0] * obj.knots{3}([1 end]), [0 0 0 0]);% basis evaluated at edges
+    B1x2_edge       = obj.splinebasis([0;0;1;0] * obj.knots{3}([1 end]), [0 0 1 0]);% first derivative at edge
+    B2x2_edge       = obj.splinebasis([0;0;1;0] * obj.knots{3}([1 end]), [0 0 2 0]);% second derivative at edge
+    B0x2_grid       = full(B0x2_grid{3});
+    basis           = full([B0x2_grid; diff(B0x2_edge{3}); diff(B1x2_edge{3}); diff(B2x2_edge{3})]);
+    Rij_alpha       = mldividen(basis, padarray(Rij_alpha, [0 0 3 0 0 0],0,'post'), 3);
     % solve along fourth dimension x3
-    k3              = reshape(+1i * obj.k3vec, [1 1 1 n_x3]);
-    Rij_alpha_dx3   = ifft(k3 .* fft(Rij_alpha,[], 4), [], 4);
-    Rij_alpha_dx3   = Rij_alpha_dx3(:,:,:,[1 end],:,:);
-    basis           = [B0x3_grid; B1x3_grid([1 end],:)];
-    Rij_alpha       = mldividen(basis, cat(4, Rij_alpha, Rij_alpha_dx3), 4);
+    B0x3_grid       = obj.splinebasis([0;0;0;1] * obj.x3vec);% basis evaluated on x2 grid
+    B0x3_edge       = obj.splinebasis([0;0;0;1] * obj.knots{4}([1 end]), [0 0 0 0]);% basis evaluated at edges
+    B1x3_edge       = obj.splinebasis([0;0;0;1] * obj.knots{4}([1 end]), [0 0 0 1]);% first derivative at edge
+    B2x3_edge       = obj.splinebasis([0;0;0;1] * obj.knots{4}([1 end]), [0 0 0 2]);% second derivative at edge
+    B0x3_grid       = full(B0x3_grid{4});       
+    basis           = full([B0x3_grid; diff(B0x3_edge{4}); diff(B1x3_edge{4}); diff(B2x3_edge{4})]);
+    Rij_alpha       = mldividen(basis, padarray(Rij_alpha, [0 0 0 3 0 0],0,'post'), 4);
     % save
     obj.alphaR      = reshape(Rij_alpha, [prod(obj.n_basis) 9]);
 

@@ -16,6 +16,10 @@ function [dft, kx, ky] = nufft2grid(f, x, nx, domain, tol)
     n_pts   = size(x, 1);
     assert(size(f,1) == n_pts, 'number of elements of f must match size(x,1)')
 
+    %% ensure inputs are full - this causes problems for nufft* libraries
+    f       = full(f);
+    x       = full(x);
+    
     %% rescale x to lie on domain (-pi,pi)
     x       = x ./ domain;
     x       = mod(x, 1)*2*pi - pi;
@@ -32,7 +36,12 @@ function [dft, kx, ky] = nufft2grid(f, x, nx, domain, tol)
     %                   nj j=1
     %  
     %       for -ms/2 <= k1 <= (ms-1)/2, -mt/2 <= k2 <= (mt-1)/2
-    dft     = nufft2d1(n_pts, x(:,1), x(:,2), f(:,1), -1, tol, nx(1), nx(2));
+    if n_pts<100
+        % exact FT is faster for small number of points
+        dft     = dirft2d1(n_pts, x(:,1), x(:,2), f(:,1), -1, nx(1), nx(2));
+    else
+        dft     = nufft2d1(n_pts, x(:,1), x(:,2), f(:,1), -1, tol, nx(1), nx(2));
+    end
     dft     = dft*n_pts;% correct for normalisation 1/nj
     % reshape to nx(1) x nx(2) array
     dft     = reshape(dft, nx);

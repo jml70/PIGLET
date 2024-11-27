@@ -10,9 +10,9 @@ src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
 prt_pat         = '%s/%s_tracers.h5';
 vel_pat         = '%s/%s_U.h5';
-recon_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
-x_noise_std     = 1/sqrt(2)*1e-4;%5e-5;     % uncertainty in particle position
-n_downsample    = 1;        % factor by which to downsample particles
+recon_pat       = '%s/downsample%dx/t%06d/s%04d-noise0-pad.mat';
+x_noise_std     = 0/sqrt(2)*1e-4;%5e-5;     % uncertainty in particle position
+n_downsample    = 32;        % factor by which to downsample particles
 font_size       = 20;
 subdomain_range = 1 : 72;
 
@@ -30,6 +30,8 @@ domain          = [H L W];
 h               = H/2; % half height
 u_tau           = flow.u_tau;
 fprintf('simulation domain is %.3f x %.3f x %.3f\n', domain);
+dx2             = L/flow.N(2);
+dx3             = W/flow.N(3);
 
 %% get range of timesteps to analyse
 prt_file        = sprintf(prt_pat, src_dir, simname);
@@ -37,7 +39,7 @@ fprintf('loading particle info from %s\n', sim_file);
 dt              = double(h5read(prt_file, '/flow/dt'));
 tstep           = double(h5read(prt_file, '/t'));
 % choose a subset of timesteps
-tstep           = tstep(1);%tstep(1:2:end);%tstep(1:10:end);
+tstep           = tstep(1:2:end);%tstep(1:10:end);
 t               = dt*tstep;
 % time step for particle trajectory
 tau             = [-1 1]*dt;
@@ -54,12 +56,18 @@ W_truncated     = W/12;
 domain_correl_lim= [-1 -L_truncated -W_truncated; 0 L_truncated W_truncated];
 domain_recon_lim= [-1 0 0; 0 L_truncated W_truncated];
 domain_recon    = diff(domain_recon_lim,1,1);
+% padding
+padx2           = dx2;
+padx3           = dx3;
+domain_recon_pad= domain_recon_lim + [0 -padx2 -padx3; 0 +padx2 +padx3];
 
 % truncate mesh
 ii              = 128:-1:64;%xmesh is ordered backwards
 x1vec           = x1mesh(ii,1)';
 x2vec           = x2mesh(x2mesh<=L_truncated).';
 x3vec           = x3mesh(x3mesh<=W_truncated).';
+%x2vec           = x2mesh(x2mesh<=L_truncated).';
+%x3vec           = x3mesh(x3mesh<=W_truncated).';
 n_grid          = [length(x1vec) length(x2vec) length(x3vec)];
 fprintf('reconstruction domain is %.3f x %.3f x %.3f\n', domain_recon);
 fprintf('                         %d x %d x %d elements\n', n_grid);
@@ -111,18 +119,22 @@ for trecon = tstep.'
     for s = subdomain_range
         %% select subset of particles to use for reconstruction
         xp_sel  = xp - xoffset(:, s);
-        sel     = xp_sel(1,:) >= domain_recon_lim(1,1) ...
-                & xp_sel(1,:) <= domain_recon_lim(2,1) ...
-                & xp_sel(2,:) >= domain_recon_lim(1,2) ...
-                & xp_sel(2,:) <= domain_recon_lim(2,2) ...
-                & xp_sel(3,:) >= domain_recon_lim(1,3) ...
-                & xp_sel(3,:) <= domain_recon_lim(2,3);
+        xp_sel(2,:)= mod(xp_sel(2,:) + L/2, L) - L/2;
+        xp_sel(3,:)= mod(xp_sel(3,:) + W/2, W) - W/2;
+        sel     = xp_sel(1,:) >= domain_recon_pad(1,1) ...
+                & xp_sel(1,:) <= domain_recon_pad(2,1) ...
+                & xp_sel(2,:) >= domain_recon_pad(1,2) ...
+                & xp_sel(2,:) <= domain_recon_pad(2,2) ...
+                & xp_sel(3,:) >= domain_recon_pad(1,3) ...
+                & xp_sel(3,:) <= domain_recon_pad(2,3);
         xp_sel  = xp_sel(:, sel);
         up_sel  = up(:,sel);
         n_sel   = nnz(sel);
         id      = find(sel);
-        fprintf('subdomain [%.3f,%.3f], [%.3f,%.3f], [%.3f,%.3f] has %d particles\n', ...
-            domain_recon_lim + xoffset(:,s)', n_sel);
+        fprintf('subdomain [%+6.3f,%+6.3f], [%+6.3f,%+6.3f], [%+6.3f,%+6.3f] has %d particles\n', ...
+            domain_recon_pad + xoffset(:,s)', n_sel);
+        fprintf('ranging   [%+6.3f,%+6.3f], [%+6.3f,%+6.3f], [%+6.3f,%+6.3f]\n', ...
+            [min(xp_sel,[],2) max(xp_sel,[],2)]' );
 
         %% Taylor series expansion of trajectory
         xp_ref     = cell(1,n_tau);
@@ -137,7 +149,7 @@ for trecon = tstep.'
         xp_noisy        = permute(xp_noisy, [3 1 2]);
         xp_noisy        = xp_noisy + randn(size(xp_noisy)) * x_noise_std;
         % exclude tracks which enter or leave domain
-        out             = any(xp_noisy < domain_recon_lim(1,:) | xp_noisy > domain_recon_lim(2,:), [1 2]);
+        out             = any(xp_noisy < domain_recon_pad(1,:) | xp_noisy > domain_recon_pad(2,:), [1 2]);
         id              = id(~out);
         xp_noisy        = xp_noisy(:,:,~out);
         for i = 1 : n_tau
@@ -145,8 +157,9 @@ for trecon = tstep.'
             up_ref{i}   = up_ref{i}(:,~out);
         end
         % differentiate track using polynomial interpolation
-        [Vkernel,Akernel]= ppkernel(tau);
+        [Pkernel,Vkernel,Akernel]= ppkernel(tau);
         up_noisy        = pagemtimes(Vkernel, xp_noisy);
+        xp_noisy        = pagemtimes(Pkernel, xp_noisy);
         % convert back to cell array
         n_p             = size(xp_noisy,3);
         xp_t            = reshape(mat2cell(permute(xp_noisy, [2 3 1]), 3, n_p, ones(1,n_tau)), [1 n_tau]);
@@ -154,8 +167,10 @@ for trecon = tstep.'
         fprintf('truncated to %d tracks, rms velocity error %g\n', nnz(~out), rms(up_t{2}(:)-up_ref{2}(:)));
         
         %% map to reconstruction domain
-        [jj,d2]     = knnsearch(mod(x2mesh - xoffset(2,s), L), x2vec.', 'K', 1);
-        [kk,d3]     = knnsearch(mod(x3mesh - xoffset(3,s), W), x3vec.', 'K', 1);
+        [jj,d2]     = knnsearch(mod(x2mesh(:) - xoffset(2,s), L), x2vec(:), 'K', 1);
+        [kk,d3]     = knnsearch(mod(x3mesh(:) - xoffset(3,s), W), x3vec(:), 'K', 1);
+        assert(all(abs(d2)<1e-6))
+        assert(all(abs(d3)<1e-6))
         ui_recon_ref= ui_ref(ii,jj,kk,:);
   
         %% save to file
@@ -171,8 +186,8 @@ for trecon = tstep.'
         fs.x1ref    = x1vec;
         fs.x2ref    = x2vec;
         fs.x3ref    = x3vec;
-        fs.domain   = domain_recon;
-        fs.domain_lim= domain_recon_lim;
+        fs.domain   = diff(domain_recon_pad);
+        fs.domain_lim= domain_recon_pad;
         % timestep which was reconstructed and offset within domain
         fs.tstep0   = trecon;
         fs.t0       = dt*trecon;

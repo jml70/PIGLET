@@ -29,4 +29,5 @@ function Hpos = projectPSD(H, W)
 
     %% project to nearest positive semi-definite matrix
     Hpos    = Phi * diag(eigHpos) * Phi';
+    Hpos    = 1/2*(Hpos+Hpos');
 end

@@ -4,14 +4,15 @@ makepath;
 %% input parameters
 src_dir                 = 'L:\shenfun\Re180\';
 dset_id                 = 1;
-n_downsample            = 2;
+n_downsample            = 32;
+maybeclf                = @() gcf;
 
 switch(dset_id)
 case 1
-    recon_stat_pat      = '%s/downsample%dx/t050000/noise0/kriging_statistics_500_Weight00.mat';
-    fig_offset          = 10;
-    fig_dir             = sprintf('./article/tcf/downsample%dx/kriging-noise0-500-Weight00/', n_downsample);
-    marker              = 'o-';
+    recon_stat_pat      = '%s/downsample%dx/t050000/noise0/kriging_statistics_uniform.mat';
+    fig_offset          = 100;
+    fig_dir             = sprintf('./article/tcf/downsample%dx/kriging-noise0/', n_downsample);
+    marker              = 'x-';
     dset                = 'Kriging';
 case 2
     recon_stat_pat      = '%s/downsample%dx/t050000/noise1-old/kriging_statistics.mat';
@@ -42,10 +43,12 @@ font_size               = 20;
 b_plot_reconstruction_3D= false;
 b_plot_reconstruction_2D= false;
 b_plot_mean_velocity    = false;
-b_plot_PSD              = false;
+b_plot_PSD              = true;
 b_plot_reynolds_stress  = false;
 b_plot_error_variance   = true;
-b_plot_vorticity_variance=true;
+b_plot_error_variance_xy= false;
+b_plot_error_variance_yz= false;
+b_plot_vorticity_variance=false;
 b_plot_snr              = false;
 b_plot_correlation      = false;
 
@@ -179,6 +182,72 @@ if b_plot_reconstruction_2D
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 end
 
+%% display error distribution in 2D
+if b_plot_error_variance_yz
+    figure(fig_offset+11);
+    clf;
+    c = 2;
+    ix1 = knnsearch(x1vec(:), -0.5);
+    
+    bg = {squeeze(mean(ui_error_ms(:,:,:,c), 1)) / flow.u_tau^2, ...
+          squeeze(ui_error_ms(ix1,:,:,c)       ) / flow.u_tau^2};
+    bg_lim=[1;0.2];
+    layout=tiledlayout('flow');
+
+    for tile = 1 : length(bg)
+        nexttile
+        % background
+        h = pcolor(x2vec, x3vec, bg{tile}');
+        set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+        hold on;
+        
+        axis equal tight xy;
+        cb=colorbar;
+        colormap(jet);
+        clim([0 1]*bg_lim(tile));
+        xlim(domain_lim(:,2));
+        ylim(domain_lim(:,3));
+        title(cb,'$\langle\Delta u\rangle^2/u_\tau$', 'interpreter', 'latex', 'fontsize', font_size);
+        set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+    
+        ylabel('$x_3/h$', 'interpreter', 'latex', 'fontsize', font_size);
+        xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
+        title('Reconstruction Error', 'interpreter', 'latex', 'fontsize', font_size);
+        %title('Streamwise Vorticity', 'interpreter', 'latex', 'fontsize', font_size);
+        set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    end
+end
+
+%%
+if b_plot_error_variance_xy
+    figure(fig_offset+10);
+    clf;
+    c = 2;
+    ix3=find(x3vec==0);
+    
+    bg = mean(ui_error_ms(:,:,:,c), 3) / flow.u_tau^2;
+    
+    % background
+    h = pcolor(x2vec, x1vec, bg);
+    set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+    hold on;
+    
+    axis equal tight xy;
+    cb=colorbar;
+    colormap(jet);
+    clim([0 1]);
+    ylim(domain_lim(:,1));
+    xlim(domain_lim(:,2));
+    title(cb,'$\langle\Delta u\rangle^2/u_\tau$', 'interpreter', 'latex', 'fontsize', font_size);
+    set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+
+    ylabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
+    xlabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
+    title('Reconstruction Error', 'interpreter', 'latex', 'fontsize', font_size);
+    %title('Streamwise Vorticity', 'interpreter', 'latex', 'fontsize', font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+end
+
 %% Reynolds stress
 if b_plot_reynolds_stress
     figure(fig_offset+3);
@@ -210,34 +279,44 @@ end
 %% reconstruction velocity error
 if b_plot_error_variance
     figure(fig_offset+4);
-    clf;
+    maybeclf;
     cmap = brewermap(5,'Dark2');
-    layout=tiledlayout(1,3,'TileSpacing','Compact','Padding','Compact');
-    yplus= (x1vec+flow.h)/flow.delta_nu;
-
-    for c = [2 1 3]
-        nexttile;
+    if isempty(findobj(gcf,'type','TiledLayout'))
+        layout=tiledlayout(1,3,'TileSpacing','Compact','Padding','Compact');
+    end
+    %yplus= (x1vec+flow.h)/flow.delta_nu;
+    
+    yplus = x1vec/flow.h;
+    
+    corder = [2 1 3];
+    for p = 1 : 3
+        c = corder(p);
+        nexttile(p);
         legstr = sprintf('%s, $N_p \\approx %0.0f$', dset, round(n_p_mean/100)*100);
         plot(yplus, ui_mse_profile(:,c)/flow.u_tau^2, marker, ...
             'color', markercolour, ...
             'DisplayName', legstr, ...
             'LineWidth', 1.5);
-%         plot(yplus, ui_mse_profile(:,c)./uiuj_ref(:,c,c), marker, ...
-%             'color', markercolour, ...
-%             'DisplayName', legstr, ...
-%             'LineWidth', 1.5);
+        hold on;
+        legstr = sprintf('%s, $N_p \\approx %0.0f$', 'Uncertainty', round(n_p_mean/100)*100);
+        plot(yplus, ui_uncertainty_profile(:,c)/flow.u_tau^2, '-', ...
+            'color', markercolour, ...
+             'DisplayName', legstr, ...
+             'LineWidth', 1.5);
         hold on;
 
         pbaspect([4/3 1 1]);
-        xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
+        xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
         ystr=sprintf('$\\langle \\Delta u_%d^2 \\rangle^+$', c);
         ylabel(ystr, 'interpreter', 'latex', 'fontsize', font_size);
-        set(legend, 'interpreter', 'latex', 'location', 'northeast', 'fontsize', font_size);
+        
         set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
         %set(gca,'xscale','log');
         xlim(yplus([1 end]));
         ylim([0 1].*ylim);
     end
+
+    set(legend, 'interpreter', 'latex', 'location', 'northeast', 'fontsize', font_size);
     
     savefig(gcf, [fig_dir 'velocity_mean_square_error.fig']);
 end
@@ -300,18 +379,18 @@ if b_plot_correlation
     figure(fig_offset+7);
     clf;
     cmap = brewermap(5,'Dark2');
-    yplus= (x1vec+flow.h)/flow.delta_nu;
+    yplus= x1vec;% (x1vec+flow.h)/flow.delta_nu;
     scale= .1;
     for c = 1 : 3
         legstr = sprintf('$u_%d, N_p \\approx %0.0f$', c, round(n_p_mean/100)*100);
-        %plot(yplus, uiuj_correl(:,c,c), '.-', 'color', cmap(c,:), 'DisplayName', legstr);
+        plot(yplus, uiuj_correl(:,c,c), '.-', 'color', cmap(c,:), 'DisplayName', legstr);
         hold on;
         legstr = sprintf('$\\omega_%d, N_p \\approx %0.0f$', c, round(n_p_mean/100)*100);
-        plot(yplus, wiwj_correl(:,c,c), '+-', 'color', cmap(c,:), 'DisplayName', legstr);
+        %plot(yplus, wiwj_correl(:,c,c), '+-', 'color', cmap(c,:), 'DisplayName', legstr);
     end
-    xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
-    %ylabel('$R_{uu}(y), R_{\omega\omega}(y)$', 'interpreter', 'latex', 'fontsize', font_size);
-    ylabel('$R_{\omega\omega}(y)$', 'interpreter', 'latex', 'fontsize', font_size);
+    xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
+    ylabel('$R_{uu}(x_2)$', 'interpreter', 'latex', 'fontsize', font_size);
+    %ylabel('$R_{\omega\omega}(y)$', 'interpreter', 'latex', 'fontsize', font_size);
     set(legend, 'interpreter', 'latex', 'location', 'southwest', 'fontsize', font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     %set(gca,'xscale','log');
@@ -323,20 +402,35 @@ end
 if b_plot_PSD
     figure(fig_offset+8);
     clf;
-    ix1     = [4 8 32 64];
+    ix1_range= knnsearch(x1vec(:)+1, [0.05 0.1 0.5 1.0]')';
     pos     = k_PSD > 0;    
     k_pos   = k_PSD(pos);
     lambda_x= 2*pi./k_pos;
-    c       = 2;
+    c       = 3;
     
-    % reference
-    semilogx(lambda_x/delta_nu, PSD_ref(ix1, pos, c) .* k_pos, 'k-', 'LineWidth', 2, 'DisplayName', 'Reference');
-    hold on;
-    legstr = sprintf('%s $N_p\\approx%0.0f$', dset, round(n_p_mean/100)*100);
-    semilogx(lambda_x/delta_nu, PSD_recon(ix1, pos, c) .* k_pos, marker, 'DisplayName', legstr)
-    xlim([10 1000]);
+    cmap    = brewermap(6,'Dark2');
+    idx     = find(n_downsample == [2 8 32]);
+    color   = cmap(idx,:);
+
+    for ix1 = ix1_range
+        legstr  = sprintf('$y/h=%0.2f, N_p \\approx %0.0f$', 1+x1vec(ix1)/flow.h, n_p_mean);
+
+        coherence = abs(PSD_recon_ref).^2 ./ (PSD_recon.*PSD_ref);
+        l_seeding = prod(domain) / n_p_mean^(1/3);
+        k_seeding = pi/l_seeding;
+        coherence0= interp1(k_pos, coherence(ix1, pos, 1), k_seeding);
+        
+        semilogx(k_pos*flow.h, coherence(ix1, pos, 1), marker, 'DisplayName', legstr);
+        hold on;
+        %semilogx(k_seeding*flow.h, coherence0, 'o', 'markerfacecolor', color, 'color', color, 'HandleVisibility', 'off');
+    end
+
+    xlim([1e0 50]);
     pbaspect([4/3 1 1]);
-    savefig(gcf, [fig_dir '/velocity_PSD.fig']);
+    xlabel('$\kappa h$','Interpreter','latex','fontsize',font_size);
+    ylabel('$|E_{u\hat{u}}|^2 / E_{uu}E_{\hat{u}\hat{u}}$','Interpreter','latex','fontsize',font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(legend,'interpreter','latex','fontsize',font_size,'location','southwest');
 end
 
 %% mean velocity profile
@@ -345,14 +439,16 @@ if b_plot_mean_velocity
     clf;
     yplus= (x1vec+flow.h)/flow.delta_nu;
     
-    semilogx(yplus, Ui_ref(:,2)/flow.u_tau, 'k-', 'LineWidth', 2, 'DisplayName', 'Reference');
-    hold on
-    legstr = sprintf('%s $N_p\\approx%0.0f$', dset, round(n_p_mean/100)*100);
-    semilogx(yplus, Ui_recon(:,2)/flow.u_tau, 'ko-', 'DisplayName', legstr);
+    plot(x1vec, (Ui_recon-Ui_ref)/flow.u_tau, 'LineWidth', 2, 'DisplayName', 'Error');
+    %semilogx(yplus, Ui_ref(:,2)/flow.u_tau, 'k.-', 'LineWidth', 2, 'DisplayName', 'Reference');
+    %hold on
+    %legstr = sprintf('%s $N_p\\approx%0.0f$', dset, round(n_p_mean/100)*100);
+    %semilogx(yplus, Ui_recon(:,2)/flow.u_tau, 'ko-', 'DisplayName', legstr);
     xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
-    ylabel('$U^+(y)$', 'interpreter', 'latex', 'fontsize', font_size);
+    ylabel('$\Delta U^+(y)$', 'interpreter', 'latex', 'fontsize', font_size);
     set(legend, 'interpreter', 'latex', 'location', 'northwest', 'fontsize', font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
-    set(gca,'xscale','log');
+    %set(gca,'xscale','log');
     set(gcf, 'filename', [fig_dir '/mean_velocity_profile.fig']);
+    ylim([-1 1]*.05)
 end

@@ -5,15 +5,18 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 src_dir             = 'L:\shenfun\Re180\';
 simname             = 'Re180_128_192_192';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
-%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-500-Weight00.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00001.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-uniform.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise0/epoch1/s%04d.mat';
 
-downsample          = 2;
+downsample          = 32;
 tstep               = 50000;
 sampleid            = 1;%46;26;41;46;72;
 
 font_size           = 28;
 fig_offset          = 100;
+
+b_plot_uncertainty  = false;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);
@@ -73,12 +76,13 @@ showslice   = true; % show slice
 showslicevec= true;
 showpart    = false; % show particle cloud with vectors
 showsurf    = true; % show isosurfaces
-r1slice     = [];
+r1slice     = knnsearch(x1vec(:), -0.5);
 r2slice     = 3:8:n_grid(2);
 r3slice     = [n_grid(3)];
 
 Vplot       = V;
-u_hat       = Vplot.ux / flow.u_tau;
+%u_hat       = Vplot.ux / flow.u_tau;
+u_hat       = ui_error(:,:,:,1)/flow.u_tau;
 omega_hat   = squeeze(Vplot.omega(c,:,:,:)) * flow.tau_nu;
 enst_hat    = Vplot.QA*4 * flow.tau_nu^2;
 c_lim       = [-1 1]*1.5;%[0 1.2];
@@ -182,6 +186,56 @@ exportgraphics(gcf, 'ukfluids/tcf_particles.png', 'Resolution', 300);
 figure(fig_offset+3);
 clf;
 plot(x1vec, ui_error_profile, '-');%.^2/flow.u_tau^2, '-');
+hold on;
+set(gca,'ColorOrderIndex',1)
+if b_plot_uncertainty
+    plot(x1vec, squeeze(mean(fs.ui_uncertainty,[2 3])).^0.5, '--');
+end
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 xlabel('$y/h$','interpreter','latex','fontsize',font_size);
-ylabel('MSE $\langle\Delta u^2\rangle^+$','interpreter','latex','fontsize',font_size);
+ylabel('MSE $\langle\Delta u^2\rangle/U_b^2$','interpreter','latex','fontsize',font_size);
+%set(gca,'yscale','log');
+%ylim([1e-3 1e0]);
+%xlim([-1 0]);
+
+%% display slice in 2D
+if b_plot_uncertainty
+    figure(fig_offset+2);
+    clf;
+    c = 2;
+    ix3=floor(length(x3vec)/2);
+    
+    bg = sum(fs.ui_uncertainty(:,:,ix3,:),4);
+    bg = sqrt(max(0,bg));
+    ui_uncertainty_vav = 3*mean(fs.ui_uncertainty,'all');
+    
+    % background
+    h = pcolor(x2vec, x1vec, bg);
+    set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+    hold on;
+    % reconstructed vectors
+    %quiver(x2m(:,:,ix3), x1m(:,:,ix3), ui_recon(:,:,ix3,2), ui_recon(:,:,ix3,1), 'r-');
+    % reference vectors
+    %quiver(x2m(:,:,ix3), x1m(:,:,ix3), ui_ref(:,:,ix3,2), ui_ref(:,:,ix3,1), 'k-');
+    % data points
+    rng = xp(3,:)>x3vec(ix3-1) & xp(3,:) < x3vec(ix3+1);
+    plot(xp(2,rng), xp(1,rng), 'ko', 'markerfacecolor', 'k', 'markersize', 4);
+    
+    axis equal tight xy;
+    cb=colorbar;
+    cmap=brewermap(64,'PuBu');
+    %caxis([0 sqrt(ui_uncertainty_vav)*2])
+    colormap(cmap);
+    ylim(domain_lim(:,1));
+    xlim(domain_lim(:,2));
+    title(cb,'$\sigma_u/U_b$', 'interpreter', 'latex', 'fontsize', font_size);
+    set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+
+    ylabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
+    xlabel('$x_1/h$', 'interpreter', 'latex', 'fontsize', font_size);
+    title('Uncertainty', 'interpreter', 'latex', 'fontsize', font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(gcf,'color','w');
+    
+end
+

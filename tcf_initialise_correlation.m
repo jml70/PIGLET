@@ -7,8 +7,8 @@ makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
-correl_pat      = '%s/downsample32x/noise0/CFC_50000_60000_100_WarmStart.mat';
-input_pat       = '%s/downsample32x/t%06d/s%04d-noise0.mat';
+correl_pat      = '%s/downsample32x/noise0/CFC_50000_60000_100_Pad_WarmStart.mat';
+input_pat       = '%s/downsample32x/t%06d/s%04d-noise0-pad.mat';
 subdomain_range = 1 : 72;
 tstep           = 50000 : 100 : 60000;
 
@@ -36,8 +36,13 @@ if ~isfield(ds, 'x2vec')
     ds.x2vec    = ds.x2ref;
     ds.x3vec    = ds.x3ref;
 end
-x2vec           = [-ds.x2vec(1, end:-1:2), ds.x2vec];
-x3vec           = [-ds.x3vec(1, end:-1:2), ds.x3vec];
+dx2             = mean(diff(ds.x2vec));
+dx3             = mean(diff(ds.x3vec));
+%assert(mod(ds.domain(2)/dx2, 2) == 1, 'domain needs to be an odd multiple of dx')
+%assert(mod(ds.domain(3)/dx3, 2) == 1, 'domain needs to be an odd multiple of dx')
+
+x2vec           = dx2*(-length(ds.x2vec)+1 : length(ds.x2vec)-1); %[-ds.x2vec(1, end:-1:2), ds.x2vec];
+x3vec           = dx3*(-length(ds.x3vec)+1 : length(ds.x3vec)-1); %[-ds.x3vec(1, end:-1:2), ds.x3vec];
 xwall           = x1vec(1);
 n_grid          = [length(x1prime) length(x1vec) length(x2vec) length(x3vec)];
 
@@ -47,6 +52,13 @@ correlation     = ChannelFlowCorrelation(x1vec, x2vec, x3vec, xwall);
 %% report
 fprintf('    simulation domain is %.3f x %.3f x %.3f\n', ds.flow.domain);
 fprintf('reconstruction domain is %.3f x %.3f x %.3f\n', ds.domain_lim);
+fprintf('correlation domain is %.3f x %.3f x %.3f\n', correlation.domain);
+fprintf('                    = %.3f x %.3f x %.3f input domain size\n', ...
+    correlation.domain./ds.domain);
+
+if ds.domain(2) < correlation.domain(2)/2 || ds.domain(3) < correlation.domain(3)/2
+    warning('domain size is smaller than correlation periodicity. unexpected results may occur');
+end
 
 %% iterate over timesteps
 for it0 = tstep

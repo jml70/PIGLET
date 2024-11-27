@@ -10,21 +10,18 @@ src_dir         = 'L:\shenfun\Re180\';
 if isunix
     src_dir     = '/scratch/jml1g18/tcf/Re180/';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0-pad.mat';
 
-%correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
-%recon_pat       = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
+correl_pat      = '%s/downsample%dx/noise0/epoch%d/CFC_50000_60000_500.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise0/epoch%d/s%04d.mat';
 
-correl_pat      = '%s/downsample%dx/noise0/CFC_50000_60000_500_Weight00.mat';
-%correl_pat      = '%s/downsample%dx/../CFC_50000_60000_500_REF.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-dingsbums.mat';
+epoch           = 1;        % training epoch
+n_downsample    = 32;       % factor by which to downsample particles
 
-n_downsample    = 2;       % factor by which to downsample particles
-
-n_modes_max     = 50000;    % maximum number of modes for reconstruction
 font_size       = 20;
 
-trecon          = 50000;    % timesteps to perform reconstructions for
+uncertainty     = false;    % evaluate kriging uncertainty
+trecon          = 50e3:500:60e3;    % timesteps to perform reconstructions for
 subdomain_range = 1:72;%reshape(1:72, 6, []);% : 72;
 slurm_task_id   = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
@@ -36,7 +33,7 @@ if ~isempty(slurm_task_id)
     subdomain_range = reshape(subdomain_range, [], slurm_chunk_size);
     subdomain_range = subdomain_range(slurm_task_id,:);
 else
-    subdomain_range = subdomain_range(1);
+    %subdomain_range = subdomain_range(1);
 end
 if ~isempty(getenv('DOWNSAMPLE'))
     n_downsample = str2num(getenv('DOWNSAMPLE'));
@@ -49,7 +46,7 @@ if isempty(pool)
 end
 
 %% load correlation from file
-correl_file     = sprintf(correl_pat, src_dir, n_downsample);
+correl_file     = sprintf(correl_pat, src_dir, n_downsample, epoch);
 fprintf('loading twopoint correlation from %s\n', correl_file);
 if exist('correlation', 'var') == 0
     fs              = load(correl_file);
@@ -76,12 +73,19 @@ for tstep = trecon
         ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
         ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
 
+        %% artificially delete particles
+        %bottom          = ds.xp{1}(1,:) > -.2;
+        %ds.xp           = {ds.xp{1}(:,~bottom)};
+        %ds.up           = {ds.up{1}(:,~bottom)};
+
         %% define grid for reconstruction
         % use x1 grid defined by correlation object
-        %ds.x1vec        = correlation.x1vec;
-        ds.x1vec        = linspace(-1,0,length(correlation.x1vec));
-        ds.x2vec        = ds.x2ref;
-        ds.x3vec        = ds.x3ref;
+        ds.x1vec        = correlation.x1vec;
+        ds.x2vec        = correlation.x2vec;
+        ds.x3vec        = correlation.x3vec;
+        %ds.x1vec        = linspace(-1,0,length(correlation.x1vec));
+        %ds.x2vec        = ds.x2ref;
+        %ds.x3vec        = ds.x3ref;
         [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
         n_grid          = size(x1m);
         ximat           = [x1m(:) x2m(:) x3m(:)].';
@@ -89,15 +93,22 @@ for tstep = trecon
         %% reconstruct
         fprintf('   kriging reconstruction:\n');
         t_interp = tic;
-        ui_recon = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1);
-        ui_recon = reshape(ui_recon, [3 n_grid]);
-        ui_recon = permute(ui_recon, [2 3 4 1]);
+
+        if uncertainty
+            [ui_recon, ui_uncertainty] = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1);
+        else
+            ui_recon        = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1);
+            ui_uncertainty  = nan(size(ui_recon));
+        end
+        ui_recon        = permute(reshape(ui_recon      , [3 n_grid]), [2 3 4 1]);
+        ui_uncertainty  = permute(reshape(ui_uncertainty, [3 n_grid]), [2 3 4 1]);
         toc(t_interp);
         % save in structure
         ds.ui_recon = ui_recon;
+        ds.ui_uncertainty=ui_uncertainty;
 
         %% save reconstruction to file
-        recon_file      = sprintf(recon_pat, src_dir, n_downsample, trecon, s);
+        recon_file      = sprintf(recon_pat, src_dir, n_downsample, tstep, epoch, s);
         fprintf('   saving reconstruction to %s\n', recon_file);
         recon_dir       = fileparts(recon_file);
         if exist(recon_dir, 'dir') == 0
@@ -122,7 +133,7 @@ for c=1:3
     ui_ref(:,:,:,c) = interpn(ds.x1ref, ds.x2ref, ds.x3ref, ds.ui_ref(:,:,:,c), x1m, x2m, x3m, 'spline');
 end
 ui_error = ui_recon-ui_ref;
-ui_error_profile=squeeze(sqrt(var(ui_error,[],[2 3])));
+ui_mse_profile=squeeze(mean(ui_error.^2,[2 3]));
 
 %% display reconstruction in 3D
 figure(1);
@@ -191,7 +202,8 @@ set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 %% plot error profile
 figure(3);
 clf;
-plot(x1vec, ui_error_profile, '-');
+plot(x1vec, ui_mse_profile, '-');
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 xlabel('$y/h$','interpreter','latex','fontsize',font_size);
-ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fontsize',font_size);
+ylabel('RMS error $\langle\Delta u^2\rangle$','interpreter','latex','fontsize',font_size);
+%ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fontsize',font_size);

@@ -11,14 +11,16 @@ if isunix
 else
     src_dir     = 'L:\shenfun\Re180\';
 end
-dset            = 'downsample2x';
+dset            = 'downsample32x';
 simname         = 'Re180_128_192_192';
-correl_pat      = '%s/%s/noise0/CFC_50000_60000_500_Weight00.mat';
-b_solenoidal    = true;     % enforce mass continuity?
+correl_pat      = '%s/%s/noise0/CFC_50000_60000_100_Pad_Weight01.mat';
+b_noslip        = true;    % enforce no slip boundary condition?
+b_solenoidal    = true;    % enforce mass continuity?
 n_posdef_iter   = 3000;     % number of iterations to enforce positive definite condition (0 to disable)
-pgtol           = 1e-8;    % tolerance on objective function gradient
-b_save          = true;    % save to file after?
+pgtol           = 1e-8;     % tolerance on objective function gradient
+b_save          = true;     % save to file after?
 b_check_continuity=false;   %check continuity condition afterwards?
+b_resolvent     = false;     % use resolvent analysis?
 font_size       = 20;
 fig_offset      = 0;
 x1plot          = -.92;
@@ -45,6 +47,8 @@ fprintf('loading correlation from %s\n', correl_file);
 if exist('correlation','var')==0
     fs              = load(correl_file);
     correlation     = fs.correlation;
+else
+    warning('using previously loaded correlation object');
 end
 x1prime         = correlation.x1prime;
 x1vec           = correlation.x1vec;
@@ -53,14 +57,26 @@ x3vec           = correlation.x3vec;
 
 %% fit mean flow and velocity variance
 lambdaU         = 1e-14;
+correlation.nu  = flow.nu;
+
 Ui_fit          = correlation.fitMeanFlow(lambdaU);
 uiuj_ref        = correlation.fitReynoldsStress(lambdaU);
 
 %% fit two point velocity correlation
 %lambdaR         = .5e-2;%1e-1;
 lambdaR         = 1;
-%[Rij_grid,rdf_grid] = correlation.fit(lambdaR, b_solenoidal, b_posdef);
-[Rij_grid,rdf_grid,rdf_yz,rdf_xx] = correlation.fit(b_solenoidal, n_posdef_iter, pgtol);
+if b_resolvent
+    % create Reynolds-Tiederman eddy viscosity model
+    % Equation (2.1) of Madhusudanan 2019
+    kappa       = 0.426;
+    A           = 25.4; % constants come from del Alamo and Jimenez 2006
+    Re_tau      = 180;
+    nuT_fun     = @(z) CessEddyViscosity(z, flow.h, Re_tau, A, kappa);
+
+    [Rij_grid,rdf_grid,rdf_yz,rdf_xx] = correlation.fitResolvent(201, n_posdef_iter, nuT_fun, pgtol);
+else
+    [Rij_grid,rdf_grid,rdf_yz,rdf_xx] = correlation.fit(b_solenoidal, b_noslip, n_posdef_iter, pgtol);
+end
 
 %% save
 if b_save

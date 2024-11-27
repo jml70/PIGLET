@@ -1,7 +1,9 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluating nonuniform DFT using nufft3grid
-addpath([pwd '/../cmcl-nufft/matlab'])
-n_pts   = 1e3;
+cd('..'); makepath; cd('testing');
+
+%% inpt parameters
+n_pts   = 50;
 n_grid  = [128 129];
 domain  = [2 pi];
 
@@ -20,7 +22,7 @@ f       = randn(n_grid);
 f_uniform=fft2(f);
 
 %% evaluate transform with nufft3grid
-fprintf('nufft2grid:\n');
+fprintf('finufft2grid:\n');
 tic;
 [f_dft, kx, ky] = nufft2grid(f(:), x, n_grid, domain);
 toc;
@@ -40,9 +42,11 @@ f_ift       = ifftn(f_dft);
 f_ift       = circshift(f_ift,-[1 1]);
 f_err       = f_ref - f_dft;
 abs_error   = norm(f_ref(:) - f_dft(:), 2);
+typ_error   = rms(abs(f_ref(:)-f_dft(:)));
 fprintf('imag ifft(f^) = %g\n', norm(imag(f_ift)));
 fprintf('real ifft(f^) = %g\n', norm(real(f_ift)));
 fprintf('error in f^ = %g\n', abs_error);
+fprintf('typical error=%g\n', typ_error);
 fprintf('error in ifft = %g\n', norm(f - f_ift));
 
 %% evaluate residual

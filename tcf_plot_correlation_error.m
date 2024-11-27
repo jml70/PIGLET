@@ -4,12 +4,12 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
-fig_dir         = ['article/tcf/downsample2x/kriging-noise0-weight00/'];
-correl_pat      = '%s/downsample2x/noise0/CFC_50000_60000_500_Weight00.mat';
+fig_dir         = ['article/tcf/downsample32x/kriging-noise0-100-pad/'];
+correl_pat      = '%s/downsample32x/noise0/CFC_50000_60000_100_Pad_Weight01.mat';
 %correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
 reference_pat   = '%s/Rij_ref.mat';
 font_size       = 20;
-fig_offset      = 200;
+fig_offset      = 100;
 x1plot          = -.92;
 
 mkdir(fig_dir);
@@ -37,7 +37,7 @@ else
 end
 x1prime         = correlation.x1prime;
 x1vec           = correlation.x1vec;
-x2vec           = correlation.x2vec;
+x2vec           = correlation.x2vec;%warning('hack')
 x3vec           = correlation.x3vec;
 clear fs;
 domain_size     = [diff(x1vec([1 end])) diff(x2vec([1 end])) diff(x3vec([1 end]))];
@@ -48,9 +48,9 @@ fprintf('interpolating correlation tensor... ')
 if exist('Rij_grid','var') == 0
     tic;
     Rij_grid    = correlation.covarianceTensor([1;0;0]*x1vec, [x1m(:) x2m(:) x3m(:)]');
-    Rij_grid    = reshape(permute(Rij_grid, [2 4 1 3]), [correlation.n_x, 3, 3]);
+    Rij_grid    = reshape(permute(Rij_grid, [2 4 1 3]), [length(x1prime) length(x1vec) length(x2vec) length(x3vec), 3, 3]);
     t_elapsed=toc;
-    fprintf('%0.2f s, %0.0f interpolations/sec\n', t_elapsed, t_elapsed/numel(Rij_grid));
+    fprintf('%0.2f s, %0.0f interpolations/sec\n', t_elapsed, numel(Rij_grid)/t_elapsed);
 else
     warning('using previously loaded correlation');
 end
@@ -72,18 +72,21 @@ vav             = @(f) trapz(x1vec, trapz(x1vec, trapz(x2vec, trapz(x3vec, f, 4)
 Rij_res_vav     = squeeze(vav(Rij_res.^2));
 Rii_res_vav     = sum(Rij_res_vav,'all');
 
-
 %% evaluate fourier transform
 cospectrum_res  = fft(fft(Rij_res,[],3),[],4);
 Ekk_res         = squeeze(mean(abs(cospectrum_res).^2, [1 2 5 6]));
+clear cospectrum_res
+cospectrum_ref  = fft(fft(Rij_ref,[],3),[],4);
+Ekk_ref         = squeeze(mean(abs(cospectrum_ref).^2, [1 2 5 6]));
+clear cospectrum_ref
 
 %% get velocity variance
 % estimate from two point statistics
 rst_grid        = zeros(correlation.n_x(1), 3, 3);
 rst_ref         = zeros(correlation.n_x(1), 3, 3);
 rst_res         = zeros(correlation.n_x(1), 3, 3);
-ix2_origin      = knnsearch(correlation.x2vec(:), 0, 'K', 1);
-ix3_origin      = knnsearch(correlation.x3vec(:), 0, 'K', 1);
+ix2_origin      = knnsearch(x2vec(:), 0, 'K', 1);
+ix3_origin      = knnsearch(x3vec(:), 0, 'K', 1);
 
 for ix1 = 1 : correlation.n_x(1)
     rst_res(ix1,:,:)  = squeeze(Rij_res(ix1, ix1, ix2_origin, ix3_origin, :, :));
@@ -102,10 +105,34 @@ tke_grid_vav    = 1/2* trace(rst_grid_vav);
 tke_res_vav     = 1/2* trace(rst_res_vav);
 tke_point_vav   = 1/2* trace(rst_point_vav);
 
-Rij_resnorm_x1x1 = mean(Rij_res.^2, [3 4 5 6]);
+Rij_resnorm_x1x1 = squeeze(mean(Rij_res.^2, [3 4]));
 Rij_resnorm_x2x3 = squeeze(mean(Rij_res.^2, [1 2 5 6]));
 
 variance_error  = trace(squeeze(mean(abs(rst_point-rst_grid),1)))/3;
+
+%% normalise variance
+% normalise variance
+n_x1            = size(Rij_res,1);
+n_x2            = size(Rij_res,3);
+n_x3            = size(Rij_res,4);
+ui_var_ref      = [rst_ref(:,1,1), rst_ref(:,2,2), rst_ref(:,3,3)];
+tke_ref         = sum(ui_var_ref)/2;
+rdf_x2          = 1-abs(x2vec)/(domain_size(2)/2);
+rdf_x3          = 1-abs(x3vec)/(domain_size(3)/2);
+
+Rij_res_hat     = Rij_res;
+% variance contribution
+Rij_res_hat     = Rij_res_hat ./ sqrt(reshape(ui_var_ref, [n_x1 1 1 1 3 1]));
+Rij_res_hat     = Rij_res_hat ./ sqrt(reshape(ui_var_ref, [1 n_x1 1 1 1 3]));
+% cut out bottom
+Rij_res_hat(1,:)=0;
+Rij_res_hat(:,1,:)=0;
+% number density contribution
+Rij_res_hat     = Rij_res_hat .* reshape(rdf_x2, [1 1 n_x2 1 1 1]) ...
+                              .* reshape(rdf_x3, [1 1 1 n_x3 1 1]);
+% cut out bottom
+%Rij_res_hat     = Rij_res_hat(2:end,2:end,:,:,:,:);
+
 
 %% report residual
 fprintf('RMS error in Rij^+: %g\n', sqrt(Rii_res_vav)/flow.u_tau^2);
@@ -126,12 +153,27 @@ iwall           = find(x1prime == correlation.xwall);
 fprintf('|Rij(-h,x,y,z)| = %g\n', norm(Rij_res(iwall,:)));
 fprintf('|Rij(x,-h,y,z)| = %g\n', norm(squeeze(Rij_res(:,iwall,:)), 'fro') );
 
+%% report for log
+fprintf('%s\t', correl_file);
+fprintf('0\t');
+fprintf('0\t');
+fprintf('%e\t', correlation.nPairsAdded);
+fprintf('0\t');
+fprintf('%e\t', correlation.noiseVariance);
+fprintf('%g\t', sqrt(Rij_res_vav(:)')/flow.u_tau^2);
+fprintf('%g\t', sqrt(Rii_res_vav)/flow.u_tau^2);
+fprintf('%g\t', tke_res_vav/flow.u_tau^2);
+fprintf('\n');
+
 %% error in cospectrum
 figure(fig_offset+1);
 clf;
-imagesc(fftshift(correlation.k2vec), fftshift(correlation.k3vec), fftshift((Ekk_res))');
+imagesc(fftshift(correlation.k2vec), fftshift(correlation.k3vec), fftshift((Ekk_res)./Ekk_ref)');
 cb = colorbar;
 
+caxis([0 1]);
+
+title('Relative error in cospectrum');
 axis tight xy;
 xlabel('$k_1 h$','interpreter','latex','fontsize',font_size);
 ylabel('$k_3 h$','interpreter','latex','fontsize',font_size);
@@ -243,14 +285,14 @@ ix1             = knnsearch(x1vec(:), x1plot);
 ix1p            = ix1;
 i               = 2;
 j               = 2;
-clevel          = setdiff(-1 : 0.1 : 1, 0)*.5;
+clevel          = setdiff(-1 : 0.1 : 1, 0)*8;
 
-Rij             = squeeze(Rij_res(ix1p, ix1,:,:,i,j));
+Rij             = squeeze(Rij_grid(ix1p, ix1,:,:,i,j));
 Rij             = Rij / flow.u_tau^2;
 
-S = pcolor(correlation.x2vec, correlation.x3vec, Rij');
+S = pcolor(x2vec, x3vec, Rij');
 hold on;
-contour(correlation.x2vec, correlation.x3vec, Rij', clevel, 'k', 'linewidth', 1);
+contour(x2vec, x3vec, Rij', clevel, 'k', 'linewidth', 1);
 set(S,'Edgecolor','none','facecolor','interp');
 axis equal tight xy;
 colorbar;
@@ -262,13 +304,13 @@ set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 set(gcf,'Filename', [fig_dir 'R22_x2x3_error.fig']);
 
 %% plot streamwise wall normal correlation
-Rij_plot    = {Rij_grid, Rij_res};
+Rij_plot    = {'Rij_grid', 'Rij_res'};
 figname     = {'R22_x1x2.fig', 'R22_x1x2_error.fig'};
 clim_range  = [8 0.5];
 
 for plt = 1 : 2
     %% what to plot
-    Rij_x1x2    = squeeze(Rij_plot{plt}(ix1p,:,:,ix3_origin,i,j)) / flow.u_tau^2;
+    Rij_x1x2    = squeeze(eval([Rij_plot{plt} '(ix1p,:,:,ix3_origin,i,j)'])) / flow.u_tau^2;
     Rij_x1x2_ref=squeeze(      Rij_ref(ix1p,:,:,ix3_origin,i,j)) / flow.u_tau^2;
     clevel      = setdiff(-1 : 0.1 : 1, [])*clim_range(plt);
 
@@ -276,13 +318,13 @@ for plt = 1 : 2
     figure(fig_offset+5+plt);
     clf;
 
-    S_plot      = pcolor(correlation.x2vec, correlation.x1vec, Rij_x1x2);
+    S_plot      = pcolor(x2vec, x1vec, Rij_x1x2);
     hold on;
-    [C,h_contour]=contour(correlation.x2vec, correlation.x1vec, Rij_x1x2, clevel);
+    [C,h_contour]=contour(x2vec, x1vec, Rij_x1x2, clevel);
     if plt==1
-        [Cref,h_contour_ref]=contour(correlation.x2vec, correlation.x1vec, Rij_x1x2_ref, clevel);
+        [Cref,h_contour_ref]=contour(x2vec, x1vec, Rij_x1x2_ref, clevel);
     end
-    %[~,h0]=contour(correlation.x2vec, correlation.x1vec, Rij, [0 0]);
+    %[~,h0]=contour(x2vec, x1vec, Rij, [0 0]);
     
     set(h_contour, 'Color', 'k', 'linewidth', 1, 'linestyle', '--')
     set(h_contour_ref, 'Color', 'k', 'linewidth', 1, 'linestyle', '-')
@@ -298,7 +340,7 @@ for plt = 1 : 2
     cb= colorbar;
     %titstr=sprintf('$\\Delta R_{11}^+(%.2f,x_2'',x_1'',0)$',  x1vec(ix1p));
     %title(cb,titstr,'interpreter','latex','fontsize',font_size);
-    %ylabel(cb,'$R_{11}(\mathbf{x},\mathbf{x}'')$','interpreter','latex','fontsize',font_size);
+    ylabel(cb,'$R_{11}^+(\mathbf{x},\mathbf{x}'')$','interpreter','latex','fontsize',font_size);
     xlabel('$x_1''/h$','interpreter','latex','fontsize',font_size);
     ylabel('$x_2''/h$','interpreter','latex','fontsize',font_size);
     set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
@@ -310,17 +352,34 @@ end
 %% plot residual average in x1-x1 plane
 figure(fig_offset+9);
 clf;
-imagesc(x1vec, x1vec, sqrt(Rij_resnorm_x1x1')/flow.u_tau^2);
-axis equal tight xy;
-colormap parula;
-cb=colorbar;
+%imagesc(x1vec, x1vec, sqrt(Rij_resnorm_x1x1')/flow.u_tau^2);
+%imagesc(x1vec, x1vec, sqrt(Rij_resnorm_x1x1')/flow.u_tau^2);
+layout=tiledlayout('flow');
+for i = 1 : 3
+    for j = i : 3
+        nexttile;
+        titstr=sprintf('$R_{%d%d}$',i,j);
+        res_hat=sqrt(Rij_resnorm_x1x1(:,:,i,j));
+        res_hat=res_hat./sqrt(ui_var_ref(:,i)*ui_var_ref(:,j)');
+        res_hat(1,:)=0;
+        res_hat(:,1)=0;
+        %res_hat(end,:)=res_hat(end,:)/2;
+        %res_hat(:,end)=res_hat(:,end)/2;
+        imagesc(x1vec, x1vec, res_hat');
 
-title(cb,'$\| \Delta R_{ij}^+ \|$', 'interpreter','latex','fontsize',font_size);
-xlabel('$x_1/h$','interpreter','latex','fontsize',font_size);
-ylabel('$x_1''/h$','interpreter','latex','fontsize',font_size);
-set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
-set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
-set(gcf,'Filename', [fig_dir 'Rij_resnorm_x1x1.fig']);
+        axis equal tight xy;
+        colormap parula;
+        cb=colorbar;
+
+        title(titstr,'interpreter','latex','fontsize',font_size);
+        xlabel('$x_1/h$','interpreter','latex','fontsize',font_size);
+        ylabel('$x_1''/h$','interpreter','latex','fontsize',font_size);
+        set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
+        set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+        set(gcf,'Filename', [fig_dir 'Rij_resnorm_x1x1.fig']);
+        %title(cb,'$\| \Delta R_{ij}^+ \|$', 'interpreter','latex','fontsize',font_size);
+    end
+end
 
 %% plot residual average in x2-x3 plane
 figure(fig_offset+10);
@@ -337,6 +396,25 @@ set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 set(gcf,'Filename', [fig_dir 'Rij_resnorm_x2x3.fig']);
 
+%% plot profile 
+figure(fig_offset+11);
+clf;
+c   = 2;
+ix3 = find(x3vec==0);
+ix1 = knnsearch(x1vec(:), x1plot);
+ix1_range=knnsearch(x1vec(:), [-0.95 -.9 -.5 0]')';
+
+for ix1 = ix1_range
+    legstr = sprintf('$x_1=x_1''=%+0.2fh$', x1vec(ix1));
+    plot(x2vec, squeeze(Rij_ref(ix1,ix1,:,ix3,c,c)), 'k-', ...
+        'linewidth', 2, 'HandleVisibility','off');%'displayname', legstr, 'linewidth', 2)
+    hold on;
+    plot(x2vec, squeeze(Rij_grid(ix1,ix1,:,ix3,c,c)), '+-', 'displayname', legstr)
+end
+set(legend,'interpreter','latex','fontsize',font_size)
+xlabel('$x_2/h$','interpreter','latex','fontsize',font_size)
+ylabel('$R_{22}(x_1,x_1'',x_2,0)$','interpreter','latex','fontsize',font_size)
+
 return;
 %% plot correlation in 3D
 figure(fig_offset+8);
@@ -347,7 +425,7 @@ i    = 2;
 j    = 2;
 Ruv  = squeeze(Rij_res(ix1p,:,:,:,i,j)) / flow.u_tau^2;
 
-plot3(0, correlation.x1prime(ix1p), 0, 'co', 'MarkerSize', 6, 'MarkerFaceColor', 'c');
+plot3(0, x1prime(ix1p), 0, 'co', 'MarkerSize', 6, 'MarkerFaceColor', 'c');
 hold on;
 
 h_p = [];
@@ -355,7 +433,7 @@ n_levels = length(clevel);
 cmap = redblue(n_levels);
 
 for n = []% 1 : n_levels
-    hs = isosurface(correlation.x2vec, correlation.x1vec, correlation.x3vec, Ruv, clevel(n));
+    hs = isosurface(x2vec, x1vec, x3vec, Ruv, clevel(n));
     p  = patch(hs);
     p.FaceColor = cmap(n,:);
     p.EdgeColor = 'none';
@@ -364,13 +442,13 @@ for n = []% 1 : n_levels
     hold on;
 end
 
-ix2slice = 1 : 8 : length(correlation.x2vec);
-ix3slice = 1 : 4 : length(correlation.x3vec);
-h_slice_x = slice(correlation.x2vec, correlation.x1vec, correlation.x3vec, Ruv, correlation.x2vec(ix2slice), [], []);
-h_slice_z = slice(correlation.x2vec, correlation.x1vec, correlation.x3vec, Ruv, [], [], 0);
+ix2slice = 1 : 8 : length(x2vec);
+ix3slice = 1 : 4 : length(x3vec);
+h_slice_x = slice(x2vec, x1vec, x3vec, Ruv, x2vec(ix2slice), [], []);
+h_slice_z = slice(x2vec, x1vec, x3vec, Ruv, [], [], 0);
 set([h_slice_x; h_slice_z], 'edgecolor', 'none', 'facecolor', 'interp');
-h_contour=contourslice(correlation.x2vec, correlation.x1vec, correlation.x3vec, ...
-    Ruv, correlation.x2vec(ix2slice), [], 0, ...
+h_contour=contourslice(x2vec, x1vec, x3vec, ...
+    Ruv, x2vec(ix2slice), [], 0, ...
     clevel);
 set(h_contour, 'facecolor', 'none', 'edgecolor', 'k', 'linewidth', 1);
 
@@ -378,9 +456,9 @@ axis equal tight xy;
 caxis(clevel([1 end]));
 colormap(redblue);
 cb=colorbar;
-ylim(correlation.x1vec([1 end]));
-xlim(correlation.x2vec([1 end]));
-zlim(correlation.x3vec([1 end]));
+ylim(x1vec([1 end]));
+xlim(x2vec([1 end]));
+zlim(x3vec([1 end]));
 box on;
 xlabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);

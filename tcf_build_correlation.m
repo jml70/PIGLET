@@ -13,9 +13,9 @@ else
 end
 simname         = 'Re180_128_192_192';
 dset            = 'downsample32x';
-meanflow_pat    = '%s/%s/noise0/CFC_50000_60000_100_WarmStart.mat';
-correl_pat      = '%s/%s/noise0/CFC_%05d.mat';
-input_pat       = '%s/%s/t%06d/s%04d-noise0.mat';
+meanflow_pat    = '%s/%s/noise0/CFC_50000_60000_100_Pad_WarmStart.mat';
+correl_pat      = '%s/%s/noise0/CFC_%05d_Pad.mat';
+input_pat       = '%s/%s/t%06d/s%04d-noise0-pad.mat';
 subdomain_range = 1 : 72;
 tstep           = reshape(50000 : 100 : 59900, [], 10);
 slurm_task_id   = getenv('SLURM_ARRAY_TASK_ID');
