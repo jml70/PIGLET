@@ -28,6 +28,13 @@ function Rij = covarianceTensorApproximate(obj, xp, xq, m, n)
     icorrel     = obj.pairmap(m, n); % index of correlation function
     assert(obj.splineorder==3, 'this implementation requires third order b splines')
 
+    %% sort by x1,x1' coordinate
+    % this streamlines memory access to take advantage of cache better
+    [~,porder]  = sort(xp(1,:));
+    [~,qorder]  = sort(xq(1,:));
+    xp          = xp(:,porder);
+    xq          = xq(:,qorder);
+
     %% evaluate spline basis functions
     B0_p    = (obj.splinebasis(xp(1,:),0));
     B0_q    = (obj.splinebasis(xq(1,:),0));
@@ -88,4 +95,7 @@ function Rij = covarianceTensorApproximate(obj, xp, xq, m, n)
     
     %% reshape output
     Rij     = cell2mat(Rij);
+
+    %% undo sort
+    Rij(:,porder,:,qorder) = Rij;
 end
