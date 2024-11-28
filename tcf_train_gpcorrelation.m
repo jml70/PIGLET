@@ -164,7 +164,7 @@ end
 
 %% get velocity variance
 % estimate from single point statistics
-uiuj_ref        = correlation.reynoldsStress([1;0;0]*x1vec);
+uiuj_ref        = correlation.reynoldsStress([1;0;0]*correlation.x1vec);
 % estimate from two point statistics
 uiuj_mean       = zeros(correlation.n_x(1), 3, 3);
 ir2_origin      = knnsearch(correlation.r2vec(:), 0, 'K', 1);
@@ -178,6 +178,8 @@ end
 figure(3);
 clf;
 % normal reynolds stresses
+x1vec=correlation.x1vec;
+u_tau=fs.flow.u_tau;
 plot(x1vec, uiuj_mean(:,1,1)/u_tau^2, 'bx-', 'DisplayName', '$vv$');
 hold on;
 plot(x1vec,  uiuj_ref(:,1,1)/u_tau^2, 'bo-', 'HandleVisibility', 'off')

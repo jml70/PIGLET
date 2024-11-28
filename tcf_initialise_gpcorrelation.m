@@ -8,11 +8,11 @@ makepath;
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 correl_pat      = '%s/downsample32x/noise0/epoch0/CFC_50000_60000_500.mat';
-input_pat       = '%s/downsample32x/t%06d/s%04d-noise0-pad.mat';
+input_pat       = '%s/downsample32x/t%06d/s%04d-noise0.mat';
 subdomain_range = 1 : 72;
 tstep           = 50000 : 500 : 60000;
 u_noise_var     = 1e-4;         % estimated noise variance
-sigma_rbf       = [0.03 1 .25];  % characteristic width of Gaussian blob model
+sigma_rbf       = [0.05 .2 .1];  % characteristic width of Gaussian blob model
 
 %% start parallel pool
 pool            = gcp('nocreate');
@@ -37,8 +37,10 @@ xwall           = -1;
 correlation     = GPChannelFlowCorrelation(x1vec, x2vec, x3vec, xwall);
 % specify kinematic viscosity
 correlation.nu  = flow.nu;
+% reset training data
+correlation.resetKernelTrainingData(0);
+correlation.modelEpoch = 0;
 % manually specify noise variance
-correlation.resetNoiseTrainingData();
 correlation.addNoiseTrainingData({[0;0;0]}, {[1;1;1]*sqrt(u_noise_var)});
 correlation.noiseVariance = u_noise_var;
 
@@ -105,10 +107,10 @@ UiUj_fine     = correlation.reynoldsStress([1;0;0]*x1fine);
 
 %% create initial guess
 fprintf('creating initial guess for covariance model:\n');
-fprintf('sigma_x = %g\n', sigma_rbf(1));
-fprintf('sigma_y = %g\n', sigma_rbf(2));
-fprintf('sigma_z = %g\n', sigma_rbf(3));
+fprintf('sigma = %g\n', sigma_rbf);
 Rij_grid    = correlation.initialiseCovariance(sigma_rbf);
+r2origin    = correlation.r2vec==0;
+r3origin    = correlation.r3vec==0;
 
 %% save to file
 correl_file = sprintf(correl_pat, src_dir);
@@ -157,8 +159,6 @@ pbaspect([4/3 1 1]);
 %% plot covariance model
 figure(2);
 clf;
-r2origin=correlation.r2vec==0;
-r3origin=correlation.r3vec==0;
 
 for i = 1 : 3
     for j = i : 3
@@ -172,7 +172,31 @@ for i = 1 : 3
         set(gca,'fontsize',20,'ticklabelinterpreter','latex');
         axis equal tight xy;
         colorbar;
-        caxis([-1 1]);
+        Ruu_max=floor(max(abs(UiUj_fine(:,i,j))) / flow.u_tau^2)+1;
+        caxis([-1 1]*Ruu_max);
+        colormap(redblue)
+    end
+end
+
+%% plot covariance model in x2-x3 plane
+figure(3);
+clf;
+ix1p=8;
+
+for i = 1 : 3
+    for j = i : 3
+        nexttile;
+        Rij = squeeze(Rij_grid(ix1p,i,ix1p,j,:,:))/flow.u_tau^2;
+        imagesc(correlation.r2vec, correlation.r3vec, Rij.');
+        titstr=sprintf('$R_{%d%d}$',i,j);
+        xlabel('$r_2/h$','Interpreter','latex');
+        ylabel('$r_3/h$','Interpreter','latex');
+        title(titstr,'Interpreter','latex');
+        set(gca,'fontsize',20,'ticklabelinterpreter','latex');
+        axis equal tight xy;
+        colorbar;
+        Ruu_max=floor(max(abs(UiUj_fine(:,i,j))) / flow.u_tau^2)+1;
+        caxis([-1 1]*Ruu_max);
         colormap(redblue)
     end
 end

@@ -10,22 +10,24 @@ src_dir         = 'L:\shenfun\Re180\';
 if isunix
     src_dir     = '/scratch/jml1g18/tcf/Re180/';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise0-pad.mat';
 
-correl_pat      = '%s/downsample%dx/noise0/epoch%d/CFC_50000_60000_500.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/epoch%d/s%04d.mat';
+input_pat       = '%s/%s/t%06d/s%04d-noise0.mat';
+correl_pat      = '%s/%s/noise0/epoch%d/CFC_50000_60000_500.mat';
+recon_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
 
-epoch           = 1;        % training epoch
-n_downsample    = 32;       % factor by which to downsample particles
+epoch           = -1;                % training epoch
+dset            = 'downsample32x';
 
 font_size       = 20;
 
-uncertainty     = false;    % evaluate kriging uncertainty
+uncertainty     = false;            % evaluate kriging uncertainty
 trecon          = 50e3:500:60e3;    % timesteps to perform reconstructions for
-subdomain_range = 1:72;%reshape(1:72, 6, []);% : 72;
-slurm_task_id   = getenv('SLURM_ARRAY_TASK_ID');
-if ~isempty(slurm_task_id)
-    slurm_task_id   = str2double(slurm_task_id);
+subdomain_range = 1:1:72;           % range of datasets to process
+b_cache_correlation= false;          % if available, use previously loaded correlation object
+
+%% load parameters from environment variables
+if ~isempty(getenv('SLURM_ARRAY_TASK_ID'))
+    slurm_task_id   = str2double(getenv('SLURM_ARRAY_TASK_ID'));
     slurm_chunk_size= 1;
     if ~isempty(getenv('SLURM_ARRAY_CHUNK_SIZE'))
         slurm_chunk_size= str2double(getenv('SLURM_ARRAY_CHUNK_SIZE'));
@@ -33,10 +35,16 @@ if ~isempty(slurm_task_id)
     subdomain_range = reshape(subdomain_range, [], slurm_chunk_size);
     subdomain_range = subdomain_range(slurm_task_id,:);
 else
-    %subdomain_range = subdomain_range(1);
+    subdomain_range = subdomain_range(1);
+    trecon          = trecon(1);
 end
-if ~isempty(getenv('DOWNSAMPLE'))
-    n_downsample = str2num(getenv('DOWNSAMPLE'));
+
+if ~isempty(getenv('DATASET'))
+    dset = getenv('DATASET');
+end
+
+if ~isempty(getenv('EPOCH'))
+    epoch = str2num(getenv('EPOCH'));
 end
 
 %% start parallel pool
@@ -46,14 +54,22 @@ if isempty(pool)
 end
 
 %% load correlation from file
-correl_file     = sprintf(correl_pat, src_dir, n_downsample, epoch);
+correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch);
+if epoch < 0
+    fprintf('Searching for latest epoch...\n');
+    [epoch,correl_in]=find_last_file(correl_file_fun, 0);
+else
+    correl_in   = correl_file_fun(epoch);
+end
+
+correl_file     = sprintf(correl_pat, src_dir, dset, epoch);
 fprintf('loading twopoint correlation from %s\n', correl_file);
-if exist('correlation', 'var') == 0
+if exist('correlation', 'var') ~= 0 && b_cache_correlation
+    warning('using previously loaded correlation object');
+else
     fs              = load(correl_file);
     correlation     = fs.correlation;
     clear fs;
-else
-    warning('using previously loaded correlation object');
 end
 
 %% iterate over timestep and subdomain
@@ -61,7 +77,7 @@ for tstep = trecon
     %% iterate over subdomains
     for s = subdomain_range
         %% load input
-        input_file      = sprintf(input_pat, src_dir, n_downsample, tstep, s);
+        input_file      = sprintf(input_pat, src_dir, dset, tstep, s);
         fprintf('t=%6d, s=%3d\n', tstep, s);
         fprintf('   loading particle cloud: %s\n', input_file);
         ds              = load(input_file);
@@ -93,22 +109,19 @@ for tstep = trecon
         %% reconstruct
         fprintf('   kriging reconstruction:\n');
         t_interp = tic;
-
-        if uncertainty
-            [ui_recon, ui_uncertainty] = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1);
-        else
-            ui_recon        = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1);
-            ui_uncertainty  = nan(size(ui_recon));
-        end
-        ui_recon        = permute(reshape(ui_recon      , [3 n_grid]), [2 3 4 1]);
-        ui_uncertainty  = permute(reshape(ui_uncertainty, [3 n_grid]), [2 3 4 1]);
+        recon           = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1, ...
+            'Uncertainty', uncertainty);
+        ui_recon        = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
+        ui_uncertainty  = permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
         toc(t_interp);
         % save in structure
-        ds.ui_recon = ui_recon;
-        ds.ui_uncertainty=ui_uncertainty;
+        ds.ui_recon     = ui_recon;           % estimated velocity field
+        ds.ui_uncertainty=ui_uncertainty;     % uncertainty in estimated field
+        ds.up_noise     = recon.vel_noise;    % estimate of noise in input data
+        ds.up_noise_var = recon.vel_noise_var;% mean square noise in input data
 
         %% save reconstruction to file
-        recon_file      = sprintf(recon_pat, src_dir, n_downsample, tstep, epoch, s);
+        recon_file      = sprintf(recon_pat, src_dir, dset, epoch, tstep, s);
         fprintf('   saving reconstruction to %s\n', recon_file);
         recon_dir       = fileparts(recon_file);
         if exist(recon_dir, 'dir') == 0
@@ -121,6 +134,7 @@ end
 if isunix
     return;
 end
+
 %% interpolate reference on reconstruction grid
 xp_sel=ds.xp{1};
 up_sel=ds.up{1};
