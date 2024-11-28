@@ -9,62 +9,84 @@ function Rij_phys = initialiseCovariance(obj, sigma, Solenoidal, NoSlip)
     %
     arguments
         obj         (1,1) GPChannelFlowCorrelation
-        sigma       (1,3) % width of Gaussian kernel
+        sigma       (3,1) % width of Gaussian kernel
         Solenoidal  (1,1) logical = true % apply solenoidal constraint
         NoSlip      (1,1) logical = true % apply no slip constraint
     end
     n_spline    = obj.n_basis(1);
-
-    %% create Gaussian basis functions
-    [x1m,x1p,r2m,r3m] = ndgrid(obj.x1vec, obj.x1vec, obj.r2vec, obj.r3vec);
-    Phi         = exp(-1/2*((x1p-x1m).^2/sigma(1)^2 + r2m.^2/sigma(2)^2 + r3m.^2/sigma(3)^2));
-
-    %% solve for Gaussian RBF coefficients
-    fprintf('creating Gaussian blob correlation...\n');
-    Phi_r0      = Phi(:,:,obj.r2vec==0,obj.r3vec==0);
-    uiuj_profile= obj.reynoldsStress([1;0;0]*obj.x1vec);
-    alpha       = lsqminnorm(Phi_r0.^2, [uiuj_profile(:,1,1), uiuj_profile(:,2,2), uiuj_profile(:,3,3)]);
-    
-    %% evaluate correlation function
-    Rij_phys    = zeros(n_spline, 3, n_spline, 3, obj.n_k2, obj.n_k3);
-    for c = 1 : 3
-        Rcc     = pagemtimes(Phi, pagemtimes(diag(alpha(:,c)), 'none', Phi, 'transpose'));
-        Rij_phys(:,c,:,c,:,:) = reshape(Rcc,n_spline,1,n_spline,1,obj.n_k2,obj.n_k3);
-        
-        %% debug plot
-        continue;
-        figure(90);
-        clf;
-        plot(obj.x1vec,diag(Rcc(:,:,obj.r2vec==0,obj.r3vec==0)),'o-')
-        hold on;
-        plot(obj.x1vec,uiuj_profile(:,c,c),'.-');
-    end
-    Rij_four    = fftshift(fftshift(Rij_phys,6),5);% shift so that origin is at (1,1)
-    Rij_four    = fft(fft(Rij_four,[],5),[],6);
-    Rij_four    = reshape(Rij_four, [n_spline*3, n_spline*3, obj.n_k2, obj.n_k3]);
+    n_x1        = length(obj.x1vec);
 
     %% find projection matrices
     fprintf('building constraint...\n');
+    % define the image of correlation matrices in fourier space
+    % which are consistent with the constraints
     Q_proj      = obj.constrainedKernel(Solenoidal,NoSlip);
+    % project a fourier space representation onto its nearest consistent
+    P_proj      = zeros(3*n_x1,3*n_x1,obj.n_k2,obj.n_k3);
+    for ik2 = 1 : obj.n_k2
+        for ik3 = 1 : obj.n_k3
+            Q_k = Q_proj(:,:,ik2,ik3);
+            P_k = Q_k * pinv(Q_k);
+            P_proj(:,:,ik2,ik3) = P_k;
+        end
+    end
+
+    %% define Gaussian smoothing kernel
+    [x1m,x1p]   = ndgrid(obj.x1vec, obj.x1vec);
+    G_x         = exp(-(x1m-x1p).^2 / sigma(1)^2);
+    G_x         = 1/2*(G_x+G_x');% ensure Hermitian symmetry
+    G_x_block   = blkdiag(G_x, G_x, G_x);
+
+    % Gaussian kernel in Fourier space
+    [k2m,k3m]   = ndgrid(obj.k2vec, obj.k3vec);
+    G_k         = exp(-k2m.^2*sigma(2)^2 - k3m.^2*sigma(3)^2);
+
+    %% apply Gaussian kernel to projection matrix
+    P_proj      = pagemtimes(P_proj, G_x_block);
+    P_proj      = P_proj .* shiftdim(G_k, -2);
+
+    %% find target covariance
+    uiuj_profile= obj.reynoldsStress([1;0;0]*obj.x1vec);
+
+    %% solve for kernel coefficients
+    fprintf('solving for kernel coefficients...\n');
+    n_coef      = 3*n_x1;
+    A           = zeros(n_coef);
+    tic;
+    for i = 1 : n_coef
+        % evaluate covariance model where only J(i,i) is nonzero
+        Rij_four= pagemtimes(P_proj(:,i,:,:), 'none', P_proj(:,i,:,:), 'ctranspose');
+        %Rij_phys= ifft(ifft(Rij_four,[],3),[],4,'symmetric');
+        %Rij_r0  = Rij_phys(:,:,1,1);
+        Rij_r0  = real(mean(Rij_four,[3 4]));% faster than IFFT
+         % find the variance if only J(i,i) were nonzero
+        Rkk_r0  = diag(Rij_r0); 
+        A(:,i)  = Rkk_r0;
+        fprintf('.');
+    end
+    b           = [uiuj_profile(:,1,1); uiuj_profile(:,2,2); uiuj_profile(:,3,3)];
+    J_best      = lsqnonneg(A, b);
+    b_best      = A*J_best;
+    % form into matrix
+    J_best      = diag(J_best);
+    fprintf('\n');
+    fprintf('took %0.1fs\n', toc);
     
     %% project onto nearest solution that satisfies constraints
     fprintf('projecting onto constraints...\n');
+    Rij_four    = zeros(n_x1*3,n_x1*3,obj.n_k2,obj.n_k3);
     for ik2 = 1 : obj.n_k2
         for ik3 = 1 : obj.n_k3
             % solve for R_k = Q_k * J * Q_k' in a way that minimises
             % residual
-            R_k     = Rij_four(:,:,ik2,ik3);
-            Q_k     = Q_proj(:,:,ik2,ik3);
-            Q_k_inv = pinv(Q_k);
-            J_k     = Q_k_inv * R_k * Q_k_inv';
-            J_k     = projectPSD(J_k);
-            Rij_four(:,:,ik2,ik3) = Q_k * J_k * Q_k';
+            P_k     = P_proj(:,:,ik2,ik3);
+            Rij_four(:,:,ik2,ik3) = P_k * J_best * P_k';
         end
     end
 
     %% convert back to physical space
     Rij_phys    = ifft(ifft(Rij_four,[],3),[],4,'symmetric');
-    Rij_phys    = ifftshift(ifftshift(Rij_phys,4),3);
+    Rij_phys    = fftshift(fftshift(Rij_phys,4),3);
     Rij_phys    = reshape(Rij_phys, n_spline, 3, n_spline, 3, obj.n_k2, obj.n_k3);
 
     %% convert to spline coefficients
@@ -75,5 +97,4 @@ function Rij_phys = initialiseCovariance(obj, sigma, Solenoidal, NoSlip)
     % reshape
     Rij_four    = reshape(Rij_four, n_spline, 3, n_spline, 3, obj.n_k2, obj.n_k3);
     obj.Rij_four= Rij_four;
-
 end
