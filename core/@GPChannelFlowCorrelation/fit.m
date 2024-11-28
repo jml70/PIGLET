@@ -1,4 +1,4 @@
-function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, options)
+function Rij_grid = fit(obj, options)
     % fit(options)
     %
     % fit two-point correlation function to training data
@@ -125,7 +125,8 @@ function [Rij_grid, rdf_grid, rdf_yz, rdf_xx] = fit(obj, options)
     Rij_train_four  = reshape(Rij_train_four, [n_spline 3 n_spline 3 obj.n_k2 obj.n_k3]);
     % update model 
     obj.Rij_four    = Rij_train_four;
-
+    obj.modelEpoch  = obj.trainingEpoch + 1; % increment epoch
+    
     %% evaluate solution on Cartesian grid
     % inverse transform
     Rij_grid        = ifft(ifft(obj.Rij_four,[],5),[],6,'symmetric');
