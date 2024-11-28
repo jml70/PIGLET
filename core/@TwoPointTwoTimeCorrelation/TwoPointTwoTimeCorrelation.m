@@ -7,6 +7,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
     properties
         tau         (1,:)   double = [];% timesteps at which two-time velocity correlation is sampled
         lags        (1,:)   double = [];% time lags at which two-time correlation is evaluated
+        n_tau       (1,1)   double = 0;
     end
 
     %% constructor
@@ -21,6 +22,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             n_tau       = length(tau);
             obj         = obj@TwoPointCorrelation(3, n_tau);
             obj.tau     = tau;
+            obj.n_tau   = n_tau;
 
             % number of isotropic correlation / covariance functions
             % for two-time correlation at uniform time lags tau = 1 : M
@@ -45,7 +47,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
         end
 
         %% covariance tensor
-        function R_mnpq = covarianceTensor(obj, xp, xq, m, n, deriv)
+        function R_mnpq = covarianceTensor(obj, xp, xq, m, n)
             % covarianceTensor(xp, xq, m, n)
             % 
             % Evaluate the two-point covariance R(xp, xq) for
@@ -64,7 +66,6 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 xq      (3,:) double
                 m       (1,1) double {mustBePositive,mustBeInteger} = 1
                 n       (1,1) double {mustBePositive,mustBeInteger} = 1
-                deriv   (1,6) double {mustBeNonnegative,mustBeInteger} = [0 0 0 0 0 0]
             end
             P           = size(xp, 2);
             Q           = size(xq, 2);
@@ -74,7 +75,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
         end
 
         %% covariance inner product
-        function R_ip = covarianceInnerProduct(obj, xm, xn, un, mrange, nrange, grad, property)
+        function R_ip = covarianceInnerProduct(obj, xm, xn, un, mrange, nrange, options)
             % covarianceInnerProduct(xp, xq, uq)
             %
             % Evaluate the inner product of the covariance tensor R(xp,xq) 
@@ -97,8 +98,8 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 un      (1,:)   cell
                 mrange  (1,1)   double {mustBePositive,mustBeInteger} = find(obj.tau == 0)
                 nrange  (1,:)   double {mustBePositive,mustBeInteger} = 1 : obj.featureDimension
-                grad    (1,3)   double {mustBeNonnegative,mustBeInteger} = [0 0 0] % gradient operator to apply d/dx_p
-                property(1,:)   = 'UU'
+                options.Gradient    (1,3)   double {mustBeNonnegative,mustBeInteger} = [0 0 0] % gradient operator to apply d/dx_p
+                options.Property    (1,:)   = 'UU'
             end
             M   = length(mrange);
             N   = length(nrange);
@@ -128,7 +129,9 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             R_ip       = zeros([3 P]);
             for in = 1 : N
                 parfor q = 1 : Q(in)
-                    R_mn        = obj.covarianceTensor(xm{1}, xn{in}(:,q), mrange, nrange(in), [grad 0 0 0], property);
+                    R_mn        = obj.covarianceTensor(xm{1}, xn{in}(:,q), mrange, nrange(in), ...
+                        'Derivative', [options.Gradient 0 0 0], ...
+                        'Property', options.Property);
                     R_mn_dot_un = sum(R_mn .* shiftdim(un{in}(:,q), -2), [3 4]);
                     R_ip        = R_ip + R_mn_dot_un;
                 end
@@ -136,7 +139,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
         end
 
         %% kriging reconstruction
-        function [uquery, u_var, vgt] = interpolate(obj, query, pos, vel, acc, m, n, n_sigma)
+        function out = interpolate(obj, query, pos, vel, acc, m, n, options)
             % interpolate data (xm,um,tau(m)) at query points (xn,tau(n))
             % using Kriging regression, 
             % retaining up to n_modes_max degrees of freedom
@@ -151,9 +154,17 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             %       [3,P(m)] double: acceleration sampled at each of P(m) points
             %   m           (1,M)   timesteps tau(m) of data points
             %   n           (1,1)   timestep  tau(n) of query points
+            % Optional named parameters
             %   n_sigma     (1,1)   sigma-threshold at which to clip POD coefficients
+            %   Uncertainty (1,1)   flag to compute uncertainy
+            %   VGT         (1,1)   flag to compute velocity gradient directly
             % Output:
-            %   uq          (3,Q) Kriging interpolation of feature data at Q query points
+            %   a structure containing the following fields
+            %   velocity    (3,Q)   Kriging interpolation of feature data at Q query points
+            %   uncertainty (3,Q)   uncertainty in reconstruction, if requested
+            %   vgt         (3,3,Q) velocity gradient tensor, if requested
+            %   vel_noise   (1,M)   cell array with estimate of noise on each measured velocity input
+            %   vel_noise_var (1,1) mean square noise estimate in velocity input
             arguments
                 obj         (1,1)   TwoPointTwoTimeCorrelation
                 query       (3,:)   double
@@ -162,8 +173,11 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 acc         (1,:)   cell
                 m           (1,:)   {mustBeInteger,mustBePositive}
                 n           (1,1)   {mustBeInteger,mustBePositive}
-                n_sigma     (1,1)    = 4; % limit on number of standard deviations away from mean
+                options.n_sigma     (1,1) = 4;     % limit on number of standard deviations away from mean
+                options.Uncertainty (1,1) = false; % compute uncertainty
+                options.VGT         (1,1) = false; % compute velocity gradient tensor
             end
+            n_sigma             = options.n_sigma;
             M                   = length(m);
             P                   = cellfun(@(x) size(x,2), pos);
             Q                   = size(query,2);
@@ -186,6 +200,15 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             if cokriging
                 assert(all(cellfun(@(x)size(x,1)==3,acc)), 'um must be a cell array of 3 x P(m) matrices');
             end
+            
+            %% initialise output structure
+            out                = struct();
+            out.position       = query;
+            out.velocity       = nan(size(query));
+            out.uncertainty    = nan(size(query));
+            out.vgt            = nan(3,3,size(query,2));
+            out.vel_noise      = []; % estimated noise in input
+            out.vel_noise_var  = 0;  % variance of error in input
 
             %% evaluate two-point correlation of feature data
             fprintf('   evaluating event covariance\n');
@@ -215,9 +238,9 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                         % construct block correlation matrix for event
                         % E_i = [u1(x1) u2(x1) u3(x1) a1(x1) a2(x1) a3(x1) ...]'
                         % EiEj_uu is 3 x P(i) x 3 x P(j)
-                        EiEj_uu     = obj.covarianceTensor(pos{i}, pos{j}, m(i), m(j), zeros(1,6), 'UU');
-                        EiEj_aa     = obj.covarianceTensor(pos{i}, pos{j}, m(i), m(j), zeros(1,6), 'AA');
-                        EiEj_au     = obj.covarianceTensor(pos{i}, pos{j}, m(i), m(j), zeros(1,6), 'AU');
+                        EiEj_uu     = obj.covarianceTensor(pos{i}, pos{j}, m(i), m(j), 'Property', 'UU');
+                        EiEj_aa     = obj.covarianceTensor(pos{i}, pos{j}, m(i), m(j), 'Property', 'AA');
+                        EiEj_au     = obj.covarianceTensor(pos{i}, pos{j}, m(i), m(j), 'Property', 'AU');
                         EiEj        = cell(2, 1, 2);
                         EiEj{1,1,1} = EiEj_uu;
                         EiEj{2,1,2} = EiEj_aa;
@@ -261,11 +284,15 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
 
             %% add noise contribution on diagonal
             % replace diagonal with noise contribution
-            EE_diag             = diag(EE);
-            noise_var           = event_var - EE_diag;
-            mean_noise_var      = mean(abs(noise_var));% ensure noise variance is non-negative
-            EE_total_energy     = sum(EE_diag);% represents energy of underlying signal
-            EE                  = EE + speye(eventsize)*mean_noise_var;% add spatially uniform noise contribution to diagonal
+            %EE_diag             = diag(EE);
+            %noise_var           = event_var - EE_diag;
+            %mean_noise_var      = mean(abs(noise_var));% ensure noise variance is non-negative
+            mean_noise_var      = obj.noiseVariance;
+            
+            % add spatially uniform noise contribution to diagonal
+            EE_noise            = speye(eventsize) * mean_noise_var;
+            EE_total_energy     = trace(EE);% represents energy of underlying signal
+            EE                  = EE + EE_noise;
             EE_noisy_energy     = trace(EE);% represents energy of noisy signal
 
             %% normalise event
@@ -344,6 +371,25 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 event_white = event_white .* scale;
             end
 
+            %% evaluate measurement noise
+            fprintf('   evaluating measument noise...\n');
+            % this evaluates inner product between covariance of data
+            % (without noise model) and whitened event. ideally, we should have
+            %   EE*event_white = event
+            % but the presence of noise and clipping means this is not so
+            event_interp    = (EE-EE_noise) * event_white;
+            event_noise     = event - event_interp;
+            event_energy    = mean(event.^2);
+            event_noise_energy=mean(event_noise.^2);
+            event_SNR       = event_energy/event_noise_energy;
+            % reorder to cell array corresponding to input
+            out.vel_noise   = mat2cell(reshape(event_noise, 3, []), 3, P);
+            out.vel_noise_var= event_noise_energy;
+            fprintf('   mean square signal: %g\n', event_energy);
+            fprintf('   mean square noise:  %g\n', event_noise_energy);
+            fprintf('   model noise:        %g\n', obj.noiseVariance);
+            fprintf('   estimated SNR:      %.1f dB\n', 10*log10(event_SNR));
+
             %% add mean flow field
             fprintf('   reconstructing mean flow ... ');
             tic;
@@ -367,16 +413,17 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 % contribution from velocity-velocity correlation
                 uquery_vel      = obj.covarianceInnerProduct({query}, pos, u_white, n, m);
                 % contribution from velocity-acceleration correlation
-                uquery_acc      = obj.covarianceInnerProduct({query}, pos, a_white, n, m, [0 0 0], 'UA');
+                uquery_acc      = obj.covarianceInnerProduct({query}, pos, a_white, n, m, 'Property', 'UA');
                 % for some reason, flipping sign here gives "correct" output
                 uquery          = reshape(uquery_vel - uquery_acc, [3 Q]);
             end
             % add mean flow
             uquery              = uquery + uq_bar;
             fprintf('took %0.1f s\n', toc);
+            out.velocity        = uquery;
 
             %% optionally evaluate uncertainty
-            if nargout < 2
+            if ~options.Uncertainty
                 return;
             end
             if cokriging
@@ -416,11 +463,13 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             end
             u_var           = cell2mat(u_var_ary);
             fprintf('took %0.1f s\n', toc);
+            out.uncertainty = u_var;
 
             %% optionally reconstruct velocity gradient 
-            if nargout < 3
-                return;
+            if ~options.VGT
+                return
             end
+            error('not implemented');
             fprintf('   reconstructing velocity gradient... ');
             tic;
             vgt             = zeros([3 3 Q]);
@@ -430,6 +479,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
                 vgt(:,c,:)  = reshape(obj.covarianceInnerProduct({query}, pos, um_white, n, m, grad), [3 1 Q]);
             end
             fprintf('took %0.1f s\n', toc);
+            out.vgt         = vgt;
         end
     end
 end

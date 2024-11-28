@@ -52,7 +52,7 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         CtC_noise       (:,:)       double = 1; % LHS of noise model
         n_train_noise   (1,1)       double = 0; % number of data points used to train noise observations
         % epoch counter
-        trainingEpoch   (1,1)       double = 0; % epoch for which training data was loaded
+        trainingEpoch   (1,1)       double =-1; % epoch for which training data was loaded
         modelEpoch      (1,1)       double =-1; % epoch upon which current model was trained
     end
 
@@ -77,8 +77,7 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
             %% initialise memory
             obj.resetMeanTrainingData();
             obj.resetVarianceTrainingData();
-            obj.resetNoiseTrainingData();
-            obj.resetFieldTrainingData();
+            obj.resetKernelTrainingData(obj.trainingEpoch);
         end
 
         %% Reynolds decomposition

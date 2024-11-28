@@ -24,6 +24,10 @@ function addNoiseTrainingData(obj, xp_t, vp_t)
     end
     M       = obj.featureDimension;
     
+    if isempty(xp_t) || isempty(vp_t)
+        warning('no training data provided');
+        return;
+    end
     % xp_t must be right size
     assert(size(xp_t,2) == obj.featureDimension, 'xp_t must be a cell vector [1,%d]', M);
     assert(size(vp_t,2) == obj.featureDimension, 'up_t must be a cell vector [1,%d]', M);
