@@ -16,7 +16,7 @@ else
 end
 dset            = 'downsample32x';
 correl_pat      = '%s/%s/noise0/epoch%d/CFC_%05d_%05d_%03d.mat';
-input_pat       = '%s/%s/t%06d/noise0/epoch%d/s%04d.mat';
+input_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
 subdomain_range = 1 : 72;
 tstep           = 50e3 : 500 :60e3;
 
@@ -24,13 +24,14 @@ tstep           = 50e3 : 500 :60e3;
 epoch           = -1;           % index of epoch, or -1 to use latest
 b_update_training=true;         % update training data?
 b_use_reference = false;        % use reference data to train model?
+u_noise_ref     = 1e-4;         % noise level to assume when using reference data
 
 % fitting parameters
-b_noslip        = true;    % enforce no slip boundary condition?
-b_solenoidal    = true;    % enforce mass continuity?
-n_max_iter      = 50;     % number of iterations to enforce positive definite condition (0 to disable)
+b_noslip        = true;     % enforce no slip boundary condition?
+b_solenoidal    = true;     % enforce mass continuity?
+n_max_iter      = 50;       % number of iterations to enforce positive definite condition (0 to disable)
 pgtol           = 1e-8;     % tolerance on objective function gradient
-b_save          = true;     % save to file after?
+b_save          = false;     % save to file after?
 
 % debug plot options
 font_size       = 20;
@@ -58,13 +59,16 @@ end
 
 %% load correlation object from current epoch
 correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch, tstep([1 end]), diff(tstep([1 2])));
+input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, epoch, t, s);
 if epoch < 0
     fprintf('Searching for latest epoch...\n');
-    [epoch,correl_in]=find_last_file(correl_file_fun, 0);
-else
-    correl_in   = correl_file_fun(epoch);
+    latest_data = find_last_file(@(epoch)input_file_fun(epoch,tstep(end),subdomain_range(end)), 0);
+    latest_model= find_last_file(correl_file_fun, 0);
+    epoch       = min(latest_data, latest_model);
+    fprintf('latest data  found at epoch %d\n', latest_data);
+    fprintf('latest model found at epoch %d\n', latest_model);
 end
-
+correl_in       = correl_file_fun(epoch);
 fprintf('Epoch %d: loading correlation object %s\n', epoch, correl_in);
 fs              = load(correl_in);
 correlation     = fs.correlation;
@@ -81,7 +85,7 @@ end
 if b_update_training
     %% check for existence of training data
     [smat,tmat]     = ndgrid(subdomain_range, tstep);
-    input_file_fun  = @(idx) sprintf(input_pat, src_dir, dset, tmat(idx), epoch, smat(idx));
+    input_file_fun  = @(idx) sprintf(input_pat, src_dir, dset, epoch, tmat(idx), smat(idx));
     n_train         = numel(tmat);
     fprintf('checking for %d files\n', n_train);
     missing         = false(size(tmat));
@@ -93,7 +97,7 @@ if b_update_training
     end
 
     %% reset to current epoch
-    correlation.resetFieldTrainingData(epoch);
+    correlation.resetKernelTrainingData(epoch);
 
     %% load
     for tidx = 1 : n_train
@@ -106,22 +110,26 @@ if b_update_training
         %% select data source
         if b_use_reference
             %% interpolate reference
-            ui_field    = zeros([correlation.n_x,3]);
+            ui_recon    = zeros([correlation.n_x,3]);
             [x1g,x2g,x3g]=ndgrid(correlation.x1vec,correlation.x2vec,correlation.x3vec);
             for c = 1 : 3
-                ui_field(:,:,:,c) = interpn(ds.x1ref,ds.x2ref,ds.x3ref,ds.ui_ref(:,:,:,c),x1g,x2g,x3g,'spline',0);
+                ui_recon(:,:,:,c) = interpn(ds.x1ref,ds.x2ref,ds.x3ref,ds.ui_ref(:,:,:,c),x1g,x2g,x3g,'spline',0);
             end
-        else
-            %% use previous reconstruction
-            ui_field    = ds.ui_recon;
-            assert(isequal(ds.x1vec, correlation.x1vec), 'expected grid for training data to match gaussian process model')
-            assert(isequal(ds.x2vec, correlation.x2vec), 'expected grid for training data to match gaussian process model')
-            assert(isequal(ds.x3vec, correlation.x3vec), 'expected grid for training data to match gaussian process model')
+            ds.ui_recon = ui_recon;
+            ds.x1vec    = correlation.x1vec;
+            ds.x2vec    = correlation.x2vec;
+            ds.x3vec    = correlation.x3vec;
+            %% create "noise" observation on reference data
+            ds.up_noise = cellfun(@(x)ones(size(x))*sqrt(u_noise_ref), ds.up, 'UniformOutput', false);
         end
+
+        assert(isequal(ds.x1vec, correlation.x1vec), 'expected grid for training data to match gaussian process model')
+        assert(isequal(ds.x2vec, correlation.x2vec), 'expected grid for training data to match gaussian process model')
+        assert(isequal(ds.x3vec, correlation.x3vec), 'expected grid for training data to match gaussian process model')
     
         %% add to mean flow correlation
         fprintf('   adding training data to two point correlation...\n')
-        correlation.addFieldTrainingData(ui_field);
+        correlation.addKernelTrainingData(ds.ui_recon, ds.xp, ds.up, ds.up_noise);
         fprintf('   took %0.3fs\n', toc(t_add));
     end
 end
