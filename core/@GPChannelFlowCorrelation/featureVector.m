@@ -38,11 +38,10 @@ function H_dot_PhiW = featureVector(obj, X, W)
         % minus sign -X([2 3],:) because
         % nufft2grid computes exp(-i*k*x) and we want exp(+i*k*x)
         [PhiW_ft(:,:,i),k2,k3] = nufft2grid(Phi_dot_W(i,isnonzero), -X([2 3],isnonzero).', [obj.n_k2 obj.n_k3], obj.domain([2 3]), obj.nufft_tolerance);
+        % permute to 
+        assert(isequal(k2, obj.k2vec), 'expected k2 to match')
+        assert(isequal(k3, obj.k3vec), 'expected k3 to match')
     end
-
-    % permute to 
-    assert(isequal(k2, obj.k2vec), 'expected k2 to match')
-    assert(isequal(k3, obj.k3vec), 'expected k3 to match')
 
     %% evaluate inner product with Fourier coefficients
     % reshape from (n_spline,3,n_spline,3,n_k2,n_k3)
