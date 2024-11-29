@@ -230,7 +230,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     end
 
     %% evaluate measurement noise
-    qqfprintf('   evaluating measument noise...\n');
+    fprintf('   evaluating measument noise...\n');
     % this evaluates inner product between covariance of data
     % (without noise model) and whitened event. ideally, we should have
     %   EE*event_white = event
