@@ -7,7 +7,7 @@ simname             = 'Re180_128_192_192';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-uniform.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise0/epoch1/s%04d.mat';
+recon_pat           = '%s/downsample%dx/noise0/epoch1/t%06d/s%04d.mat';
 
 downsample          = 32;
 tstep               = 50000;

@@ -4,10 +4,10 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
-fig_dir         = ['article/tcf/downsample32x/kriging-noise0-100-pad/'];
-correl_pat      = '%s/downsample32x/noise0/CFC_50000_60000_100_Pad_Weight01.mat';
+fig_dir         = ['article/tcf/downsample32x/kriging-noise0-epoch1/'];
+correl_pat      = '%s/downsample32x/noise0/epoch1/CFC_50000_60000_500.mat';
 %correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
-reference_pat   = '%s/Rij_ref.mat';
+reference_pat   = '%s/Rij_newref.mat';
 font_size       = 20;
 fig_offset      = 100;
 x1plot          = -.92;
@@ -26,6 +26,21 @@ fprintf('loading simulation from %s\n', sim_file);
 info            = shenfun_read_parameters(sim_file);
 flow            = info.flow;
 
+%% load reference
+reference_file  = sprintf(reference_pat, src_dir);
+fprintf('loading reference data from %s\n', reference_file);
+if exist('Rij_ref','var')==0
+    ref         = load(reference_file);
+    Rij_ref     = ref.Rij_mean;
+    Ui_ref      = ref.ui_mean;
+    x1vec       = ref.x1vec;
+    x2vec       = ref.x2vec;
+    x3vec       = ref.x3vec;        
+    clear ref;
+else
+    warning('using previously loaded reference field');
+end
+
 %% load ChannelFlowCorrelation object
 correl_file     = sprintf(correl_pat, src_dir);
 if exist('correlation','var')==0
@@ -35,12 +50,8 @@ if exist('correlation','var')==0
 else
     warning('using previously loaded correlation');
 end
-x1prime         = correlation.x1prime;
-x1vec           = correlation.x1vec;
-x2vec           = correlation.x2vec;%warning('hack')
-x3vec           = correlation.x3vec;
 clear fs;
-domain_size     = [diff(x1vec([1 end])) diff(x2vec([1 end])) diff(x3vec([1 end]))];
+domain_size     = correlation.domain;
 
 %% get correlation tensor
 fprintf('interpolating correlation tensor... ')
@@ -48,23 +59,13 @@ fprintf('interpolating correlation tensor... ')
 if exist('Rij_grid','var') == 0
     tic;
     Rij_grid    = correlation.covarianceTensor([1;0;0]*x1vec, [x1m(:) x2m(:) x3m(:)]');
-    Rij_grid    = reshape(permute(Rij_grid, [2 4 1 3]), [length(x1prime) length(x1vec) length(x2vec) length(x3vec), 3, 3]);
+    Rij_grid    = reshape(permute(Rij_grid, [2 4 1 3]), [length(x1vec) length(x1vec) length(x2vec) length(x3vec), 3, 3]);
     t_elapsed=toc;
     fprintf('%0.2f s, %0.0f interpolations/sec\n', t_elapsed, numel(Rij_grid)/t_elapsed);
 else
     warning('using previously loaded correlation');
 end
 fprintf('done\n');
-
-%% load reference
-reference_file  = sprintf(reference_pat, src_dir);
-fprintf('loading reference data from %s\n', reference_file);
-if exist('Rij_ref','var')==0
-    Rij_ref         = load(reference_file, 'Rij_grid');
-    Rij_ref         = Rij_ref.Rij_grid;
-else
-    warning('using previously loaded reference field');
-end
 
 %% evaluate residual
 Rij_res         = Rij_grid - Rij_ref;
@@ -96,10 +97,10 @@ end
 
 rst_point       = correlation.reynoldsStress([1;0;0].*x1vec);
 
-rst_res_vav     = squeeze(trapz(x2vec, rst_res , 1)) / (x2vec(end) - x2vec(1));
-rst_ref_vav     = squeeze(trapz(x2vec, rst_ref , 1)) / (x2vec(end) - x2vec(1));
-rst_grid_vav    = squeeze(trapz(x2vec, rst_grid, 1)) / (x2vec(end) - x2vec(1));
-rst_point_vav   = squeeze(trapz(x2vec, rst_point, 1)) / (x2vec(end) - x2vec(1));
+rst_res_vav     = squeeze(trapz(x1vec, rst_res , 1)) / (x1vec(end) - x1vec(1));
+rst_ref_vav     = squeeze(trapz(x1vec, rst_ref , 1)) / (x1vec(end) - x1vec(1));
+rst_grid_vav    = squeeze(trapz(x1vec, rst_grid, 1)) / (x1vec(end) - x1vec(1));
+rst_point_vav   = squeeze(trapz(x1vec, rst_point, 1)) / (x1vec(end) - x1vec(1));
 tke_ref_vav     = 1/2* trace(rst_ref_vav);
 tke_grid_vav    = 1/2* trace(rst_grid_vav);
 tke_res_vav     = 1/2* trace(rst_res_vav);
@@ -149,15 +150,13 @@ fprintf('err. TKE: %g\n', tke_res_vav/flow.u_tau^2);
 fprintf('excess KE:%g\n', (tke_grid_vav-tke_point_vav)/flow.u_tau^2);
 
 %% check: is variance zero at wall?
-iwall           = find(x1prime == correlation.xwall);
+iwall           = find(x1vec == correlation.xwall);
 fprintf('|Rij(-h,x,y,z)| = %g\n', norm(Rij_res(iwall,:)));
 fprintf('|Rij(x,-h,y,z)| = %g\n', norm(squeeze(Rij_res(:,iwall,:)), 'fro') );
 
 %% report for log
 fprintf('%s\t', correl_file);
 fprintf('0\t');
-fprintf('0\t');
-fprintf('%e\t', correlation.nPairsAdded);
 fprintf('0\t');
 fprintf('%e\t', correlation.noiseVariance);
 fprintf('%g\t', sqrt(Rij_res_vav(:)')/flow.u_tau^2);
@@ -184,11 +183,11 @@ set(gcf,'Filename',[fig_dir 'Rij_error_spectrum.fig']);
 figure(fig_offset+2);
 clf;
 %layout=tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
-clevel = (-1:.1:1)*.1;
+clevel = (-1:.1:1)*1;
 for i = 1 : 3
     for j = i : 3
         nexttile;
-        Rij_plot_slice = Rij_res(:,:,ix2_origin,ix3_origin,i,j) / flow.u_tau^2;
+        Rij_plot_slice = Rij_grid(:,:,ix2_origin,ix3_origin,i,j) / flow.u_tau^2;
         Rij_ref_slice  =  Rij_ref(:,:,ix2_origin,ix3_origin,i,j) / flow.u_tau^2;
         S=pcolor(x1vec, x1vec, Rij_plot_slice);
         hold on;
@@ -425,7 +424,7 @@ i    = 2;
 j    = 2;
 Ruv  = squeeze(Rij_res(ix1p,:,:,:,i,j)) / flow.u_tau^2;
 
-plot3(0, x1prime(ix1p), 0, 'co', 'MarkerSize', 6, 'MarkerFaceColor', 'c');
+plot3(0, x1vec(ix1p), 0, 'co', 'MarkerSize', 6, 'MarkerFaceColor', 'c');
 hold on;
 
 h_p = [];

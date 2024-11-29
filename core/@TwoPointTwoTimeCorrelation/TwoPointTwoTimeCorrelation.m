@@ -372,7 +372,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
             end
 
             %% evaluate measurement noise
-            fprintf('   evaluating measument noise...\n');
+            qqfprintf('   evaluating measument noise...\n');
             % this evaluates inner product between covariance of data
             % (without noise model) and whitened event. ideally, we should have
             %   EE*event_white = event

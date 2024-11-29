@@ -15,7 +15,18 @@ else
     src_dir     = 'L:\shenfun\Re180\';
 end
 dset            = 'downsample32x';
-correl_pat      = '%s/%s/noise0/epoch%d/CFC_%05d_%05d_%03d.mat';
+if ~isempty(getenv('DATASET'))
+    dset        = getenv('DATASET');
+end
+
+correl_pat      = '%s/%s/noise0/epoch%d/CFC_50000_60000_500.mat';
+correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch);
+
+input_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
+input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, epoch, t, s);
+%input_pat       = '%s/%s/t%06d/s%04d-noise0.mat';
+%input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, t, s);
+
 input_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
 subdomain_range = 1 : 72;
 tstep           = 50e3 : 500 :60e3;
@@ -24,14 +35,14 @@ tstep           = 50e3 : 500 :60e3;
 epoch           = -1;           % index of epoch, or -1 to use latest
 b_update_training=true;         % update training data?
 b_use_reference = false;        % use reference data to train model?
-u_noise_ref     = 1e-4;         % noise level to assume when using reference data
+u_noise_ref     = 1e-6;         % noise level to assume when using reference data
 
 % fitting parameters
 b_noslip        = true;     % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
 n_max_iter      = 50;       % number of iterations to enforce positive definite condition (0 to disable)
 pgtol           = 1e-8;     % tolerance on objective function gradient
-b_save          = false;     % save to file after?
+b_save          = true;     % save to file after?
 
 % debug plot options
 font_size       = 20;
@@ -44,9 +55,6 @@ if ~isempty(slurm_task_id)
     slurm_task_id= str2double(slurm_task_id);
     tstep       = tstep(slurm_task_id,:);
 end
-if ~isempty(getenv('DATASET'))
-    dset        = getenv('DATASET');
-end
 if ~isempty(getenv('EPOCH'))
     epoch       = str2double(getenv('EPOCH'));
 end
@@ -58,8 +66,6 @@ if isempty(pool)
 end
 
 %% load correlation object from current epoch
-correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch, tstep([1 end]), diff(tstep([1 2])));
-input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, epoch, t, s);
 if epoch < 0
     fprintf('Searching for latest epoch...\n');
     latest_data = find_last_file(@(epoch)input_file_fun(epoch,tstep(end),subdomain_range(end)), 0);
@@ -85,12 +91,11 @@ end
 if b_update_training
     %% check for existence of training data
     [smat,tmat]     = ndgrid(subdomain_range, tstep);
-    input_file_fun  = @(idx) sprintf(input_pat, src_dir, dset, epoch, tmat(idx), smat(idx));
     n_train         = numel(tmat);
     fprintf('checking for %d files\n', n_train);
     missing         = false(size(tmat));
     for tidx = 1 : n_train
-        missing(tidx)= exist(input_file_fun(tidx), 'file') == 0;
+        missing(tidx)= exist(input_file_fun(epoch, tmat(tidx), smat(tidx)), 'file') == 0;
     end
     if any(missing(:))
         error('Training data are missing: %d/%d files were not found', nnz(missing), numel(missing));
@@ -104,7 +109,7 @@ if b_update_training
         %% load reconstruction
         t_add   = tic;
         fprintf('loading reconstruction %d at t=%d ...\n', smat(tidx), tmat(tidx));
-        input_file      = input_file_fun(tidx);
+        input_file      = input_file_fun(epoch, tmat(tidx), smat(tidx));
         ds              = load(input_file);
 
         %% select data source
@@ -120,6 +125,8 @@ if b_update_training
             ds.x2vec    = correlation.x2vec;
             ds.x3vec    = correlation.x3vec;
             %% create "noise" observation on reference data
+            ds.xp       = ds.xp(1);
+            ds.up       = ds.up(1);
             ds.up_noise = cellfun(@(x)ones(size(x))*sqrt(u_noise_ref), ds.up, 'UniformOutput', false);
         end
 
@@ -142,11 +149,7 @@ Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
 
 %% save to file
 % create model corresponding to the next epoch
-correl_out      = sprintf(correl_pat, ...
-    src_dir, ...
-    dset, ...
-    correlation.modelEpoch, ...
-    tstep([1 end]), diff(tstep([1 2])));
+correl_out      = correl_file_fun(correlation.modelEpoch);
 correl_dir      = fileparts(correl_out);
 if exist(correl_dir,'dir') == 0
     mkdir(correl_dir);

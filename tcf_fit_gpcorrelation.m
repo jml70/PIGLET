@@ -11,7 +11,7 @@ else
     src_dir     = 'L:\shenfun\Re180\';
 end
 dset            = 'downsample32x';
-epoch           = 1;
+epoch           = 4;
 correl_pat      = '%s/%s/noise0/epoch%d/CFC_50000_60000_500.mat';
 b_noslip        = true;    % enforce no slip boundary condition?
 b_solenoidal    = true;    % enforce mass continuity?

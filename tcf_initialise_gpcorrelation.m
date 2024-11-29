@@ -7,8 +7,8 @@ makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
-correl_pat      = '%s/downsample32x/noise0/epoch0/CFC_50000_60000_500.mat';
-input_pat       = '%s/downsample32x/t%06d/s%04d-noise0.mat';
+correl_pat      = '%s/downsample8x/noise0/epoch0/CFC_50000_60000_500.mat';
+input_pat       = '%s/downsample8x/t%06d/s%04d-noise0.mat';
 subdomain_range = 1 : 72;
 tstep           = 50000 : 500 : 60000;
 u_noise_var     = 1e-4;         % estimated noise variance
@@ -18,7 +18,7 @@ sigma_rbf       = [0.05 .2 .1];  % characteristic width of Gaussian blob model
 pool            = gcp('nocreate');
 if isempty(pool)
     pool        = parpool('Threads');
-end        
+end
 
 %% domain for two point correlation
 input_file      = sprintf(input_pat, src_dir, tstep(1), subdomain_range(1));

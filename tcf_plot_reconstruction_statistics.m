@@ -3,15 +3,15 @@ makepath;
 
 %% input parameters
 src_dir                 = 'L:\shenfun\Re180\';
-dset_id                 = 1;
+dset_id                 = 3;
 n_downsample            = 32;
 maybeclf                = @() gcf;
 
 switch(dset_id)
 case 1
-    recon_stat_pat      = '%s/downsample%dx/t050000/noise0/kriging_statistics_uniform.mat';
-    fig_offset          = 100;
-    fig_dir             = sprintf('./article/tcf/downsample%dx/kriging-noise0/', n_downsample);
+    recon_stat_pat      = '%s/downsample%dx/noise0/epoch3/kriging_statistics.mat';
+    fig_offset          = 0;
+    fig_dir             = sprintf('./article/tcf/downsample%dx/kriging-noise0-epoch4/', n_downsample);
     marker              = 'x-';
     dset                = 'Kriging';
 case 2
@@ -21,13 +21,13 @@ case 2
     marker              = 's-';
     dset                = 'Kriging Noisy';
 case 3
-    recon_stat_pat      = '%s/downsample%dx/t050000/noise0/vicplus_statistics.mat';
+    recon_stat_pat      = '%s/downsample%dx/noise0/vicplus/kriging_statistics.mat';
     fig_offset          = 20;
     fig_dir             = sprintf('./article/tcf/downsample%dx/vicplus-noise0/', n_downsample);
     marker              = '+-';
     dset                = 'VIC+';
 case 4
-    recon_stat_pat      = '%s/downsample%dx/t050000/noise1/vicplus_statistics.mat';
+    recon_stat_pat      = '%s/downsample%dx/t050000/noise1/vicplus/kriging_statistics.mat';
     fig_offset          = 30;
     fig_dir             = sprintf('./article/tcf/downsample%dx/vicplus-noise1/', n_downsample);
     marker              = 'x-';

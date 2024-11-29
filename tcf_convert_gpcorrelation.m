@@ -34,6 +34,7 @@ L               = euler.domain(2);
 W               = euler.domain(3);
 
 %% truncate two-point correlation
+H_truncated     = H/2;
 L_truncated     = L/6;
 W_truncated     = euler.x3vec(end);
 ix2             = find(abs(euler.x2vec) <= L_truncated);
@@ -51,6 +52,20 @@ xwall           = -H/2;
 Rij_mean        = euler.Rij_mean(:,:,ix2,ix3,:,:);
 ui_mean         = euler.ui_mean;
 %ui_var          = euler.ui_var;
+dx2             = mean(diff(x2vec));
+dx3             = mean(diff(x3vec));
+
+%% create correlation object
+correlation     = GPChannelFlowCorrelation(x1vec, x2vec, x3vec, xwall, 0);
+assert(norm(r2vec(:)- correlation.r2vec(:))<1e-6, 'expected r2vec to be same')
+assert(norm(r3vec(:)- correlation.r3vec(:))<1e-6, 'expected r3vec to be same')
+fprintf('correlation size: %0.3f x %0.3f x %0.3f\n', correlation.domain);
+fprintf('expected:         %0.3f x %0.3f x %0.3f\n', ...
+    H_truncated, ...
+    dx2 * (length(x2vec)*2-1), ...
+    dx3 * (length(x3vec)*2-1));
+% update x1 coordinate with edges so spline is not indeterminate
+x1vec           = correlation.x1vec;
 
 %% enforce translation symmetry of two point correlation
 % Rij(x1', x1, x2, x3) = Rji(x1, x1', -x2, -x3)
@@ -99,13 +114,12 @@ end
 %% interpolate to regular grid
 fprintf('interpolating in x1 direction...\n');
 x1padded    = [H/2; euler.x1vec; -H/2];
-H_truncated = H/2;
 % interpolate over x1',x1 direction
-basis       = zeros(n_interp, euler.n_x1);
+basis       = zeros(correlation.n_x(1), euler.n_x1);
 for i = 1 : euler.n_x1
     delta   = zeros(euler.n_x1,1);
     delta(i)= 1;
-    basis(:,i) = interp1(x1padded, [0;delta;0], x1vec, 'spline', 'extrap');
+    basis(:,i) = interp1(x1padded, [0;delta;0], correlation.x1vec, 'spline', 'extrap');
 end
 Rij_mean    = pagemtimes(basis, pagemtimes(Rij_mean, basis'));
 ui_mean     = basis*ui_mean;
@@ -147,15 +161,6 @@ fprintf('              %d x %d x %d x %d grid points\n', ...
     n_grid([1 1 2 3]));
 
 %% assign two-point correlation
-correlation     = GPChannelFlowCorrelation(x1vec, x2vec, x3vec, xwall, 0);
-assert(norm(r2vec(:)- correlation.r2vec(:))<1e-6, 'expected r2vec to be same')
-assert(norm(r3vec(:)- correlation.r3vec(:))<1e-6, 'expected r3vec to be same')
-fprintf('correlation size: %0.3f x %0.3f x %0.3f\n', correlation.domain);
-fprintf('expected:         %0.3f x %0.3f x %0.3f\n', ...
-    H_truncated, ...
-    mean(diff(x2vec)) * (1+length(x2vec)*2), ...
-    mean(diff(x3vec)) * (1+length(x3vec)*2));
-
 tic;
 correlation.assign(Rij_mean, ui_mean.',1,1);
 toc;

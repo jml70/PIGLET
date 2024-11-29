@@ -23,7 +23,7 @@ font_size       = 20;
 uncertainty     = false;            % evaluate kriging uncertainty
 trecon          = 50e3:500:60e3;    % timesteps to perform reconstructions for
 subdomain_range = 1:1:72;           % range of datasets to process
-b_cache_correlation= false;          % if available, use previously loaded correlation object
+b_cache_correlation= true;          % if available, use previously loaded correlation object
 
 %% load parameters from environment variables
 if ~isempty(getenv('SLURM_ARRAY_TASK_ID'))
