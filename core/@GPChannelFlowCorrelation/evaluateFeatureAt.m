@@ -28,6 +28,7 @@ function u_at_X = evaluateFeatureAt(obj, feature, X)
     nufft_tolerance=obj.nufft_tolerance;
 
     %% get spline coefficients
+    
     spcoefs     = zeros(P, n_spline, 3);
     feature     = permute(feature, [3 4 1 2]);
     for b = 1 : n_spline
@@ -40,6 +41,7 @@ function u_at_X = evaluateFeatureAt(obj, feature, X)
         for i = 1 : 3
             spcoefs(isused,b,i) = nuift2grid(k2vec, k3vec, feature(:,:,b,i), -X(2:3,isused)', nufft_tolerance);
         end
+        %spcoefs(isused,b,:) = finuift2grid(k2vec, k3vec, squeeze(feature(:,:,b,:)), -X(2:3,isused)', nufft_tolerance);
     end
     %feature     = permute(feature, [3 4 1 2]);% n_k2 x n_k3 x n_spline x 3
     %spcoefs     = finuift2grid(obj.k2vec, obj.k3vec, feature(:,:,:), -X(2:3,:).', obj.nufft_tolerance);

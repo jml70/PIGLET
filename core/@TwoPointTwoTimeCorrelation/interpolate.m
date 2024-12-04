@@ -281,6 +281,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     out.velocity        = uquery;
 
     %% optionally evaluate uncertainty
+    %{
     if ~options.Uncertainty
         return;
     end
@@ -289,13 +290,43 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     end
     assert(M == 1 && m == n, 'uncertainty only implemented for M=N=1');
     fprintf('   evaluating kriging uncertainty... ');
+
+    u_var       = obj.variance(query); % 3 x Q array
+    u_energy    = sum(u_var,'all');
+    for mode = 1:n_modes
+        uvec    = reshape(U(:,mode), [3 P]);
+        tic;
+        C_dot_u = obj.covarianceInnerProduct({query}, pos(1), {uvec}, 1, 1);
+        u_var   = u_var - C_dot_u.^2/Sigma_vec(mode);  % 3 x Q array;
+        E_frac  = 1-sum(u_var,'all')/u_energy;
+        fprintf('mode %d took %g s, have accounted for %0.4f%% of total variance\n', mode, toc, 100*E_frac);
+        %figure(1);
+        %clf;
+        %plot(query(1,:),u_var(2,:),'.')
+    end
+
+    fprintf('took %0.1f s\n', toc);
+    out.uncertainty = u_var;
+    %}
+
+    %% optionally evaluate uncertainty
+    if ~options.Uncertainty
+        return;
+    end
+    if cokriging
+        error('uncertainty not implemented for cokriging');
+    end
+    assert(M == 1 && m == n, 'uncertainty only implemented for M=N=1');
+    fprintf('   evaluating kriging uncertainty...\n');
     tic;
     chunksize       = ceil(4e5/P);% requires some tuning for cache optimisation
     qstart          = 1 : chunksize : Q;
     qend            = min(Q, qstart+chunksize-1);
     nchunk          = length(qstart);
     u_var_ary       = cell(1, nchunk);
+    u_var_query     = obj.variance(query); % 3 x Q
     parfor chunk = 1 : length(qstart)
+        tic;
         % see Cressie & Johannesson 2008 Fixed Rank Kriging for
         % very large spatial datasets, equation 2.10
         qq          = qstart(chunk) : qend(chunk);
@@ -307,17 +338,9 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
         k_dot_C     = sum(UtC.^2 ./ Sigma_vec(:), 1);
         k_dot_C     = reshape(k_dot_C, 3, []);
         % evaluate autocorrelation
-        %u_var_max   = obj.reynoldsStress(query(:,qq));
-        %u_var_max   = [u_var_max(:,1,1), u_var_max(:,2,2), u_var_max(:,3,3)]';
-        u_var_max   = zeros(3, length(qq));
-        for i = 1 : length(qq)
-            Rij_qq  = squeeze(obj.covarianceTensor(query(:,qq(i)), query(:,qq(i)), m, m));
-            u_var_max(:,i) = diag(Rij_qq);
-        end
-        % apply uniform white noise model
-        u_var_max   = u_var_max + mean_noise_var;
-        u_var       = u_var_max - k_dot_C;
+        u_var       = u_var_query(:,qq) - k_dot_C;
         u_var_ary{1,chunk} = u_var;
+        fprintf('chunk %d of %d took %0.1fs\n', chunk, length(qstart), toc);
     end
     u_var           = cell2mat(u_var_ary);
     fprintf('took %0.1f s\n', toc);

@@ -112,16 +112,20 @@ function out = interpolateApprox(obj, query, pos, vel, m, n, options)
             error('only single time instant is supported for low memory algorithm');
         end
         % solve for whitened event with PCG
-        event_white     = pcg(@(x) kernelInnerProduct(x,obj,pos), event, pcgtol, eventsize);
+        event_white     = minres(@(x) kernelInnerProduct(x,obj,pos), event, pcgtol, eventsize);
     else
         % PCG with event matrix
         % convert from cell array
         EE              = cell2mat(EE);
         EE              = reshape(EE, [eventsize eventsize]);
+        % ensure event is symmetric
+        EE              = 1/2*(EE+EE');
         % add noise model
         EE              = EE + speye(eventsize)*obj.noiseVariance;
+        % check smallest eigenvalue
+        event_white     = EE \ event;
         % solve for whitened event with PCG
-        event_white     = pcg(EE, event, pcgtol, eventsize);
+        %event_white = minres(EE, event, pcgtol, eventsize);
     end
     fprintf('   took %0.1f s\n', toc);
 
