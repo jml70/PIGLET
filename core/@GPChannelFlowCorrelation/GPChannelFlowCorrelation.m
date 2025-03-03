@@ -54,6 +54,11 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         % epoch counter
         trainingEpoch   (1,1)       double =-1; % epoch for which training data was loaded
         modelEpoch      (1,1)       double =-1; % epoch upon which current model was trained
+        % debugging: cross-correlation tensor between reconstruction and
+        % ground truth
+        Gij_four        (:,3,:,3,:,:,:) double = 0; % transfer function between ground truth and reconstruction
+        Rij_xcorr_four  (:,3,:,3,:,:,:) double = 0; % cross-correlation between ground truth and reconstruction
+        n_xcorr         (1,1)       double = 0
     end
 
     methods
@@ -106,7 +111,7 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         %% covariance tensor
         
         %% assign correlation function from reference data
-        
+        updateHyper(obj, options);
     end
 
 end

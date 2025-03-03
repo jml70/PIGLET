@@ -3,9 +3,11 @@
 cd('..'); makepath; cd('testing');
 
 %% inpt parameters
-n_pts   = 50;
-n_grid  = [128 129];
+n_pts   = 1000;
+n_grid  = [65 33];
 domain  = [2 pi];
+tol     = 1e-13;
+useMATLAB=false;
 
 %% generate input data
 % randomly distribuflipted points on domain
@@ -22,9 +24,9 @@ f       = randn(n_grid);
 f_uniform=fft2(f);
 
 %% evaluate transform with nufft3grid
-fprintf('finufft2grid:\n');
+fprintf('nufft2grid:\n');
 tic;
-[f_dft, kx, ky] = nufft2grid(f(:), x, n_grid, domain);
+[f_dft, kx, ky] = nufft2grid(f(:), x, n_grid, domain, tol, useMATLAB);
 toc;
 
 %% evaluate with nufftn
@@ -33,9 +35,9 @@ fprintf('nufftn:\n');
 kmat    = [kxmat(:) kymat(:)];
 
 tic;
-f_ref = nufftn(f, x, kmat/(2*pi));
+f_ref = nufftn(f(:), x, kmat/(2*pi));
 toc;
-f_ref = reshape(f_ref, size(f_dft));
+f_ref = reshape(f_ref, size(kxmat));
 
 %% inverse transform
 f_ift       = ifftn(f_dft);

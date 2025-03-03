@@ -42,7 +42,9 @@ function [dft, kx, ky] = nufft2grid(f, x, n_x, domain, tol)
     %                    j=1
     %  
     %       for -ms/2 <= k1 <= (ms-1)/2,  -mt/2 <= k2 <= (mt-1)/2.
-    dft     = finufft2d1(x(:,1), x(:,2), f, -1, tol, n_x(1), n_x(2));
+    opts    = struct('modeord', 0, ...
+        'nthreads', feature('numcores'));
+    dft     = finufft2d1(x(:,1), x(:,2), f, -1, tol, n_x(1), n_x(2), opts);
     % reshape to nx(1) x nx(2) array
     dft     = reshape(dft, [n_x n_trans]);
     % correct for alternating sign

@@ -11,19 +11,24 @@ if isunix
     src_dir     = '/scratch/jml1g18/tcf/Re180/';
 end
 
-input_pat       = '%s/%s/t%06d/s%04d-noise0.mat';
-correl_pat      = '%s/%s/noise0/epoch%d/CFC_50000_60000_500.mat';
-recon_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
+input_pat       = '%s/%s/../../t%06d/s%04d-noise1.mat';
+% correl_pat      = '%s/%s/noise1/360/epoch%d/../reference/GPModel.mat';
+% recon_pat       = '%s/%s/noise1/360/epoch%d/../reference/t%06d/s%04d-v4.mat';
+correl_pat      = '%s/%s/epoch%d/GPModel.mat';
+update_pat      = '%s/%s/epoch%d/GPModel-t%06d-s%04d.mat';
+recon_pat       = '%s/%s/epoch%d/t%06d/s%04d.mat';
 
 epoch           = -1;                % training epoch
-dset            = 'downsample32x';
+dset            = 'downsample32x/noise1/72u';
 
 font_size       = 20;
 
+approximate     = false;            % use approximate
+training        = true;             % update training data?
 uncertainty     = false;            % evaluate kriging uncertainty
-trecon          = 50e3:500:60e3;    % timesteps to perform reconstructions for
-subdomain_range = 1:1:72;           % range of datasets to process
-b_cache_correlation= true;          % if available, use previously loaded correlation object
+trecon          = 50e3;%50e3:2500:60e3;% 50e3;        % timesteps to perform reconstructions for; if not set or empty, is loaded from model
+subdomain_range = 1:72;           % range of datasets to process
+b_cache_correlation= false;         % if available, use previously loaded correlation object
 
 %% load parameters from environment variables
 if ~isempty(getenv('SLURM_ARRAY_TASK_ID'))
@@ -35,8 +40,8 @@ if ~isempty(getenv('SLURM_ARRAY_TASK_ID'))
     subdomain_range = reshape(subdomain_range, [], slurm_chunk_size);
     subdomain_range = subdomain_range(slurm_task_id,:);
 else
-    subdomain_range = subdomain_range(1);
-    trecon          = trecon(1);
+    %subdomain_range = subdomain_range(1);
+    %trecon          = trecon(1);
 end
 
 if ~isempty(getenv('DATASET'))
@@ -69,10 +74,27 @@ if exist('correlation', 'var') ~= 0 && b_cache_correlation
 else
     fs              = load(correl_file);
     correlation     = fs.correlation;
+    if exist('trecon','var') == 0 || isempty(trecon)
+        trecon      = fs.tstep;
+    end
     clear fs;
 end
 
+fprintf('updated model will be saved to:\n')
+update_file     = sprintf(update_pat, src_dir, dset, epoch, trecon(1), subdomain_range(1));
+fprintf('%s\n', update_file);
+%warning('manual override of noise variance')
+%correlation.noiseVariance=1e-4;
+
+%% reset training data
+correlation.resetKernelTrainingData(epoch);
+
 %% iterate over timestep and subdomain
+fprintf('reconstructing timesteps:\n');
+disp(trecon);
+fprintf('reconstructing subdomains:\n');
+disp(subdomain_range);
+
 for tstep = trecon
     %% iterate over subdomains
     for s = subdomain_range
@@ -82,7 +104,8 @@ for tstep = trecon
         fprintf('   loading particle cloud: %s\n', input_file);
         ds              = load(input_file);
         ds.correl_file  = correl_file;% save which correlation object was used for Kriging
-
+        ds.input_file   = input_file;
+        
         %% differentiate trajectory
         assert(length(ds.xp) == 2);
         n_p0            = size(ds.xp{1}, 2);
@@ -109,8 +132,12 @@ for tstep = trecon
         %% reconstruct
         fprintf('   kriging reconstruction:\n');
         t_interp = tic;
-        recon           = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1, ...
-            'Uncertainty', uncertainty);
+        if approximate
+            recon           = correlation.interpolateApprox(ximat, ds.xp, ds.up, 1, 1);
+        else
+            recon           = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1, ...
+                'Uncertainty', uncertainty, 'UpdateTraining', training);
+        end
         ui_recon        = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
         ui_uncertainty  = permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
         toc(t_interp);
@@ -131,6 +158,26 @@ for tstep = trecon
     end
 end
 
+%% save to file
+if training
+    % create model corresponding to the next epoch
+    update_dir      = fileparts(update_file);
+    if ~exist(update_dir,'dir')
+        mkdir(update_dir);
+    end
+    fprintf('saving to %s\n', update_file);
+    % update details of input files
+    fs.flow         = ds.flow;      
+    fs.src_dir      = src_dir;
+    fs.input_pat    = input_pat;
+    fs.subdomain_range=subdomain_range;
+    fs.tstep        = tstep;
+    fs.correlation  = correlation;
+    save(update_file, '-struct', 'fs', '-v7.3');
+    fprintf('done\n');
+end
+
+%% quit here on cluster
 if isunix
     return;
 end
@@ -148,6 +195,7 @@ for c=1:3
 end
 ui_error = ui_recon-ui_ref;
 ui_mse_profile=squeeze(mean(ui_error.^2,[2 3]));
+ui_uncertainty_profile=squeeze(mean(ui_uncertainty,[2 3]));
 
 %% display reconstruction in 3D
 figure(1);
@@ -217,7 +265,11 @@ set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 figure(3);
 clf;
 plot(x1vec, ui_mse_profile, '-');
+hold on
+plot(x1vec, ui_uncertainty_profile, '--');
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 xlabel('$y/h$','interpreter','latex','fontsize',font_size);
 ylabel('RMS error $\langle\Delta u^2\rangle$','interpreter','latex','fontsize',font_size);
 %ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fontsize',font_size);
+
+drawnow;

@@ -260,37 +260,6 @@ classdef TwoPointCorrelation < handle
             smat        = reshape(smat, [n_x 2^D]);
         end
 
-        %% addTrainingData
-        function addTrainingData(obj, xp, up, xq, uq)
-            % addTrainingData(xp, up, xq, uq)
-            % adds training data to build a two point correlation function
-            % 
-            % correlation is built from all possible pairs p = 1..P, q=1..Q
-            % of points xp(:,p)   and xq(:,q) and their associated features
-            %           uq(:,:,p) and uq(:,:q)
-            %
-            % Input:
-            %   xp  (3,:)   3D spatial coordinates of P scattered data points
-            %   up  (3,:,:) 3xM tensor of feature data sampled at each point
-            %   xq  (3,:)   3D spatial coordinates of Q scattered data points
-            %   uq  (3,:,:) 3xM tensor of feature data sampled at each point
-
-            arguments
-                obj (1,1)   TwoPointCorrelation
-                xp  (3,:)   double
-                up  (3,:,:) double
-                xq  (3,:)   double
-                uq  (3,:,:) double
-            end
-            M = obj.featureDimension;
-            P = size(xp, 2);
-            Q = size(xq, 2);
-            assert(size(up, 2) == M, 'feature array up must be of size [3,%d,%d]', M, P);
-            assert(size(up, 3) == P, 'feature array up must be of size [3,%d,%d]', M, P);
-            assert(size(uq, 2) == M, 'feature array uq must be of size [3,%d,%d]', M, Q);
-            assert(size(uq, 3) == Q, 'feature array uq must be of size [3,%d,%d]', M, Q);
-        end
-
         %% accumulate
         function accumulate(obj, correlation)
             % accumulate(correlation)

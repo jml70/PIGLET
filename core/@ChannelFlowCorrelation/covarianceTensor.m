@@ -72,7 +72,7 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, deriv, property)
         flipsign        = mod(deriv(2)+deriv(3), 2) == 1;
         flipsign        = 1 - 2 * flipsign;
 
-        [~,jmat,smat]   = obj.splinebasis([x1p;x1;r2;r3], deriv4);
+        [~,jmat,smat]   = obj.splinebasis([x1p;x1;r2;r3], deriv4);%working
         Rij_chunks{c}   = flipsign * reshape(sum(smat .* reshape(obj.alphaR(jmat,:,icorrel), [size(jmat) 9]), 2), [n_xi 9]);
         %Rij_chunks{c}   = zeros(n_xi, 9);
         %for ip = 1 : n_xi

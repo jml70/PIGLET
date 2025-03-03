@@ -81,6 +81,9 @@ function [resnorm, grad, rhoinfo] = idft2residual(X, Y, C, rho)
     end
     % inverse transform padded to only use Fourier modes with k>0
     F       = ifft(ifft(G, [], 4), [], 3, 'symmetric');
+    % evaluate trace to monitor residual
+    F0      = F(:,:,1,1);
+    fprintf('Tr(F0) = %g, ||diag(F0)||_inf = %g\n', trace(F0), max(abs(diag(F0))));
     % evaluate weighted sum
     resnorm = pagenorm(F,'fro').^2;
     resnorm = sum(resnorm(:) .* rho(:).^2);

@@ -7,10 +7,10 @@ makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
-correl_pat      = '%s/downsample8x/noise0/epoch0/CFC_50000_60000_500.mat';
-input_pat       = '%s/downsample8x/t%06d/s%04d-noise0.mat';
+correl_pat      = '%s/downsample2x/noise1/360/epoch0/CFC_50000_60000_2500.mat';
+input_pat       = '%s/downsample2x/t%06d/s%04d-noise1.mat';
 subdomain_range = 1 : 72;
-tstep           = 50000 : 500 : 60000;
+tstep           = 50e3:2500:60e3;%50000 : 500 : 60000;
 u_noise_var     = 1e-4;         % estimated noise variance
 sigma_rbf       = [0.05 .2 .1];  % characteristic width of Gaussian blob model
 
@@ -114,6 +114,8 @@ r3origin    = correlation.r3vec==0;
 
 %% save to file
 correl_file = sprintf(correl_pat, src_dir);
+correl_dir  = fileparts(correl_file);
+mkdir(correl_dir);
 fprintf('saving to %s\n', correl_file);
 save(correl_file, ...
     'src_dir', 'simname', 'flow', 'input_pat', ...

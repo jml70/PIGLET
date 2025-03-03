@@ -4,12 +4,12 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
-fig_dir         = ['article/tcf/downsample32x/kriging-noise0-epoch1/'];
-correl_pat      = '%s/downsample32x/noise0/epoch1/CFC_50000_60000_500.mat';
+fig_dir         = ['article/tcf/downsample32x/kriging-noise1-reference/'];
+correl_pat      = '%s/downsample32x/noise1/360/epoch5/GPModel.mat';
 %correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
-reference_pat   = '%s/Rij_newref.mat';
+reference_pat   = '%s/Rij_GPModel500.mat';
 font_size       = 20;
-fig_offset      = 100;
+fig_offset      = 200;
 x1plot          = -.92;
 
 mkdir(fig_dir);
@@ -36,10 +36,13 @@ if exist('Rij_ref','var')==0
     x1vec       = ref.x1vec;
     x2vec       = ref.x2vec;
     x3vec       = ref.x3vec;        
-    clear ref;
+    %clear ref;
 else
     warning('using previously loaded reference field');
 end
+n_x1            = size(Rij_ref,1);
+n_x2            = size(Rij_ref,3);
+n_x3            = size(Rij_ref,4);
 
 %% load ChannelFlowCorrelation object
 correl_file     = sprintf(correl_pat, src_dir);
@@ -113,9 +116,6 @@ variance_error  = trace(squeeze(mean(abs(rst_point-rst_grid),1)))/3;
 
 %% normalise variance
 % normalise variance
-n_x1            = size(Rij_res,1);
-n_x2            = size(Rij_res,3);
-n_x3            = size(Rij_res,4);
 ui_var_ref      = [rst_ref(:,1,1), rst_ref(:,2,2), rst_ref(:,3,3)];
 tke_ref         = sum(ui_var_ref)/2;
 rdf_x2          = 1-abs(x2vec)/(domain_size(2)/2);
@@ -187,7 +187,7 @@ clevel = (-1:.1:1)*1;
 for i = 1 : 3
     for j = i : 3
         nexttile;
-        Rij_plot_slice = Rij_grid(:,:,ix2_origin,ix3_origin,i,j) / flow.u_tau^2;
+        Rij_plot_slice = Rij_res(:,:,ix2_origin,ix3_origin,i,j) / flow.u_tau^2;
         Rij_ref_slice  =  Rij_ref(:,:,ix2_origin,ix3_origin,i,j) / flow.u_tau^2;
         S=pcolor(x1vec, x1vec, Rij_plot_slice);
         hold on;
@@ -256,26 +256,31 @@ clf;
 yplus = x1vec/flow.h;
 marker= 'x-';
 tag   = '$\sigma_u = 0\%$, ';
+rst_point_res=rst_point-rst_grid;
 % residual in reynolds stresses
-plot(yplus, rst_res(:,1,1)/flow.u_tau^2, marker, ...
+plot(yplus, rst_point_res(:,1,1)/flow.u_tau^2, marker, ...
     'Color', cmap(1,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_2 u_2 \rangle$']);
 hold on;
-plot(yplus, rst_res(:,2,2)/flow.u_tau^2, marker, ...
+plot(yplus, rst_point_res(:,2,2)/flow.u_tau^2, marker, ...
     'Color', cmap(2,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_1 u_1 \rangle$']);
-plot(yplus, rst_res(:,3,3)/flow.u_tau^2, marker, ...
+plot(yplus, rst_point_res(:,3,3)/flow.u_tau^2, marker, ...
     'Color', cmap(3,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_3 u_3 \rangle$']);
-plot(yplus, rst_res(:,1,2)/flow.u_tau^2, marker, ...
+plot(yplus, rst_point_res(:,1,2)/flow.u_tau^2, marker, ...
     'Color', cmap(4,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_1 u_2 \rangle$']);
 
 pbaspect([4/3 1 1]);
-ylim([-0.05 .15]);
+ylim([-0.1 .2]);
 xlim(yplus([1 end]));
+
+plot(yplus([1 end]), [1 1]*1e-4/flow.u_tau^2, 'k--', 'handlevisibility','off')
 
 xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', 20);
 ylabel('$\Delta\langle u_i u_j\rangle^+$', 'interpreter', 'latex', 'fontsize', 20);
 set(gca,'ticklabelinterpreter','latex','fontsize',20);
 set(legend,'interpreter','latex','fontsize',20, 'NumColumns', 1);
 set(gcf,'Filename', [fig_dir 'RST_profile_error.fig']);
+
+return;
 
 %% plot velocity covariance in wall-parallel plane
 figure(fig_offset+5);

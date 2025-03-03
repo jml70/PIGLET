@@ -8,6 +8,8 @@ ksize   = [7 7];
 sigma   = 3;
 domain  = [2.8 3.6];
 n_pts   = 1e4;
+tol     = 1e-12;
+useMATLAB=false;
 
 %% create grid
 x1vec   = (0:N(1)-1)/N(1) * domain(1);
@@ -42,7 +44,7 @@ fprintf('spline took %0.3f seconds\n', t_spline);
 %% evaluate DFT and IDFT
 DFT     = fft2(f);
 tic;
-f_idft  = finuift2grid(k1vec, k2vec, DFT, x_interp);
+f_idft  = nuift2grid(k1vec, k2vec, DFT, x_interp, tol, useMATLAB);
 t_idft  = toc;
 fprintf('nuift2 took %0.3f seconds\n', t_idft);
 
@@ -62,12 +64,12 @@ fprintf('SNR:          %g = %g dB\n', SNR, SNR_dB);
 figure(1);
 clf;
 plot(f_interp(:), f_idft(:), '.');
-axis equal
+%axis equal
 
 %% draw surface
 figure(2);
 clf;
-surf(x1m, x2m, f);
+%surf(x1m, x2m, f);
 hold on;
-plot3(x_interp(:,1), x_interp(:,2), f_interp, 'ko');
+%plot3(x_interp(:,1), x_interp(:,2), f_interp, 'ko');
 plot3(x_interp(:,1), x_interp(:,2), f_idft, 'r.');

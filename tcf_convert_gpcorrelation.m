@@ -14,6 +14,7 @@ font_size       = 20;
 b_apply_translation_symmetry    = 1;
 b_apply_reflection_symmetry_x1  = 1;
 b_apply_reflection_symmetry_x3  = 1;
+b_apply_positive_definite       = 1;
 
 %% start pool
 pool    = gcp('nocreate');
@@ -139,12 +140,26 @@ for k2idx = 1 : n_grid(2)
         R       = Rij_cospectrum(:,:,k2idx,k3idx);
         Rij_transperr(k2idx,k3idx) = norm(R-R','fro');
         R       = 1/2*(R+R');
-        lambda  = eig(R);
+        [lambda] = eig(R);
         Rij_mineig(k2idx,k3idx) = min(lambda);
+        % impose non-negative constraint
+        Rij_cospectrum(:,:,k2idx,k3idx)=projectPSD(R);
     end
 end
 fprintf('max error in symmetry: %g\n', max(Rij_transperr(:)));
 fprintf('minimum eigenvalue: %g\n', min(Rij_mineig(:)));
+
+% evaluate positive definite solution
+Rij_posdef = ifft(ifft(Rij_cospectrum,[],3),[],4,'symmetric');
+Rij_posdef = fftshift(fftshift(Rij_posdef,4),3);
+Rij_posdef = reshape(Rij_posdef,[n_grid(1) 3 n_grid(1) 3 n_grid(2) n_grid(3)]);
+Rij_posdef = permute(Rij_posdef, [1 3 5 6 2 4]);
+
+fprintf('rms difference to positive definite solution: %g\n', rms(Rij_posdef(:) - Rij_mean(:)));
+if b_apply_positive_definite
+    Rij_mean=Rij_posdef;
+end
+clear Rij_posdef;
 
 %% obtain variance
 ui_var      = zeros(length(x1vec), 3);
@@ -184,8 +199,8 @@ disp(norm(Rij_interp-Rij_mean,'fro'))
 %% save to file
 lagrangian_file = sprintf(lagrangian_pat, src_dir);
 fprintf('saving to %s\n', lagrangian_file);
-save(lagrangian_file, 'correlation', '-v7.3');
-%warning('disabled save')
+%save(lagrangian_file, 'correlation', '-v7.3');
+warning('disabled save')
 fprintf('done\n');
 
 %% evaluate two point correlation
@@ -208,7 +223,12 @@ toc;
 
 fprintf('evaluating inner product:\n');
 w_inner         = randn(3, length(x1interp));
+fprintf('direct:\n');
+tic;
 Rij_inner_ref   = tensorprod(Rij_interp, w_inner, [3 4], [1 2]);
+toc;
+
+fprintf('covarianceInnerProduct:\n');
 tic;
 Rij_inner       = correlation.covarianceInnerProduct({xp},{xq},{w_inner},1,1);
 toc;
@@ -232,7 +252,7 @@ end
 fprintf('typical error in inner product: %e\n', rms(Rij_inner_error(:)));
 
 %% compare profile
-figure(2);
+figure(20);
 clf;
 c1=2;
 c2=2;
@@ -254,9 +274,10 @@ figure(1);
 clf;
 c1=2;
 c2=2;
-ix3 = find(x3vec == 0);
-Ruv = squeeze(Rij_mean(:,ix1p,:,:,c1,c2)) ./ sqrt(ui_var(:,c2) * ui_var(ix1p,c1));
-%Ruv  = squeeze(Rij_interp(:,:,:,c1,c2))
+ix1p= 8;
+ix3 = find(r3vec == 0);
+%Ruv = squeeze(Rij_mean(ix1p,:,:,:,c1,c2)) ./ sqrt(ui_var(:,c2) * ui_var(ix1p,c1));
+Ruv  = squeeze(Rij_interp(:,:,:,:,c1,c2))./ sqrt(ui_var(:,c2) * ui_var(ix1p,c1));
 imagesc(r2vec, x1vec, Ruv(:,:,ix3));
 axis equal tight xy;
 colorbar;
@@ -264,7 +285,7 @@ colorbar;
 xlabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
-caxis([-1 1]);
+%caxis([-1 1]);
 colormap(redblue);
 cb=colorbar;
 title(cb,'$R_{uu}$', 'interpreter', 'latex', 'fontsize', font_size);
@@ -291,10 +312,10 @@ for n = 1 : n_levels
 end
 
 ix2slice = 1 : 8 : length(correlation.r2vec);
-h_slice = slice(correlation.r2vec, correlation.x1vec, correlation.r3vec, Ruv, correlation.x2vec(ix2slice), [], []);
+h_slice = slice(correlation.r2vec, correlation.x1vec, correlation.r3vec, Ruv, correlation.r2vec(ix2slice), [], []);
 set(h_slice, 'edgecolor', 'none');
 h_contour=contourslice(correlation.r2vec, correlation.x1vec, correlation.r3vec, ...
-    Ruv, correlation.x2vec(ix2slice), [], [], ...
+    Ruv, correlation.r2vec(ix2slice), [], [], ...
     clevel);
 set(h_contour, 'facecolor', 'none', 'edgecolor', 'k', 'linewidth', 1);
 

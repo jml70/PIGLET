@@ -18,6 +18,7 @@ function Rij_grid = fit(obj, options)
         options.NoSlip      (1,1)   logical = true % flag to apply wall boundary constraint
         options.MaxIter     (1,1)   {mustBeInteger,mustBeNonnegative} = 100 % maximum iterations for positive definite least squares minimisation
         options.PGTol       (1,1)   double = 1e-6 % tolerance for objective gradient convergence
+        options.RhoSquare   (1,1)   logical = false % use square of weight parameter?
     end
     n_spline        = obj.n_basis(1);
     n_k2            = obj.n_k2;
@@ -88,8 +89,18 @@ function Rij_grid = fit(obj, options)
                     .*reshape(rho_x, [1 3*n_spline 1 1]) ...
                     .*reshape(obj.rho_train_x2, [1 1 obj.n_k2 1]) ...
                     .*reshape(obj.rho_train_x3, [1 1 1 obj.n_k3]);
-  
+    % we want to minimise
+    %   || rho*R - rho*Y ||^2
+    % but lsqrdft2 minimises
+    %   rho * || R - Y ||^2
+    % so we need to square the weight term here
+    %[~,Rij_train_four]= lsqrdft2(Rij_train_four, Q_proj, rho_xxyz.^2, options.MaxIter, options.PGTol);
+    % scratch that - performance is worse with rho^2 option
+    if options.RhoSquare
+        rho_xxyz=rho_xxyz.^2;
+    end
     [~,Rij_train_four]= lsqrdft2(Rij_train_four, Q_proj, rho_xxyz, options.MaxIter, options.PGTol);
+    
     fprintf('took %0.1f seconds\n', toc);
     
     %% ensure mirror symmetry in plane x3=0

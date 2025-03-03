@@ -26,8 +26,12 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
     end
     n_pts   = size(x, 1);
     n_trans = size(DFT,3);
+    n_kx    = size(DFT,1);
+    n_ky    = size(DFT,2);
     assert(length(kx) == size(DFT,1), 'wavenumber vector must match first dimension');
     assert(length(ky) == size(DFT,2), 'wavenumber vector must match second dimension');
+    assert(mod(n_kx,2)==1,'cannot cope with even size');
+    assert(mod(n_ky,2)==1,'cannot cope with even size');
 
     %% ensure inputs are full
     % sparse arrays cause problems for nufft* lib
@@ -51,7 +55,7 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
     %
     %     where -ms/2 <= k1 <= (ms-1)/2, -mt/2 <= k2 <= (mt-1)/2
     %
-    DFT     = fftshift(DFT);    % correct ordering
+    DFT     = fftshift(fftshift(DFT,1),2);    % correct ordering
     DFT     = DFT / prod(n_k);  % account for normalisation   
     
     % correct for alternating sign in the nufft2d2 definition
@@ -60,9 +64,9 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
     DFT     = DFT .* sign1(:) .* sign2;
 
     %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
-    opts    = struct('nthreads',1);
+    opts    = struct('modeord', 0, ...
+        'nthreads', feature('numcores'));
     f       = finufft2d2(x(:,1), x(:,2), +1, tol, DFT, opts);
-    %f       = finufft2d2(n_pts, x(:,1), x(:,2), +1, tol, n_k(1), n_k(2), DFT);
 
     %% ensure real output
     f       = real(f);

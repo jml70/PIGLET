@@ -14,35 +14,37 @@ if isunix
 else
     src_dir     = 'L:\shenfun\Re180\';
 end
-dset            = 'downsample32x';
+dset            = 'downsample32x/noise1/360';
 if ~isempty(getenv('DATASET'))
     dset        = getenv('DATASET');
 end
 
-correl_pat      = '%s/%s/noise0/epoch%d/CFC_50000_60000_500.mat';
-correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch);
+% reference dataset
+% b_use_reference = true;        % use reference data to train model?
+% correl_pat      = '%s/%s/noise1/360/reference/GPModel.mat';
+% correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset);
+% input_pat       = '%s/%s/t%06d/s%04d-noise1.mat';
+% input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, t, s);
+% u_noise_ref     = 1e-4;         % noise level to assume when using reference data
 
-input_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
-input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, epoch, t, s);
-%input_pat       = '%s/%s/t%06d/s%04d-noise0.mat';
-%input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, t, s);
-
-input_pat       = '%s/%s/noise0/epoch%d/t%06d/s%04d.mat';
-subdomain_range = 1 : 72;
-tstep           = 50e3 : 500 :60e3;
-
-% location of training data
-epoch           = -1;           % index of epoch, or -1 to use latest
-b_update_training=true;         % update training data?
+% training dataset
 b_use_reference = false;        % use reference data to train model?
-u_noise_ref     = 1e-6;         % noise level to assume when using reference data
+correl_pat      = '%s/%s/epoch%d/GPModel.mat';
+correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch);
+input_pat       = '%s/%s/epoch%d/t%06d/s%04d.mat';
+input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, epoch, t, s);
+
+% range of data to process
+epoch           = -1;           % index of epoch, or -1 to use latest
+b_update_training=true;         % update training data? almost always yes
 
 % fitting parameters
 b_noslip        = true;     % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
-n_max_iter      = 50;       % number of iterations to enforce positive definite condition (0 to disable)
+n_max_iter      = 750;      % number of iterations to enforce positive definite condition (0 to disable)
 pgtol           = 1e-8;     % tolerance on objective function gradient
 b_save          = true;     % save to file after?
+b_rho_square    = false;     % use squared weight term?
 
 % debug plot options
 font_size       = 20;
@@ -53,7 +55,6 @@ x1plot          = -.92;
 slurm_task_id   = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
     slurm_task_id= str2double(slurm_task_id);
-    tstep       = tstep(slurm_task_id,:);
 end
 if ~isempty(getenv('EPOCH'))
     epoch       = str2double(getenv('EPOCH'));
@@ -68,7 +69,7 @@ end
 %% load correlation object from current epoch
 if epoch < 0
     fprintf('Searching for latest epoch...\n');
-    latest_data = find_last_file(@(epoch)input_file_fun(epoch,tstep(end),subdomain_range(end)), 0);
+    latest_data = find_last_file(@(epoch)input_file_fun(epoch,50e3,72), 0);
     latest_model= find_last_file(correl_file_fun, 0);
     epoch       = min(latest_data, latest_model);
     fprintf('latest data  found at epoch %d\n', latest_data);
@@ -82,6 +83,14 @@ correlation     = fs.correlation;
 if ~b_save
     warning('Save disabled. Result will not be saved.');
 end
+
+%% find range of data to process
+tstep           = fs.tstep;
+subdomain_range = fs.subdomain_range;
+fprintf('training model on timsteps:\n');
+disp(tstep);
+fprintf('samples within each timstep:\n');
+disp(subdomain_range);
 
 %% update training data
 if correlation.n_train_hyper < 1 && ~b_update_training
@@ -145,7 +154,8 @@ end
 Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
     'NoSlip', b_noslip, ...
     'MaxIter', n_max_iter, ...
-    'PGTol', pgtol);
+    'PGTol', pgtol, ...
+    'RhoSquare', b_rho_square);
 
 %% save to file
 % create model corresponding to the next epoch

@@ -5,14 +5,16 @@ makepath;
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
 fig_dir         = './article/';
-correl_pat      = '%s/downsample2x/noise1/CFC_50000_60000_500_WarmStart.mat';
+correl_pat      = '%s/downsample8x/noise1/360/epoch0/CFC_50000_60000_2500.mat';
 eulerian_pat    = '%s/%s_correlation_lag000000.mat';
 
 %correl_pat      = '%s/ReferenceChannelFlowCorrelation.mat';
 font_size       = 20;
-fig_offset      = 100;
+fig_offset      = 200;
 x1plot          = -.92;
-
+marker          = 'o';
+cmap            = brewermap(6,'Dark2');
+marker_colour   = cmap(1,:);
 %% start pool
 pool            = gcp('nocreate');      
 if isempty(pool)
@@ -26,8 +28,20 @@ info            = shenfun_read_parameters(sim_file);
 flow            = info.flow;
 
 %% load reference mean velocity
+fprintf('loading reference field...\n');
 euler_file      = sprintf(eulerian_pat, src_dir, simname);
-euler           = load(euler_file, 'x1vec', 'ui_mean');
+euler           = load(euler_file, 'x1vec', 'ui_mean', 'ui_var');
+mf              = matfile(euler_file);
+ir3_origin      = find(mf.x3vec==0);
+ir2_origin      = find(mf.x2vec==0);
+euler.uiuj_mean = zeros(length(euler.x1vec),3,3);
+for i = 1 : 3
+    for j = 1 : 3
+        for ix1 = 1 : length(euler.x1vec)
+            euler.uiuj_mean(ix1,i,j) = mf.Rij_mean(ix1,ix1,ir2_origin,ir3_origin,i,j);
+        end
+    end
+end
 
 %% load ChannelFlowCorrelation object
 correl_file     = sprintf(correl_pat, src_dir);
@@ -38,10 +52,13 @@ if exist('correlation','var')==0
 else
     warning('using previously loaded correlation');
 end
-x1prime         = correlation.x1prime;
 x1vec           = correlation.x1vec;
 x2vec           = correlation.x2vec;
 x3vec           = correlation.x3vec;
+x1vec=x1vec;
+
+% estimate mean number of particles
+n_p_mean        = correlation.n_train_noise/correlation.n_train_hyper;
 clear fs;
 
 %% evaluate mean flow
@@ -60,28 +77,30 @@ Ui_res          = Ui_ref - Ui_fit;
 Ui_res_std      = sqrt(trapz(x1vec, Ui_res.^2, 2)) / (x1vec(end) - x1vec(1));
 fprintf('RMS error in velocity profile: %g\t%g\t%g\n', Ui_res_std/flow.u_tau);
 
-return;
+%{
 %% get correlation tensor
 fprintf('interpolating correlation tensor... ')
 [x1m,x2m,x3m]   = ndgrid(x1vec, x2vec, x3vec);
 Rij_grid        = correlation.covarianceTensor([1;0;0]*x1vec, [x1m(:) x2m(:) x3m(:)]');
 Rij_grid        = reshape(permute(Rij_grid, [2 4 1 3]), [correlation.n_x, 3, 3]);
 fprintf('done\n');
+%}
 
 %% get velocity variance
 % estimate from single point statistics
-uiuj_ref        = correlation.reynoldsStress([1;0;0]*x1vec);
+uiuj_rst        = correlation.reynoldsStress([1;0;0]*x1vec);
 % estimate from two point statistics
 uiuj_mean       = zeros(correlation.n_x(1), 3, 3);
 ix2_origin      = knnsearch(correlation.x2vec(:), 0, 'K', 1);
 ix3_origin      = knnsearch(correlation.x3vec(:), 0, 'K', 1);
 
 for ix1 = 1 : correlation.n_x(1)
-    uiuj_mean(ix1,:,:) = squeeze(Rij_grid(ix1, ix1, ix2_origin, ix3_origin, :, :));
+    %uiuj_mean(ix1,:,:) = squeeze(Rij_grid(ix1, ix1, ix2_origin, ix3_origin, :, :));
 end
 
 %% check: is variance zero at wall?
-iwall           = find(x1prime == correlation.xwall);
+%{
+iwall           = find(x1vec == correlation.xwall);
 fprintf('|Rij(-h,x,y,z)| = %g\n', norm(Rij_grid(iwall,:)));
 fprintf('|Rij(x,-h,y,z)| = %g\n', norm(squeeze(Rij_grid(:,iwall,:)), 'fro') );
 
@@ -107,41 +126,98 @@ for i = 1 : 3
     end
 end
 colormap redblue;
+%}
+
+%% plot error in mean flow
+figure(fig_offset+2);
+clf;
+yplus = (x1vec+flow.h)/flow.delta_nu;
+yplus_ref   = (euler.x1vec+flow.h)/flow.delta_nu;
+
+h = semilogx(yplus_ref, euler.ui_mean(:,2)/flow.u_tau, 'k-', ...
+    'MarkerSize', 8, ...
+    'DisplayName', 'Reference', ...
+    'LineWidth', 1.5);
+hold on;
+
+legstr=sprintf('$N_p = %0.0f$',round(n_p_mean/100)*100);
+h = semilogx(yplus, Ui_fit(2,:)/flow.u_tau, marker, ...
+    'Color', marker_colour, ...
+    'MarkerSize', 8, ...
+    'DisplayName', legstr, ...
+    'LineWidth', 1.5);
+
+% h = semilogx(yplus, (Ui_fit(2,:) - Ui_ref(2,:))/flow.u_tau, 'k+', ...
+%     'MarkerSize', 8, ...
+%     'DisplayName', correl_file, ...
+%     'LineWidth', 1.5);
+xlim([1 180]);
+%ylim([-0.1 0.1]);
+
+xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$U^+$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex', 'fontsize', font_size);
+pbaspect([4/3 1 1]);
+set(gca,'fontsize',font_size);
+set(legend,'fontsize',font_size,'interpreter','latex','location','northwest');
+set(gcf,'filename', [fig_dir '/TCF_U_profile_error.fig']);
 
 %% plot Reynolds stres
 figure(fig_offset+3);
 clf;
-yplus = x1vec/flow.h;% (x1vec+flow.h)/flow.delta_nu;
-% normal reynolds stresses
-plot(yplus, uiuj_mean(:,1,1)/flow.u_tau^2, 'bx-', 'DisplayName', '$vv$');
+cmap=brewermap(6,'Dark2');
+cmap=cmap([3 1 2 4 5 6],:);
+
+yplus       = (x1vec+flow.h)/flow.delta_nu;
+yplus_ref   = (euler.x1vec+flow.h)/flow.delta_nu;
 hold on;
-plot(yplus,  uiuj_ref(:,1,1)/flow.u_tau^2, 'b--', 'HandleVisibility', 'off')
+% normal Reynolds stresses
+for i = 1 : 3
+    j=i;
+    % normal reynolds stresses
+    legstr=sprintf('$\\langle u_%d u_%d \\rangle$', i,j);
+    plot(yplus_ref, euler.uiuj_mean(:,i,j)/flow.u_tau^2, '-', ...
+        'Color', cmap(i,:), ...
+        'DisplayName', legstr, ...
+        'LineWidth', 2)
+    hold on;
+    legstr=sprintf('$\\langle u_%d u_%d \\rangle, N_p = %0.0f$', ...
+        i, j, round(n_p_mean/100)*100);
+    plot(yplus,  uiuj_rst(:,i,j)/flow.u_tau^2, marker, ...
+        'Color', cmap(i,:), ...
+        'HandleVisibility', 'off')
+end
 
-plot(yplus, uiuj_mean(:,2,2)/flow.u_tau^2, 'rx-', 'DisplayName', '$uu$');
-plot(yplus,  uiuj_ref(:,2,2)/flow.u_tau^2, 'r--', 'HandleVisibility', 'off')
-
-plot(yplus, uiuj_mean(:,3,3)/flow.u_tau^2, 'gx-', 'DisplayName', '$ww$');
-plot(yplus,  uiuj_ref(:,3,3)/flow.u_tau^2, 'g--', 'HandleVisibility', 'off')
+plot(yplus(4)*[1 1], [-1 8], 'k--', 'HandleVisibility', 'off');
+plot(yplus(8)*[1 1], [-1 8], 'k--', 'HandleVisibility', 'off');
+plot(yplus(20)*[1 1], [-1 8], 'k--', 'HandleVisibility', 'off');
 
 % reynolds shear stress
-plot(yplus, uiuj_mean(:,2,1)/flow.u_tau^2, 'kx-', 'DisplayName', '$uv$');
-plot(yplus,  uiuj_ref(:,2,1)/flow.u_tau^2, 'k--', 'HandleVisibility', 'off')
-
-%plot(x1vec, uiuj_mean(:,1,2)/flow.u_tau^2, 'ko-', 'DisplayName', '$vu$');
+legstr=sprintf('$N_p = %0.0f$', ...
+        round(n_p_mean/100)*100);
+plot(yplus,  uiuj_rst(:,2,1)/flow.u_tau^2, marker, ...
+    'Color', 'k',...
+    'DisplayName', legstr)
+plot(yplus_ref, euler.uiuj_mean(:,2,1)/flow.u_tau^2, 'k-', ...
+    'LineWidth', 2, ...
+    'DisplayName', '$\langle u_1 u_2 \rangle$');
 
 % spanwise stresses - should be zero
-plot(yplus, uiuj_mean(:,2,3)/flow.u_tau^2, 'cx-', 'DisplayName', '$uw$');
-plot(yplus, uiuj_mean(:,3,2)/flow.u_tau^2, 'mx-', 'DisplayName', '$wu$');
+%plot(yplus, uiuj_mean(:,2,3)/flow.u_tau^2, 'cx-', 'DisplayName', '$uw$');
+%plot(yplus, uiuj_mean(:,3,2)/flow.u_tau^2, 'mx-', 'DisplayName', '$wu$');
 ylim([-1 8]);
-%xlim([2 180]);
-xlim([-1 0]);
+xlim([1 180]);
+%xlim([-1 0]);
 
 pbaspect([4/3 1 1]);
 
-xlabel('$y/h$', 'interpreter', 'latex', 'fontsize', 20);
-ylabel('$\langle u_i u_j\rangle^+$', 'interpreter', 'latex', 'fontsize', 20);
-set(gca,'ticklabelinterpreter','latex','fontsize',20);;
+xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', 20);
+ylabel('$\langle u_i u_j\rangle/u_\tau^2$', 'interpreter', 'latex', 'fontsize', 20);
+set(gca,'ticklabelinterpreter','latex','fontsize',20);
 set(legend,'interpreter','latex','fontsize',20);
+set(gca,'xscale','log');
+
+return;
 
 %% plot velocity covariance in wall-parallel plane
 figure(fig_offset+4);
@@ -203,7 +279,7 @@ i    = 2;
 j    = 2;
 Ruv  = squeeze(Rij_grid(ix1p,:,:,:,i,j)) / flow.u_tau^2;
 
-horigin = plot3(correlation.x1prime(ix1p), 0, 0, 'go', 'MarkerSize', 12, 'MarkerFaceColor', 'g');
+horigin = plot3(correlation.x1vec(ix1p), 0, 0, 'go', 'MarkerSize', 12, 'MarkerFaceColor', 'g');
 hold on;
 
 h_p = [];
@@ -276,20 +352,4 @@ set(gca,'fontsize',font_size);
 set(legend,'fontsize',font_size,'interpreter','latex','location','northwest');
 set(gcf,'filename', [fig_dir '/TCF_U_profile.fig']);
 
-%% plot error in mean flow
-figure(2);
-clf;
-h = semilogx(yplus, (Ui_fit(2,:) - Ui_ref(2,:))/flow.u_tau, 'k+', ...
-    'MarkerSize', 8, ...
-    'DisplayName', correl_file, ...
-    'LineWidth', 1.5);
-xlim([1 180]);
-ylim([-0.1 0.1]);
 
-xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$\Delta U^+$', 'interpreter', 'latex', 'fontsize', font_size);
-set(gca,'TickLabelInterpreter','latex', 'fontsize', font_size);
-pbaspect([4/3 1 1]);
-set(gca,'fontsize',font_size);
-set(legend,'fontsize',font_size,'interpreter','latex','location','northwest');
-set(gcf,'filename', [fig_dir '/TCF_U_profile_error.fig']);

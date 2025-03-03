@@ -41,42 +41,45 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
     end
 
     %% exact method: evaluate feature vector for each position q
-    Rij         = cell(1,1,3,Q);
     delta_ij    = eye(3);
     n_spline    = obj.n_basis(1);
     H_k         = reshape(obj.Rij_four, [3*n_spline,3*n_spline,obj.n_k2,obj.n_k3]);
     B0_q        = obj.splinebasis(xq(1,:),0);
+    maxchunk    = feature('numcores')*16;
+    n_chunks    = ceil(Q/maxchunk);
+    Rij         = cell(1,1,1,n_chunks);
 
-    for q = 1 : Q
+    for q0 = 1 : maxchunk : Q
+        q           = q0 : min(q0+maxchunk-1, Q);
+        chunk       = ceil(q0/maxchunk);
+        chunklen    = length(q);
         % skip inner product with zero elements in sum
-        nzelem      = find(B0_q(q,:));
-        H_dot_Phi   = tensorprod(obj.Rij_four(:,:,nzelem,:,:,:), full(B0_q(q,nzelem)), 3, 2);
+        H_dot_Phi   = tensorprod(obj.Rij_four, full(B0_q(q,:)), 3, 2);
+        H_dot_Phi   = permute(H_dot_Phi, [1 2 4 5 3 6]);%(n_spline,3,n_k2,n_k3,3,chunklen)
         % evaluate complex exponential term directly
         phase_x2    = exp(+1i*obj.k2vec(:)*xq(2,q));
         phase_x3    = exp(+1i*obj.k3vec(:)*xq(3,q));
-        phase_x2    = reshape(phase_x2, [1 1 obj.n_k2 1]);
-        phase_x3    = reshape(phase_x3, [1 1 1 obj.n_k3]);
+        phase_x2    = reshape(phase_x2, [1 1 obj.n_k2 1 1 chunklen]);
+        phase_x3    = reshape(phase_x3, [1 1 1 obj.n_k3 1 chunklen]);
         % evaluate feature vector for each velocity component
-        %feature123  = H_dot_Phi .* phase_x2 .* phase_x3;
-        for j = 1 : 3
-            % get feature vector for this component
-            feature     = squeeze(H_dot_Phi(:,:,j,:,:)) .* phase_x2 .* phase_x3;
-            % interpolate field using this feature vector
-            Rpi_at_q    = obj.evaluateFeatureAt(feature, xp);
-            Rij{1,1,j,q}= Rpi_at_q;% 3 x Q array
-        end
-        %{
-        for j = 1 : 3
-            w_j         = delta_ij(:,j);
-            % feature associated with w1 = [1;0;0], w2=[0;1;0], w3=[0;0;1]
-            feature     = obj.featureVector(xq(:,q), w_j);
-            disp([q j norm(feature,'fro')])
-            Rpi_at_q    = obj.evaluateFeatureAt(feature, xp);
-            Rij{1,1,j,q}= Rpi_at_q;% 3 x Q array
-        end
-        %}
+        feature123  = H_dot_Phi .* phase_x2 .* phase_x3;
+        feature123  = reshape(feature123, n_spline, 3, obj.n_k2, obj.n_k3, []);
+        Rpi_at_q    = obj.evaluateFeatureAt(feature123, xp);
+        Rpi_at_q    = reshape(Rpi_at_q, 3, P, 3, chunklen);
+        Rij{1,1,1,chunk} = Rpi_at_q;
+        disp(q);
     end
-
-    %% concatenate 
-    Rij         = cell2mat(Rij);
+    Rij = cell2mat(Rij);
+%{
+    %% exact method: evaluate inner product with delta function
+    delta    = zeros(3,Q,3,Q);
+    for q = 1 : Q
+        delta(1,q,1,q) = 1;
+        delta(2,q,2,q) = 1;
+        delta(3,q,3,q) = 1;
+    end
+    delta       = reshape(delta, [3 Q 3*Q]);
+    Rij         = obj.covarianceInnerProduct({xp}, {xq}, {delta}, 1, 1);
+    Rij         = reshape(Rij, 3, P, 3, Q);
 end
+%}

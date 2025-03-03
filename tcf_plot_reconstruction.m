@@ -5,18 +5,19 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 src_dir             = 'L:\shenfun\Re180\';
 simname             = 'Re180_128_192_192';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
-%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00001.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-uniform.mat';
-recon_pat           = '%s/downsample%dx/noise0/epoch1/t%06d/s%04d.mat';
+%recon_pat           = '%s/downsample%dx/noise1/360/reference/t%06d/s%04d-v4.mat';
+recon_pat           = '%s/downsample%dx/noise1/72/epoch1/t%06d/s%04d.mat';
 
 downsample          = 32;
 tstep               = 50000;
 sampleid            = 1;%46;26;41;46;72;
 
 font_size           = 28;
-fig_offset          = 100;
+fig_offset          = 200;
 
-b_plot_uncertainty  = false;
+b_plot_uncertainty  = 0;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);
@@ -29,6 +30,7 @@ xp                  = fs.xp{1};
 up                  = fs.up{1};
 flow                = fs.flow;
 domain_lim          = fs.domain_lim;
+%fprintf('used %s\n', fs.correl_file);
 
 if ~isfield(fs, 'x1vec')
     x1vec=linspace(-1,0,length(x1ref));
@@ -56,7 +58,11 @@ for c = 1 : 3
     ui_ref(:,:,:,c) = interpn(x1ref, x2ref, x3ref, fs.ui_ref(:,:,:,c), x1m, x2m, x3m, 'spline');
 end
 ui_error            = ui_recon-ui_ref;
-ui_error_profile    =squeeze(sqrt(var(ui_error,[],[2 3])));
+ui_error_profile    = squeeze(sqrt(mean(ui_error.^2,[2 3])));
+ui_error_vav        = squeeze(mean(ui_error.^2,[1 2 3]));
+ui_uncert_vav       = squeeze(mean(fs.ui_uncertainty,[1 2 3]));
+fprintf('mean error:      %6.3e %6.3e %6.3e\n', ui_error_vav)
+fprintf('mean uncertainty:%6.3e %6.3e %6.3e\n', ui_uncert_vav);
 
 %% evaluate velocity gradients
 V               = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec, ...
@@ -74,9 +80,10 @@ rng         = 1:min(2000,n_p_recon);
 c           = 1;
 showslice   = true; % show slice
 showslicevec= true;
-showpart    = false; % show particle cloud with vectors
+showpart    = true; % show particle cloud with vectors
+showpartvec = false;
 showsurf    = true; % show isosurfaces
-r1slice     = knnsearch(x1vec(:), -0.5);
+r1slice     = [];%knnsearch(x1vec(:), -0.5);
 r2slice     = 3:8:n_grid(2);
 r3slice     = [n_grid(3)];
 
@@ -98,9 +105,11 @@ if showpart
     mcolor=[0 0 0]*.8;
     h_scat = plot3(xp(1,rng), xp(2,rng), xp(3,rng), 'o', 'color', mcolor, 'markerfacecolor', mcolor, 'markersize', 4);    
     scale=0.05;
-    hquiv = quiver3(xp(1,rng), xp(2,rng), xp(3,rng), ...
-        up(1,rng)*scale, up(2,rng)*scale, up(3,rng)*scale, 0, 'k');
-    set(hquiv, 'LineWidth', 1)
+    if showpartvec
+        hquiv = quiver3(xp(1,rng), xp(2,rng), xp(3,rng), ...
+            up(1,rng)*scale, up(2,rng)*scale, up(3,rng)*scale, 0, 'k');
+        set(hquiv, 'LineWidth', 1)
+    end
     %scale=3e-3;
     %quiverC3D(xp(1,rng), xp(2,rng), xp(3,rng), ...
     %    up(1,rng)/flow.u_tau, up(2,rng)/flow.u_tau, up(3,rng)/flow.u_tau, scale, 'CLim', c_lim, 'LineWidth', 1);

@@ -15,6 +15,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     % Optional named parameters
     %   n_sigma     (1,1)   sigma-threshold at which to clip POD coefficients
     %   Uncertainty (1,1)   flag to compute uncertainy
+    %   UpdateTraining (1,1)flag to update training data
     %   VGT         (1,1)   flag to compute velocity gradient directly
     % Output:
     %   a structure containing the following fields
@@ -34,6 +35,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
         options.n_sigma     (1,1) = 4;     % limit on number of standard deviations away from mean
         options.Uncertainty (1,1) = false; % compute uncertainty
         options.VGT         (1,1) = false; % compute velocity gradient tensor
+        options.UpdateTraining (1,1) = false;% update training data
     end
     n_sigma             = options.n_sigma;
     M                   = length(m);
@@ -53,10 +55,10 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
         assert(all(cellfun(@(x)ismatrix(x),acc)), 'acc must be a cell array of 3 x P(m) matrices');
     end
     % check matrices are 3 x ? ...
-    assert(all(cellfun(@(x)size(x,1)==3,pos)), 'xm must be a cell array of 3 x P(m) matrices');
-    assert(all(cellfun(@(x)size(x,1)==3,vel)), 'um must be a cell array of 3 x P(m) matrices');
+    assert(all(cellfun(@(x)size(x,1)==3,pos)), 'pos must be a cell array of 3 x P(m) matrices');
+    assert(all(cellfun(@(x)size(x,1)==3,vel)), 'vel must be a cell array of 3 x P(m) matrices');
     if cokriging
-        assert(all(cellfun(@(x)size(x,1)==3,acc)), 'um must be a cell array of 3 x P(m) matrices');
+        assert(all(cellfun(@(x)size(x,1)==3,acc)), 'acc must be a cell array of 3 x P(m) matrices');
     end
     
     %% initialise output structure
@@ -67,6 +69,17 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     out.vgt            = nan(3,3,size(query,2));
     out.vel_noise      = []; % estimated noise in input
     out.vel_noise_var  = 0;  % variance of error in input
+
+    %% sort input
+    %   
+    for i = 1 : M
+        [~,order] = sort(pos{i}(1,:));
+        pos{i} = pos{i}(:,order);
+        vel{i} = vel{i}(:,order);
+        if ~isempty(acc)
+            acc{i} = acc{i}(:,order);
+        end
+    end
 
     %% evaluate two-point correlation of feature data
     fprintf('   evaluating event covariance\n');
@@ -138,17 +151,14 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     EE                  = cell2mat(EE);
     eventsize           = numel(event);
     EE                  = reshape(EE, [eventsize eventsize]);
-    event_var           = max(0, event_var);% ensure positive
+    event_var          = max(0, event_var);% ensure positive
 
     %% add noise contribution on diagonal
-    % replace diagonal with noise contribution
-    %EE_diag             = diag(EE);
-    %noise_var           = event_var - EE_diag;
-    %mean_noise_var      = mean(abs(noise_var));% ensure noise variance is non-negative
-    mean_noise_var      = obj.noiseVariance;
-    
     % add spatially uniform noise contribution to diagonal
+    mean_noise_var      = obj.noiseVariance;
     EE_noise            = speye(eventsize) * mean_noise_var;
+
+    % add noise contribution to diagonal
     EE_total_energy     = trace(EE);% represents energy of underlying signal
     EE                  = EE + EE_noise;
     EE_noisy_energy     = trace(EE);% represents energy of noisy signal
@@ -248,6 +258,14 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     fprintf('   model noise:        %g\n', obj.noiseVariance);
     fprintf('   estimated SNR:      %.1f dB\n', 10*log10(event_SNR));
 
+    %% add training data
+    if options.UpdateTraining
+        fprintf('   updating training data...\n');
+        tic;
+        obj.addTrainingData(pos, vel, EE, EE_noise, U, Sigma);
+        fprintf('   took %0.1f s\n', toc);
+    end
+
     %% add mean flow field
     fprintf('   reconstructing mean flow ... ');
     tic;
@@ -281,7 +299,6 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     out.velocity        = uquery;
 
     %% optionally evaluate uncertainty
-    %{
     if ~options.Uncertainty
         return;
     end
@@ -290,26 +307,26 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     end
     assert(M == 1 && m == n, 'uncertainty only implemented for M=N=1');
     fprintf('   evaluating kriging uncertainty... ');
-
+    t_uncert    = tic;
     u_var       = obj.variance(query); % 3 x Q array
     u_energy    = sum(u_var,'all');
-    for mode = 1:n_modes
-        uvec    = reshape(U(:,mode), [3 P]);
+    chunksize   = feature('numcores')*16;
+    for mode0 = 1 : chunksize : n_modes
+        mode    = mode0 : min(mode0+chunksize-1, n_modes);
+        chunklen= length(mode);
+        uvec    = reshape(U(:,mode) ./ sqrt(Sigma_vec(mode,1)'), [3 P chunklen]);
         tic;
         C_dot_u = obj.covarianceInnerProduct({query}, pos(1), {uvec}, 1, 1);
-        u_var   = u_var - C_dot_u.^2/Sigma_vec(mode);  % 3 x Q array;
+        u_var   = u_var - sum(C_dot_u.^2,3);  % 3 x Q array;
         E_frac  = 1-sum(u_var,'all')/u_energy;
-        fprintf('mode %d took %g s, have accounted for %0.4f%% of total variance\n', mode, toc, 100*E_frac);
-        %figure(1);
-        %clf;
-        %plot(query(1,:),u_var(2,:),'.')
+        fprintf('modes %d:%d took %g s, have accounted for %0.4f%% of total variance\n', mode([1 end]), toc, 100*E_frac);
     end
 
-    fprintf('took %0.1f s\n', toc);
+    fprintf('took %0.1f s\n', toc(t_uncert));
     out.uncertainty = u_var;
-    %}
 
     %% optionally evaluate uncertainty
+    %{
     if ~options.Uncertainty
         return;
     end
@@ -324,7 +341,19 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     qend            = min(Q, qstart+chunksize-1);
     nchunk          = length(qstart);
     u_var_ary       = cell(1, nchunk);
+    % variance, according to model, which tends to underestimate
     u_var_query     = obj.variance(query); % 3 x Q
+    % variance, according to single point statistics, which tend to
+    % overestimate due to measurement noise
+    %u_var_query_1pt = obj.reynoldsStress(query);% Q x 3 x 3
+    %u_var_query_1pt = [u_var_query_1pt(:,1,1) u_var_query_1pt(:,2,2) u_var_query_1pt(:,3,3)].';% 3 x Q
+    % modify estimate of process noise to account for the filtering effect of the model
+    %v_var_query     = u_var_query + obj.noiseVariance;
+    %delta_noise     = max(u_var_query_1pt-v_var_query, 0);% add additional noise where it is needed
+    %delta_noise     = mean(delta_noise,'all');
+    % incorporate additional measurement noise into eigenvalue calculation
+    %Sigma_vec_plus  = Sigma_vec + delta_noise;
+
     parfor chunk = 1 : length(qstart)
         tic;
         % see Cressie & Johannesson 2008 Fixed Rank Kriging for
@@ -345,7 +374,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     u_var           = cell2mat(u_var_ary);
     fprintf('took %0.1f s\n', toc);
     out.uncertainty = u_var;
-
+    %}
     %% optionally reconstruct velocity gradient 
     if ~options.VGT
         return
