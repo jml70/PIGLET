@@ -93,6 +93,9 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     k2vec               = obj.k2vec;
     k3vec               = obj.k3vec;
 
+    unconditional_energy= 0;
+    conditional_energy  = 0;
+
     for ik2 = 1 : ceil(n_k2/2)
         parfor ik3 = 1 : n_k3
             %% evaluate mixed spline/fourier basis
@@ -111,12 +114,17 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
             % Sigma_k = H_k - H_k Phi * K^-1 * Phi' * H_k'
             PhiKPhi     = Phi3 * K_inv * Phi3';
             Sigma_k     = Hk_0 - Hk_0 * PhiKPhi * Hk_0';
+            mu_k        = reshape(weight_mean(:,:,ik2,ik3), 3*n_spline, 1);
+            ww_k        = Sigma_k + mu_k*mu_k'/(n_k2*n_k3);
             %}
             mu_k        = reshape(weight_mean(:,:,ik2,ik3), 3*n_spline, 1);
-            %ww_k        = Sigma_k + mu_k*mu_k'/(n_k2*n_k3);
-            ww_k        = mu_k*mu_k';%/(n_k2*n_k3);
+            ww_k        = mu_k*mu_k'/(n_k2*n_k3);
             % enforce Hermitian symmery
             ww_k        = 1/2*(ww_k+ww_k');
+
+            %% evaluate conditional variance
+            %unconditional_energy = unconditional_energy + real(trace(Hk_0));
+            %conditional_energy   = conditional_energy   + real(trace(Sigma_k));
         
             %% update training data for this wavenumber
             Rij_train_four(:,:,:,:,ik2,ik3) = ...
@@ -131,6 +139,7 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
         end 
         fprintf('k2=%d, %0.3f s\n', ik2, toc);
     end
+    fprintf('these observations leave %6.2f%% of the signal energy unexplained\n', conditional_energy/unconditional_energy*100);
     % update training data
     obj.Rij_train_four= Rij_train_four;
     obj.n_train_hyper = obj.n_train_hyper + 1;

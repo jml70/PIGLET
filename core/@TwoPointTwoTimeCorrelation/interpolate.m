@@ -71,7 +71,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     out.vel_noise_var  = 0;  % variance of error in input
 
     %% sort input
-    %   
+    % this accelerates calculations for channel flow model
     for i = 1 : M
         [~,order] = sort(pos{i}(1,:));
         pos{i} = pos{i}(:,order);
