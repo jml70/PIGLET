@@ -26,13 +26,13 @@ output_pat      = '%s/%s/epoch%d/GPModel.mat';
 output_file_fun = @(epoch) sprintf(output_pat, src_dir, dset, epoch);
 
 % range of data to process
-epoch           = 0;           % index of epoch, or -1 to use latest
+epoch           = 6;           % index of epoch, or -1 to use latest
 
 % fitting parameters
 b_noslip        = true;     % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
 b_symmetry      = true;     % enforce symmetry?
-b_save          = true;     % save to file after?
+b_save          = false;     % save to file after?
 
 % debug plot options
 font_size       = 20;
@@ -80,36 +80,59 @@ disp(subdomain_range);
 
 %% check for existence of training data
 [smat,tmat]     = ndgrid(subdomain_range, tstep);
-n_train         = numel(tmat);
-available       = false(size(tmat));
-for tidx = 1 : n_train
-    input_file  = input_file_fun(epoch, tmat(tidx), smat(tidx));
-    available(tidx) = exist(input_file, 'file') ~= 0;
+b_used_for_training= false(numel(tmat),1);
+s0vec           = [];
+t0vec           = [];
+for n = 1 : numel(tmat)
+    % index of first sample subdomain/timstep
+    s0          = smat(n);
+    t0          = tmat(n);
+    input_file  = input_file_fun(epoch, t0, s0);
+    if exist(input_file, 'file') ~= 0
+        % store for later
+        s0vec   = [s0vec; s0];
+        t0vec   = [t0vec; t0];
+        % add training samples to list of samples used
+        fs      = load(input_file, 'subdomain_range', 'tstep');
+        [s,t]   = ndgrid(fs.subdomain_range, fs.tstep);
+        b_used_for_training = b_used_for_training | ismember([smat(:) tmat(:)], [s(:) t(:)], 'rows');
+    end
 end
-n_train         = nnz(available);
-smat            = smat(available);
-tmat            = tmat(available);
+b_used_for_training   = reshape(b_used_for_training, size(tmat));
+n_samples_used  = nnz(b_used_for_training);
+n_samples_expected=numel(tmat);
+n_train         = length(s0vec);
 fprintf('found training data in %d files\n', n_train);
+fprintf('corresponding to %d samples (expected %d)\n', n_samples_used, n_samples_expected);
 if n_train < 1
     error('no training data found');
 end
+if n_samples_used < n_samples_expected
+    warning('found fewer training data than expected');
+end
 
 %% accumulate training data from files
-input_file      = input_file_fun(epoch, tmat(1), smat(1));
+input_file      = input_file_fun(epoch, t0vec(1), s0vec(1));
 fprintf('loading training data:\n');
 fprintf('   %s\n', input_file);
 fs              = load(input_file);
 correlation     = fs.correlation;
 
-for tidx = 2 : n_train
+for n = 2 : n_train
     %% load
-    input_file      = input_file_fun(epoch, tmat(tidx), smat(tidx));
+    input_file      = input_file_fun(epoch, t0vec(n), s0vec(n));
     fprintf('   %s\n', input_file);
     fs_new          = load(input_file);
     %% accumulate
     fs.correlation.accumulate(fs_new.correlation);
     fs.subdomain_range= union(fs.subdomain_range, fs_new.subdomain_range);
     fs.tstep        = union(fs.tstep, fs_new.tstep);
+end
+
+% check
+fprintf('Combined model has data from %d samples\n', fs.correlation.n_train_hyper);
+if fs.correlation.n_train_hyper ~= n_samples_used
+    warning('expected %d samples', n_samples_used);
 end
 
 %% report
@@ -128,7 +151,10 @@ correl_dir      = fileparts(correl_out);
 if exist(correl_dir,'dir') == 0
     mkdir(correl_dir);
 end
-fs.input_pat    = input_pat;
+fs.input_pat        = input_pat;
+fs.subdomain_range  = subdomain_range;
+fs.tstep            = tstep;
+fs.b_used_for_training = b_used_for_training;
 fprintf('saving to %s\n', correl_out);
 if b_save
     save(correl_out, '-struct', 'fs', '-v7.3');
@@ -167,7 +193,7 @@ for ix1 = 1 : correlation.n_x(1)
 end
 
 %% plot Reynolds stres
-figure(3);
+figure(fig_offset+3);
 clf;
 % normal reynolds stresses
 x1vec=correlation.x1vec;
@@ -201,7 +227,7 @@ set(legend,'interpreter','latex','fontsize',20);
 set(gcf,'FileName','RST_profile.fig');
 
 %% plot two point correlation at x2=x3=0
-figure(4);
+figure(fig_offset+4);
 clf;
 layout=tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
 for i = 1 : 3
@@ -225,7 +251,7 @@ colormap redblue;
 set(gcf,'FileName','Rij_x1x1_plane.fig');
 
 %% plot velocity covariance in wall-parallel plane
-figure(5);
+figure(fig_offset+5);
 clf;
 ix1             = knnsearch(x1vec(:), x1plot);
 ix1p            = ix1;
@@ -250,7 +276,7 @@ set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 set(gcf,'FileName','R22_x2x3_plane.fig');
 
 %% plot streamwise wall normal correlation
-figure(6);
+figure(fig_offset+6);
 clf;
 Rij         = squeeze(Rij_grid(ix1p,:,:,ir3_origin,i,j)) / u_tau^2;
 
