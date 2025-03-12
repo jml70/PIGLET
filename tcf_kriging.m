@@ -19,15 +19,15 @@ update_pat      = '%s/%s/epoch%d/GPModel-t%06d-s%04d.mat';
 recon_pat       = '%s/%s/epoch%d/t%06d/s%04d.mat';
 
 epoch           = -1;                % training epoch
-dset            = 'downsample32x/noise1/72u';
+dset            = 'downsample8x/noise1/360u';
 
 font_size       = 20;
 
 approximate     = false;            % use approximate
 training        = true;             % update training data?
 uncertainty     = false;            % evaluate kriging uncertainty
-trecon          = 50e3;%50e3:2500:60e3;% 50e3;        % timesteps to perform reconstructions for; if not set or empty, is loaded from model
-subdomain_range = 1:72;           % range of datasets to process
+trecon          = [];%               % timesteps to perform reconstructions for; if not set or empty, is loaded from model
+subdomain_range = 1:72;             % range of datasets to process
 b_cache_correlation= false;         % if available, use previously loaded correlation object
 
 %% load parameters from environment variables
@@ -171,7 +171,7 @@ if training
     fs.src_dir      = src_dir;
     fs.input_pat    = input_pat;
     fs.subdomain_range=subdomain_range;
-    fs.tstep        = tstep;
+    fs.tstep        = trecon;
     fs.correlation  = correlation;
     save(update_file, '-struct', 'fs', '-v7.3');
     fprintf('done\n');

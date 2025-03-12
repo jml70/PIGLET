@@ -26,13 +26,16 @@ output_pat      = '%s/%s/epoch%d/GPModel.mat';
 output_file_fun = @(epoch) sprintf(output_pat, src_dir, dset, epoch);
 
 % range of data to process
-epoch           = 6;           % index of epoch, or -1 to use latest
+epoch           = -1;           % index of epoch, or -1 to use latest
 
 % fitting parameters
 b_noslip        = true;     % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
 b_symmetry      = true;     % enforce symmetry?
-b_save          = false;     % save to file after?
+n_max_iter      = 750;      % number of iterations to enforce positive definite condition (0 to disable)
+pgtol           = 1e-8;     % tolerance on objective function gradient
+b_save          = true;     % save to file after?
+b_rho_square    = false;    % use squared weight term?
 
 % debug plot options
 font_size       = 20;
@@ -140,9 +143,12 @@ fprintf('Updated model contains data from:\n');
 disp(fs.subdomain_range);
 disp(fs.tstep); 
 
-%% update model hyperparameters
-fprintf('Updating model:\n');
-fs.correlation.updateHyper('Solenoidal', b_solenoidal, 'NoSlip', b_noslip, 'Symmetry', b_symmetry);
+%% fit two point velocity correlation
+Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
+    'NoSlip', b_noslip, ...
+    'MaxIter', n_max_iter, ...
+    'PGTol', pgtol, ...
+    'RhoSquare', b_rho_square);
 
 %% save to file
 % create model corresponding to the next epoch
@@ -154,7 +160,19 @@ end
 fs.input_pat        = input_pat;
 fs.subdomain_range  = subdomain_range;
 fs.tstep            = tstep;
-fs.b_used_for_training = b_used_for_training;
+% training options
+fs.training                 = struct();
+fs.training.n_max_iter      =n_max_iter;
+fs.training.subdomain_range =subdomain_range;
+fs.training.tstep_range     = tstep;
+fs.training.b_used          = b_used_for_training;
+% details of model and its numerical solution
+fs.training.n_max_iter      = n_max_iter;
+fs.training.pgtol           = pgtol;
+fs.training.b_solenoidal    = b_solenoidal;
+fs.training.b_symmetry      = b_symmetry;
+fs.training.b_noslip        = b_noslip;
+fs.training.b_rho_square    = b_rho_square;
 fprintf('saving to %s\n', correl_out);
 if b_save
     save(correl_out, '-struct', 'fs', '-v7.3');

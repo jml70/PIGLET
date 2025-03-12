@@ -41,7 +41,8 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     uprime              = obj.reynolds(pos, vel);
     % define event vector
     event               = uprime(:);
-    assert(size(K_U, 1) == length(event), 'kernel eigenvectors must be 3*size(pos{1},1)')
+    eventsize           = length(event);
+    assert(size(K_U, 1) == eventsize, 'kernel eigenvectors must be 3*size(pos{1},1)')
     % evaluate whitened event by projecting onto POD mode and
     % normalising by standard deviation
     K_sigma_vec         = diag(K_S);
@@ -49,101 +50,130 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     % solve K * event_white = event
     % U*S*U' * event_white = event
     % event_white = U*inv(S)*U' * event
-    event_white         = K_U * (K_S \ (K_U' * event));
+    K_inv               = K_U * diag(1./K_sigma_vec) * K_U';
+    K_inv               = 1/2*(K_inv+K_inv');% ensure Hermitian
+    event_white         = K_inv * event;
+
+    %% pre-compute matrix square root
+    if isempty(obj.Rij_four_sqrt)
+        t_sqrt=tic;
+        fprintf('      pre-computing covariance kernel ... ');
+        Hk_sqrt             = zeros(3*n_spline,3*n_spline, n_k2, n_k3);
+        for ik2 = 1 : obj.n_k2
+            for ik3 = 1 : obj.n_k3
+                H0          = reshape(obj.Rij_four(:,:,:,:,ik2,ik3), 3*n_spline, 3*n_spline);
+                H0          = 1/2*(H0+H0') * n_k2 * n_k3;% compensate for normalisation, and ensure Hermitian
+                [Q,D]       = eig(H0);
+                rootD       = sqrt(max(0, diag(D)));% ensure positive and real
+                Hk_sqrt(:,:,ik2,ik3) = Q*diag(rootD)*Q';
+            end
+        end
+        obj.Rij_four_sqrt   = Hk_sqrt;
+        clear Hk_sqrt;
+        fprintf('took %0.3fs\n', toc(t_sqrt));
+    end
+
+    %% generate realisations of process on conditional paths
+    % we use the Matheron update rule from Wilson (2021) to generate a set
+    % of realisations of the flow field which are consistent with the
+    % observations, drawn from a Gaussian distribution following the prior
+    n_paths             = 3*n_spline; % number of realisations to draw
+    t_draw              = tic;
+    fprintf('      sampling from %d conditional realisations ... ', n_paths);
+    % generate random weights with Gaussian white noise distribution
+    weight_paths        = randn(3*n_spline, n_paths, n_k2, n_k3);
+    ik2_conj            = [1 n_k2 : -1 : 2]; % index of conjugate pair for k2
+    ik3_conj            = [1 n_k3 : -1 : 2]; % index of conjugate pair for k3
+    weight_paths        = 1/2 * (weight_paths + weight_paths(:, :, ik2_conj, ik3_conj)) ...
+                        +1i/2 * (weight_paths - weight_paths(:, :, ik2_conj, ik3_conj));
+    % weight distribution to match prior
+    weight_paths        = pagemtimes(obj.Rij_four_sqrt, weight_paths);
+    % reshape to n_spline,3,k2,n_k3,n_paths array of features
+    weight_paths        = permute(weight_paths, [1 3 4 2]);% n_spline*3,n_k2,n_k3,n_paths
+    weight_paths        = reshape(weight_paths, n_spline, 3, n_k2, n_k3, n_paths);
+
+    % generate a random sample of observations based on these weights
+    event_paths         = obj.evaluateFeatureAt(weight_paths, pos); % 3 x P
+    event_paths         = reshape(event_paths, eventsize, n_paths);
+    % add noise to observations
+    event_paths         = event_paths + sqrt(obj.noiseVariance) * randn(eventsize, n_paths);
+
+    % apply Matheron udpate rule to generate a sample from the conditional distribution
+    % of the weights, given the observations
+    event_paths_white   = K_inv * event_paths;
+    event_paths_delta   = reshape(event_white - event_paths_white, [3, P, n_paths]);
+    % update weights using Matheron update rule
+    % Equation (4) from Wilson 
+    weight_paths        = weight_paths + obj.featureVector(pos, event_paths_delta);
+    fprintf('took %0.3fs\n', toc(t_draw));
+    % check convergence of sample paths to mean:
+    %weight_mean         = obj.featureVector(pos, reshape(event_white, [3, P]));
+    %fprintf('      relative error in sample mean: %g%%\n', ...
+    %    100 * norm(mean(weight_paths,5)-weight_mean,'fro') / norm(weight_mean,'fro'));
 
     %% evaluate noise
-    % this evaluates inner product between covariance of data
-    % (without noise model) and whitened event. ideally, we should have
-    %   K*event_white = event
-    % but the presence of noise and clipping means this is not so
-    event_interp        = (K-K_noise) * event_white;
-    event_noise         = event - event_interp;
+    fprintf('   sampling noise...\n');
+    t_noise             = tic;
+    % this takes a sample of the realisations of the Gaussian process
+    % and compares their values to the observations to infer the noise
+    event_interp        = obj.evaluateFeatureAt(weight_paths, pos);% 3,P,n_paths
+    event_interp        = reshape(event_interp, eventsize, n_paths);
+    event_noise         = event - event_interp;% eventsize x n_paths
     % noise statistics
-    event_energy        = mean(event.^2);
-    event_noise_energy  = mean(event_noise.^2);
+    event_energy        = mean(event.^2,'all');
+    event_noise_energy  = mean(event_noise.^2, 'all');
     event_SNR           = event_energy/event_noise_energy;
-    % reshape
-    event               = reshape(event, 3, []);
-    event_noise         = reshape(event_noise, 3, []);
-    event_white         = reshape(event_white, 3, []);
-
-    fprintf('   mean square signal: %g\n', event_energy);
-    fprintf('   mean square noise:  %g\n', event_noise_energy);
-    fprintf('   model noise:        %g\n', obj.noiseVariance);
-    fprintf('   estimated SNR:      %.1f dB\n', 10*log10(event_SNR));
-
-    %% update model of noise
-    obj.CtY_noise       = obj.CtY_noise + sum(event_noise.^2, 2);
+    % average noise on each data point over n_paths realisations
+    event_noise_var     = mean(event_noise.^2,2);
+    event_noise_var     = reshape(event_noise_var, 3, P);
+    % update model of noise
+    obj.CtY_noise       = obj.CtY_noise + sum(event_noise_var, 2);
     obj.CtC_noise       = obj.CtC_noise + eye(3) * P;
     obj.n_train_noise   = obj.n_train_noise + P;
 
-    %% find conditional mean of weights given the observation
-    weight_mean         = obj.featureVector(pos, event_white);
+    fprintf('      mean square signal: %g\n', event_energy);
+    fprintf('      mean square noise:  %g\n', event_noise_energy);
+    fprintf('      model noise:        %g\n', obj.noiseVariance);
+    fprintf('      estimated SNR:      %.1f dB\n', 10*log10(event_SNR));
+    fprintf('      took %0.3fs\n', toc(t_noise));
 
-    %% find conditional variance of weights given the observation
-    K_inv               = K_U * diag(1./K_sigma_vec) * K_U';
-    K_inv               = 1/2*(K_inv+K_inv');% ensure Hermitian
-    Phi_spline          = obj.splinebasis(pos(1,:),0)';% n_spline x P
-    Phi_spline          = sparse(Phi_spline);
-    Rij_train_four      = obj.Rij_train_four;
-    Rij_four            = obj.Rij_four;
-    % complex conjugate wavenumber pairs
-    ik2_pair            = knnsearch(obj.k2vec(:), -obj.k2vec(:));
-    ik3_pair            = knnsearch(obj.k3vec(:), -obj.k3vec(:));
-    k2vec               = obj.k2vec;
-    k3vec               = obj.k3vec;
-
-    unconditional_energy= 0;
-    conditional_energy  = 0;
-
-    for ik2 = 1 : ceil(n_k2/2)
-        parfor ik3 = 1 : n_k3
-            %% evaluate mixed spline/fourier basis
-            %{
-            Phi_four_x2 = exp(-1i * k2vec(ik2) * pos(2,:))/(n_k2); % 1xP
-            Phi_four_x3 = exp(-1i * k3vec(ik3) * pos(3,:))/(n_k3); % 1xP
-            Phi         = Phi_spline .* Phi_four_x2 .* Phi_four_x3;
-            Phi3        = blkdiag(Phi,Phi,Phi);
-
-            %% get current estimate of covariance
-            Hk_0        = Rij_four(:,:,:,:,ik2,ik3);
-            Hk_0        = reshape(Hk_0, 3*n_spline,3*n_spline);
-            Hk_0        = 1/2*(Hk_0+Hk_0');% ensure Hermitian symmetry
-            
-            %% evaluate inner product with kernel
-            % Sigma_k = H_k - H_k Phi * K^-1 * Phi' * H_k'
-            PhiKPhi     = Phi3 * K_inv * Phi3';
-            Sigma_k     = Hk_0 - Hk_0 * PhiKPhi * Hk_0';
-            mu_k        = reshape(weight_mean(:,:,ik2,ik3), 3*n_spline, 1);
-            ww_k        = Sigma_k + mu_k*mu_k'/(n_k2*n_k3);
-            %}
-            mu_k        = reshape(weight_mean(:,:,ik2,ik3), 3*n_spline, 1);
-            ww_k        = mu_k*mu_k'/(n_k2*n_k3);
-            % enforce Hermitian symmery
-            ww_k        = 1/2*(ww_k+ww_k');
-
-            %% evaluate conditional variance
-            %unconditional_energy = unconditional_energy + real(trace(Hk_0));
-            %conditional_energy   = conditional_energy   + real(trace(Sigma_k));
-        
-            %% update training data for this wavenumber
-            Rij_train_four(:,:,:,:,ik2,ik3) = ...
-                Rij_train_four(:,:,:,:,ik2,ik3) ...
-                + reshape(ww_k, [n_spline 3 n_spline 3]);
-        end
-
-        %% update conjugate wavenumber pair
-        for ik3 = 1 : n_k3
-            Rij_train_four(:,:,:,:,ik2_pair(ik2),ik3_pair(ik3)) = ...
-                conj(Rij_train_four(:,:,:,:,ik2,ik3));
-        end 
-        fprintf('k2=%d, %0.3f s\n', ik2, toc);
-    end
-    fprintf('these observations leave %6.2f%% of the signal energy unexplained\n', conditional_energy/unconditional_energy*100);
-    % update training data
-    obj.Rij_train_four= Rij_train_four;
-    obj.n_train_hyper = obj.n_train_hyper + 1;
-
-        
-
+    %% evaluate on uniform grid 
+    fprintf('   adding %d masked realisations to sample... ', n_paths);
+    t_add       = tic;
+    % (x1g,obj.r2vec,obj.r3vec)
+    Phi         = obj.splinebasis(obj.x1vec); % P x n_spline
+    % for some reason, orientation of r2 and r3 direction seems to be
+    % flipped... unless we apply complex conjugate here...
+    ui_four_paths= pagemtimes(full(Phi), conj(weight_paths));
+    ui_phys_paths= ifft(ifft(ui_four_paths,[],4),[],3,'symmetric');
+    clear ui_four_paths;
+    % mask this sample of the process
+    mask_x2     = reshape((1:n_k2)<=obj.n_x(2), 1, 1, n_k2, 1);
+    mask_x3     = reshape((1:n_k3)<=obj.n_x(3), 1, 1, 1, n_k3);
+    ui_phys_paths=ui_phys_paths .* mask_x2 .* mask_x3;
+    % fourier transform masked process back
+    % note: the ui_phys_paths contains the field sampled on a grid like
+    %   [x1m,x2m,x3m]=ndgrid(obj.x1vec,obj.x2vec,obj.x3vec);
+    % with padding in the x2 and x3 dimensions
+    ui_four_paths= fft(fft(ui_phys_paths,[],3),[],4);
+    % check: does this correspond to the data at query points?
+    %[x1m,x2m,x3m]=ndgrid(obj.x1vec,obj.x2vec,obj.x3vec);
+    %query       = [x1m(:) x2m(:) x3m(:)]';
+    %ui_query    = obj.evaluateFeatureAt(weight_paths, query);
+    %ui_query    = reshape(ui_query, [3 obj.n_x n_paths]);
+    %ui_query    = permute(ui_query, [2 1 3 4 5]);
+    %norm(ui_phys_paths(:,:,1:obj.n_x(2),1:obj.n_x(3),:) - ui_query,'fro')
     
+    %% evaluate outer product of training data 
+    % permute to (n_paths,n_x1*3,n_x2,n_x3) order
+    ui_four_paths       = reshape(ui_four_paths, 3*n_spline, n_k2, n_k3, n_paths);
+    ui_four_paths       = permute(ui_four_paths, [4 1 2 3]);
+    % evaluate average outer product under Fourier shift
+    Rij_train           = pagemtimes(ui_four_paths, 'ctranspose', ui_four_paths, 'none') / n_paths;
+    % reshape back to (n_x1,3,n_x1,3,n_x2,n_x3,n_t)
+    Rij_train           = reshape(Rij_train, [obj.n_x(1) 3 obj.n_x(1) 3 obj.n_k2 obj.n_k3 obj.n_tau]);
+
+    %% accumulate outer product
+    obj.Rij_train_four  = obj.Rij_train_four + Rij_train;
+    obj.n_train_hyper   = obj.n_train_hyper + 1;
+    fprintf('   took %0.3fs\n', toc(t_add));

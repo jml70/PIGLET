@@ -137,6 +137,7 @@ function Rij_grid = fit(obj, options)
     % update model 
     obj.Rij_four    = Rij_train_four;
     obj.modelEpoch  = obj.trainingEpoch + 1; % increment epoch
+    obj.Rij_four_sqrt=[];% delete this; it will be recomputed later if needed
     
     %% evaluate solution on Cartesian grid
     % inverse transform

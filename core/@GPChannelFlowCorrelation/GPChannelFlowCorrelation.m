@@ -60,6 +60,10 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         Rij_xcorr_four  (:,3,:,3,:,:,:) double = 0; % cross-correlation between ground truth and reconstruction
         n_xcorr         (1,1)       double = 0
     end
+    properties (Transient = true)
+        % temporary variable for storing sqrt of Rij_four
+        Rij_four_sqrt   (:,:,:,:) double = [];
+    end
 
     methods
         %% constructor
