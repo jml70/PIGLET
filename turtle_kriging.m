@@ -11,12 +11,13 @@ if isunix
 else
     src_dir     = 'L:\turtle\p512';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-t0-32.mat';
 
 %correl_pat      = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
-correl_pat      = '%s/downsample%dx/noise1/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
+%correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
 %correl_pat      = '%s/downsample%dx/../p512_p008128_p008128_eulerian_reference.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-r3.mat';
+correl_pat      = '%s/downsample%dx/../downsample32x/noise0/TwoPointTwoTimeCorrelationSpectral_acc_t008160.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-t0-32-cokriging-acc.mat';
 n_downsample    = 32;       % factor by which to downsample particles
 
 font_size       = 20;
@@ -24,8 +25,8 @@ font_size       = 20;
 n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
 checkoutput     = false;     % check output exists before processing
 uncertainty     = false;    % evaluate kriging uncertainty
-cokriging       = false;    % enable co-kriging with vorticity transport eqn
-trecon          = 16352;    % timesteps to perform reconstructions for
+cokriging       = true;    % enable co-kriging with vorticity transport eqn
+trecon          = 8160;    % timesteps to perform reconstructions for
 itrecon         = [1];      % sub-steps to perform reconstructions for
 subdomain_range = 1:512;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
@@ -73,15 +74,21 @@ for tstep = trecon
         fprintf('t=%6d, s=%3d\n', tstep, s);
         fprintf('   loading particle cloud: %s\n', input_file);
         ds              = load(input_file);
-        n_t             = 1;% length(ds.t);
+        n_t             =  length(ds.t);
 
         %% differentiate trajectory
+        %{
         assert(length(ds.xp) == 2);
         n_p0            = size(ds.xp{1}, 2);
         ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
         ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
         ds.ap           = {};
         ds.id           = {1:size(ds.xp{1},2)};
+        n_t             = 1;
+        %}
+        %for it=1:n_t
+        %    ds.ap{it}   = cross(ds.ap{it}, ds.up{it}, 1);
+        %end
 
         %% define grid for reconstruction
         % use grid defined by reference
@@ -96,6 +103,9 @@ for tstep = trecon
         fprintf('   kriging reconstruction:\n');
         ds.ui_recon_t   = cell(1,n_t);
         ds.t_recon      = ds.t(itrecon);
+        if ~cokriging
+            ds.ap={};
+        end
         for it0 = itrecon
             t_interp        = tic;
             if uncertainty
@@ -114,6 +124,7 @@ for tstep = trecon
         ds.ui_recon         = ui_recon;% ds.ui_recon_t{ds.tstep==tstep};
         ds.ui_uncertainty   = ui_uncertainty;%ds.ui_uncertainty_t{ds.tstep==tstep};
         ds.t_recon          = mean(ds.t);
+        ds.correl_file      = correl_file;
 
         %% save reconstruction to file
         fprintf('   saving reconstruction to %s\n', recon_file);
@@ -121,7 +132,7 @@ for tstep = trecon
         if exist(recon_dir, 'dir') == 0
             mkdir(recon_dir);
         end
-        save(recon_file, '-struct', 'ds');
+        save(recon_file, '-struct', 'ds', '-v7.3');
     end
 end
 

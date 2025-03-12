@@ -1,7 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % build two point correlation from particle data
-addpath([pwd '/../cmcl-nufft/matlab/'])
-addpath([pwd '/fastspcol']);
+makepath;
 addpath([pwd '/../misc']);
 
 %% input parameters
@@ -12,13 +11,13 @@ else
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
-correl_pat          = '%s/downsample%dx/noise1/TwoPointSingleTimeCorrelationSpectral_t%06d.mat';
+recon_pat           = '%s/downsample%dx/t%06d/s%04d-t0-32.mat';
+correl_pat          = '%s/downsample%dx/noise0/TwoPointTwoTimeCorrelationSpectral_acc_t%06d.mat';
 
 n_downsample        = 32;
 subdomain_range     = 1:512;
-iter0               = 16352;             % iteration to begin with
-iter1               = 16352;
+iter0               = 8160;%16352;             % iteration to begin with
+iter1               = 8160;%16352;
 iter0_range         = iter0 : 1024 : iter1;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
@@ -87,7 +86,7 @@ for n = 1 : n_timestep
     correl_file     = sprintf(correl_pat, sim_dir, n_downsample, it0);
 
     %% define isotropic correlation function object
-    correlation     = IsotropicTwoPointTwoTimeCorrelation(rvec, 0, kvec);
+    correlation     = IsotropicTwoPointTwoTimeCorrelation(rvec, tau, kvec);
     
     %% iterate over subdomains
     for s = subdomain_range
@@ -99,13 +98,18 @@ for n = 1 : n_timestep
         n_t         = length(ds.t);
 
         %% differentiate trajectory
+        %{
         assert(length(ds.xp) == 2);
         n_p0            = size(ds.xp{1}, 2);
         ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
         ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
         ds.ap           = {zeros(size(ds.xp{1}))};
         ds.id           = {1:size(ds.xp{1},2)};
-        
+        %}
+        %for it = 1:n_t
+        %    ds.ap{it}   = cross(ds.ap_ref{it}, ds.up{it}, 1);
+        %end
+
         %% add to correlation
         correlation.addTrainingData(ds.xp, ds.up, ds.ap, ds.id);
         fprintf('[%3d / %3d] %d particles, took %0.2f s\n', ...

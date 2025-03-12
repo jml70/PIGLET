@@ -6,14 +6,15 @@ src_dir             = 'L:\turtle\p512';
 simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise0/fail/s%04d.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-r3.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-t0-cokriging-acc.mat';
 
-downsample          = 8;
-tstep               = 2^14-32;% 8160;
+downsample          = 32;
+tstep               = 2^13-32;% 8160;
 sampleid            = 1;
 
 font_size           = 28;
-fig_offset          = 200;
+fig_offset          = 100;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);

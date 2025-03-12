@@ -6,7 +6,8 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-correl_pat          = '%s/downsample32x/noise1/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
+%correl_pat          = '%s/downsample32x/noise1/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
+correl_pat          = '%s/downsample32x/noise0/TwoPointTwoTimeCorrelationSpectral_acc_t008160.mat';
 
 % downsample32x / noise0 / [5e1 1e1] / [3.5e0 1e1] / 17e1
 % downsample8x  / noise0 / [8e1 1e1] / [5.0e0 1e1] / 45e1
@@ -15,8 +16,9 @@ correl_pat          = '%s/downsample32x/noise1/TwoPointSingleTimeCorrelationSpec
 % downsample8x  / noise1 / [8e1 1e1]    / xx / 6e2
 % downsample2x  / noise1 / [1.9e1 1e1]  / xx / 21e2
 
-lambdaR             = [2e2 1e1];%7.3e1 3e-1];%3e-2;%15e-3;  % regularisation parameter
-posdef              = true;  % enforce positive definite condition?
+lambdaR             = [10e1 10e1];%7.3e1 3e-1];%3e-2;%15e-3;  % regularisation parameter
+posdef              = true; % enforce positive definite condition?
+skewsym             = false; % is auxililiary field skew symmetric?
 usewindow           = false;
 
 font_size           = 24;
@@ -28,6 +30,7 @@ flow                = turtle_parameters(sim_file);
 nu                  = flow.parameters.nu;
 tau_eta_ref         = 1/sqrt(flow.moments.enstrophy(512));
 eta_ref             = sqrt(nu*tau_eta_ref);
+flow.epsilon        = flow.nu/flow.tau_eta^2;
 
 %% load
 correl_file         = sprintf(correl_pat, sim_dir);
@@ -57,7 +60,7 @@ dx2                 = mean(diff(x2vec));
 dx3                 = mean(diff(x3vec));
 
 %% fit correlation functions
-correlation.fit(lambdaR, posdef);
+correlation.fit(lambdaR, posdef, skewsym);
 % optionally apply window
 if usewindow
     correlation.window(@wendland, correlation.rvec(end));
@@ -83,7 +86,9 @@ DNN_aa = 2*(a_prime^2 - RNN_aa);
 
 % velocity-acceleration correlation
 [RLL_au, RNN_au, RSS_au] = correlation.correlation(correlation.rvec, 0, [], [], 'AU');
-DSS_au = -2*RSS_au;
+DLL_au = 2*(correlation.au_var*0-RLL_au);
+DNN_au = 2*(correlation.au_var*0-RNN_au);
+DSS_au = 2*(correlation.au_var*0-RSS_au);
 
 % variance
 RLL_uu0 = RLL_uu(1,lag0);
@@ -129,7 +134,6 @@ fprintf('   minimum eigenvalue: %g\n', min(lamAU));
 fprintf('   # eigenvalues < 0 : %d / %d\n', nnz(lamAU<0), numel(lamAU));
 
 %% evaluate dissipation from fit
-
 % evaluate mean square gradient from correlation function
 [dRLL2_0,dRNN2_0] = correlation.correlation(0, 2);
 du1dx1_sq   = -dRLL2_0(correlation.lags==0);
@@ -196,7 +200,7 @@ end
 set(legend,'interpreter','latex','fontsize',font_size,'location','southeast','numcolumns',2);
 set(gcf,'color','w');
 
-return
+
 %% plot acceleration-acceleration correlation
 figure(4);
 clf;
@@ -205,24 +209,24 @@ for ip = 1 : correlation.n_covar
     legstr = sprintf('$\\tau^\\star=%+0.2f$', correlation.lags(ip)/tau_eta_ref);
     subplot(1,2,1);
     hold on;
-    plot(rvec, RLL_aa(:, ip)/a_prime^2, '+-', 'DisplayName', legstr);
+    plot(rvec/flow.eta, RLL_aa(:, ip)/a_prime^2, '+-', 'DisplayName', legstr);
     
     % transverse correlation function
     subplot(1,2,2);
     hold on;
-    plot(rvec, RNN_aa(:, ip)/a_prime^2, '+-', 'DisplayName', legstr);
+    plot(rvec/flow.eta, RNN_aa(:, ip)/a_prime^2, '+-', 'DisplayName', legstr);
 end
 ystr = {'$R_{LL}^{aa}$', '$R_{NN}^{aa}$'};
 for s = 1 :2
     % longitudinal 
     subplot(1,2,s);             
-    xlabel('$r$', 'interpreter', 'latex', 'fontsize', font_size);
+    xlabel('$r/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
     ylabel(ystr{s}, 'interpreter', 'latex', 'fontsize', font_size);
     set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
     pbaspect([4/3 1 1]);
     ylim([-1 1]);
-    xlim(rvec([1 end]));
-    plot([box_size box_size], [-1 1], 'k--','handlevisibility','off');
+    xlim(rvec([1 end])/flow.eta);
+    plot([box_size box_size]/flow.eta, [-1 1], 'k--','handlevisibility','off');
     axis tight;
 end
 set(legend,'interpreter','latex','fontsize',font_size,'location','south','numcolumns',2);
@@ -234,17 +238,23 @@ for ip = 1 : correlation.n_covar
     hold on;
     legstr = sprintf('${\\tau}^\\star=%+0.2f$', (correlation.lags(ip))/tau_eta_ref);
         
-    plot(rvec, RSS_au(:, ip)/a_prime/u_prime, '+-', 'DisplayName', legstr);
+    plot(rvec, RSS_au(:, ip)/a_prime/u_prime, 'x-', 'DisplayName', legstr);
+    hold on;
+    plot(rvec, RLL_au(:, ip)/a_prime/u_prime, '.-', 'DisplayName', legstr);
+    plot(rvec, RNN_au(:, ip)/a_prime/u_prime, '+-', 'DisplayName', legstr);
 end
+plot(rvec([1 end]), 1/2*flow.epsilon/a_prime/u_prime*[1 1], 'k--', 'HandleVisibility','off')
 xlabel('$r$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$R_{SS}^{au}$', 'interpreter', 'latex', 'fontsize', font_size);
+%ylabel('$R_{SS}^{au}$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$R_{LL}^{au}$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 pbaspect([4/3 1 1]);
-ylim([-1 1]*.1);
+ylim([-1 1]*.2);
 xlim(rvec([1 end]));
 plot([box_size box_size], [-1 1], 'k--','handlevisibility','off');
 
 set(legend,'interpreter','latex','fontsize',font_size,'location','northeast');
+
 
 %% plot velocity acceleration structure function
 figure(6);
@@ -253,13 +263,15 @@ for ip = 1 : correlation.n_covar
     hold on;
     legstr = sprintf('${\\tau}^\\star=%+0.2f$', (correlation.lags(ip))/tau_eta_ref);
         
-    plot(rvec, DSS_au(:, ip)./sqrt(DNN_uu(:,ip) .* DNN_aa(:,ip)), '+-', 'DisplayName', legstr);
+    plot(rvec, DSS_au(:, ip)./sqrt(DNN_uu(:,ip) .* DNN_aa(:,ip)), 'x-', 'DisplayName', legstr);
+    plot(rvec, DLL_au(:, ip)./sqrt(DLL_aa(:,ip) .* DLL_uu(:,ip)), '.-', 'DisplayName', legstr);
+    plot(rvec, DNN_au(:, ip)./sqrt(DNN_aa(:,ip) .* DNN_uu(:,ip)), '+-', 'DisplayName', legstr);
 end
 xlabel('$r$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$\langle \delta u_2 \delta a_3 \rangle / \sqrt{\langle \delta u_2^2 \rangle \langle \delta a_2^2\rangle}$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 pbaspect([4/3 1 1]);
-ylim([-1 1]*.4);
+ylim([-1 1]);
 xlim(rvec([1 end]));
 plot([box_size box_size], [-1 1], 'k--','handlevisibility','off');
 

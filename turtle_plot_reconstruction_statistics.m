@@ -2,17 +2,20 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
 src_dir                 = 'L:\turtle\p512\';
-recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_oldcorrel.mat';
-n_downsample            = 32;
-fig_offset              = 300;
+%recon_stat_pat          = '%s/downsample%dx/t008160/noise0/kriging_statistics_t0-32.mat';
+%recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_r3.mat';
+%recon_stat_pat          = '%s/downsample%dx/t016352/noise0/vicplus_statistics.mat';
+recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_uncertainty.mat';
+n_downsample            = 8;
+fig_offset              = 0;
 
 font_size               = 20;
 
-b_plot_reconstruction_3D= false;
-b_plot_reconstruction_2D= false;
+b_plot_reconstruction_3D= true;
+b_plot_reconstruction_2D= true;
 b_plot_uncertainty_2D   = false;
 b_plot_mean_velocity    = false;
-b_plot_PSD              = false;
+b_plot_PSD              = true;
 b_plot_reynolds_stress  = false;
 b_plot_error_variance   = true;
 b_plot_snr              = false;
@@ -187,9 +190,9 @@ if b_plot_reconstruction_2D
     % reconstructed vectors
     rx   = 1 : 2 : length(x1vec);
     ry   = 1 : 2 : length(x1vec);
-    h    = quiver(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'r');
+    h    = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'r');
     % reference vectors
-    href = quiver(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k');
+    href = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k');
     % data points
     mindist=mean(diff(x3vec))*2;
     rng=rangesearch(xp(3,:)', x3vec(ix3), mindist);
