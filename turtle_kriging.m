@@ -11,22 +11,22 @@ if isunix
 else
     src_dir     = 'L:\turtle\p512';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-t0-32.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 
 %correl_pat      = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
 %correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
 %correl_pat      = '%s/downsample%dx/../p512_p008128_p008128_eulerian_reference.mat';
-correl_pat      = '%s/downsample%dx/../downsample32x/noise0/TwoPointTwoTimeCorrelationSpectral_acc_t008160.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise0/s%04d-t0-32-cokriging-acc.mat';
+correl_pat      = '%s/downsample%dx/noise1/GPModel.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-mle.mat';
 n_downsample    = 32;       % factor by which to downsample particles
 
 font_size       = 20;
 
 n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
 checkoutput     = false;     % check output exists before processing
-uncertainty     = false;    % evaluate kriging uncertainty
-cokriging       = true;    % enable co-kriging with vorticity transport eqn
-trecon          = 8160;    % timesteps to perform reconstructions for
+uncertainty     = true;    % evaluate kriging uncertainty
+cokriging       = false;    % enable co-kriging with vorticity transport eqn
+trecon          = 16352;    % timesteps to perform reconstructions for
 itrecon         = [1];      % sub-steps to perform reconstructions for
 subdomain_range = 1:512;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
@@ -39,7 +39,7 @@ if ~isempty(slurm_task_id)
     subdomain_range = reshape(subdomain_range, [], slurm_chunk_size);
     subdomain_range = subdomain_range(slurm_task_id,:);
 else
-    subdomain_range = subdomain_range(1);
+    %subdomain_range = subdomain_range(1);
 end
 if ~isempty(getenv('DOWNSAMPLE'))
     n_downsample = str2double(getenv('DOWNSAMPLE'));
@@ -77,7 +77,6 @@ for tstep = trecon
         n_t             =  length(ds.t);
 
         %% differentiate trajectory
-        %{
         assert(length(ds.xp) == 2);
         n_p0            = size(ds.xp{1}, 2);
         ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
@@ -85,7 +84,6 @@ for tstep = trecon
         ds.ap           = {};
         ds.id           = {1:size(ds.xp{1},2)};
         n_t             = 1;
-        %}
         %for it=1:n_t
         %    ds.ap{it}   = cross(ds.ap{it}, ds.up{it}, 1);
         %end
@@ -108,14 +106,9 @@ for tstep = trecon
         end
         for it0 = itrecon
             t_interp        = tic;
-            if uncertainty
-                [ui_recon, ui_uncertainty] = correlation.interpolate(ximat, ds.xp, ds.up, ds.ap, 1:n_t, it0);
-            else
-                ui_recon        = correlation.interpolate(ximat, ds.xp, ds.up, ds.ap, 1:n_t, it0);
-                ui_uncertainty  = nan*ui_recon;
-            end
-            ui_recon        = permute(reshape(ui_recon      , [3 n_grid]), [2 3 4 1]);
-            ui_uncertainty  = permute(reshape(ui_uncertainty, [3 n_grid]), [2 3 4 1]);
+            recon           = correlation.interpolate(ximat, ds.xp, ds.up, ds.ap, 1:n_t, it0, 'Uncertainty', uncertainty);
+            ui_recon        = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
+            ui_uncertainty  = permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
             fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
             % save in structure
             ds.ui_recon_t{it0}  = ui_recon;
@@ -140,30 +133,6 @@ end
 if isunix
     return;
 end
-
-%% check velocity gradient
-% reconstruct velocity gradient at particle locations
-%{
-[up_recon, vgt_recon] = correlation.interpolate(ds.xp, ds.up, ds.xp{1}, 1, 1, n_modes_max);
-% reconstruct velocity on nearby locations
-dx      = mean(diff(ds.x1vec))*0.1;
-x_plus  = [ds.xp{1}-[dx;0;0], ... 
-           ds.xp{1}+[dx;0;0], ...
-           ds.xp{1}-[0;dx;0], ...
-           ds.xp{1}+[0;dx;0], ...
-           ds.xp{1}-[0;0;dx], ...
-           ds.xp{1}+[0;0;dx]];
-up_plus  = correlation.interpolate(ds.xp, ds.up, x_plus, 1, 1, n_modes_max);
-up_plus  = reshape(up_plus, [3 n_p 2 3]);
-vgt_fd   = (up_plus(:,:,2,:) - up_plus(:,:,1,:))/(2*dx);
-vgt_fd   = permute(vgt_fd, [1 4 2 3]);
-vgt_error= vgt_recon - vgt_fd;
-
-
-%%
-fprintf('RMS of velocity gradient: %g\n', rms(vgt_recon(:)));
-fprintf('RMS of velocity gradient error: %g\n', rms(vgt_error(:)));
-%}
 
 %% interpolate reference on reconstruction grid
 xp_sel=ds.xp{1};

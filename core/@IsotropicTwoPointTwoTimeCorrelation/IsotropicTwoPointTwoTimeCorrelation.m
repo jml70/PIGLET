@@ -17,6 +17,8 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
         u_var_sum   (1,1)   double = 0; % accumulator for velocity variance
         a_var_sum   (1,1)   double = 0; % accumulator for acceleration variance
         au_var_sum  (1,1)   double = 0; % accumulator for velocity-acceleration covariance
+
+
         n_var_sum   (1,1)   double = 0; % 
         lambda      (1,:)   double = 0; % regularisation parameter
         alphaUU     (:,2,:) double = 0;% spline coefficients for basis functions for velocity-velocity correlation
@@ -50,7 +52,7 @@ classdef IsotropicTwoPointTwoTimeCorrelation < TwoPointTwoTimeCorrelation
             % base class constructor
             obj         = obj@TwoPointTwoTimeCorrelation(tau);
 
-            % specify radial coordinate system
+            % specify radial coordinate system for bins 
             assert(rvec(1) == 0, 'first radial coordinate must be zero')
             obj.rvec    = rvec;
             obj.n_r     = length(rvec);

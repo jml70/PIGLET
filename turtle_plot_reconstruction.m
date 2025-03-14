@@ -7,14 +7,14 @@ simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-r3.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-t0-cokriging-acc.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise1/s%04d-mle.mat';
 
 downsample          = 32;
-tstep               = 2^13-32;% 8160;
-sampleid            = 1;
+tstep               = 2^14-32;% 8160;
+sampleid            = 2;
 
 font_size           = 28;
-fig_offset          = 100;
+fig_offset          = 200;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);

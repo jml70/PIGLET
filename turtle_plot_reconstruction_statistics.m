@@ -5,9 +5,10 @@ src_dir                 = 'L:\turtle\p512\';
 %recon_stat_pat          = '%s/downsample%dx/t008160/noise0/kriging_statistics_t0-32.mat';
 %recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_r3.mat';
 %recon_stat_pat          = '%s/downsample%dx/t016352/noise0/vicplus_statistics.mat';
-recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_uncertainty.mat';
-n_downsample            = 8;
-fig_offset              = 0;
+%recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_uncertainty.mat';
+recon_stat_pat          = '%s/downsample%dx/t016352/noise1/vicplus_statistics.mat';
+n_downsample            = 32;
+fig_offset              = 100;
 
 font_size               = 20;
 
