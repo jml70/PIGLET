@@ -279,7 +279,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
         % evaluate in ordinary Kriging case
         event_white     = reshape(event_white, 3, []);
         um_white        = mat2cell(event_white, 3, P);
-        uquery          = obj.covarianceInnerProduct({query}, pos, um_white, n, m);
+        uquery          = obj.covarianceInnerProduct({query}, pos, um_white, n, m, 'Approximate', true);
         uquery          = reshape(uquery, [3 Q]);
     else
         % evaluate on co-kriging case
@@ -299,6 +299,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     out.velocity        = uquery;
 
     %% optionally evaluate uncertainty
+    %{
     if ~options.Uncertainty
         return;
     end
@@ -316,7 +317,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
         chunklen= length(mode);
         uvec    = reshape(U(:,mode) ./ sqrt(Sigma_vec(mode,1)'), [3 P chunklen]);
         tic;
-        C_dot_u = obj.covarianceInnerProduct({query}, pos(1), {uvec}, 1, 1);
+        C_dot_u = obj.covarianceInnerProduct({query}, pos(1), {uvec}, 1, 1, 'Approximate', true);
         u_var   = u_var - sum(C_dot_u.^2,3);  % 3 x Q array;
         E_frac  = 1-sum(u_var,'all')/u_energy;
         fprintf('modes %d:%d took %g s, have accounted for %0.4f%% of total variance\n', mode([1 end]), toc, 100*E_frac);
@@ -324,9 +325,9 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
 
     fprintf('took %0.1f s\n', toc(t_uncert));
     out.uncertainty = u_var;
+    %}
 
     %% optionally evaluate uncertainty
-    %{
     if ~options.Uncertainty
         return;
     end
@@ -343,24 +344,14 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     u_var_ary       = cell(1, nchunk);
     % variance, according to model, which tends to underestimate
     u_var_query     = obj.variance(query); % 3 x Q
-    % variance, according to single point statistics, which tend to
-    % overestimate due to measurement noise
-    %u_var_query_1pt = obj.reynoldsStress(query);% Q x 3 x 3
-    %u_var_query_1pt = [u_var_query_1pt(:,1,1) u_var_query_1pt(:,2,2) u_var_query_1pt(:,3,3)].';% 3 x Q
-    % modify estimate of process noise to account for the filtering effect of the model
-    %v_var_query     = u_var_query + obj.noiseVariance;
-    %delta_noise     = max(u_var_query_1pt-v_var_query, 0);% add additional noise where it is needed
-    %delta_noise     = mean(delta_noise,'all');
-    % incorporate additional measurement noise into eigenvalue calculation
-    %Sigma_vec_plus  = Sigma_vec + delta_noise;
-
+    
     parfor chunk = 1 : length(qstart)
         tic;
         % see Cressie & Johannesson 2008 Fixed Rank Kriging for
         % very large spatial datasets, equation 2.10
         qq          = qstart(chunk) : qend(chunk);
         % covariance tensor for this data point, (3,P,3,numel(qq))
-        C           = obj.covarianceTensor(pos{1}, query(:,qq), m, n); % Rij(x_p, x_q) at t=0
+        C           = obj.covarianceTensor(pos{1}, query(:,qq), m, n, 'Approximate', true); % Rij(x_p, x_q) at t=0
         % solve for the Kriging standard error 
         C           = reshape(C, [3*P, 3*numel(qq)]);
         UtC         = U' * C; % (n_modes, 3*numel(qq))
@@ -374,7 +365,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     u_var           = cell2mat(u_var_ary);
     fprintf('took %0.1f s\n', toc);
     out.uncertainty = u_var;
-    %}
+    
     %% optionally reconstruct velocity gradient 
     if ~options.VGT
         return
