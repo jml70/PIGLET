@@ -1,4 +1,4 @@
-function updateHyper(obj, options)
+function Rij_grid = updateHyper(obj, options)
     % update Kernel hyperparameters based on the training data accumulated
     % by addTrainingData
     arguments
@@ -82,5 +82,19 @@ function updateHyper(obj, options)
     % update model 
     obj.Rij_four    = Rij_four;
     obj.modelEpoch  = obj.trainingEpoch + 1; % increment epoch
+    obj.Rij_four_sqrt=[];% delete this; it will be recomputed later if needed
+
+    %% evaluate solution on Cartesian grid
+    % evaluate spline basis at grid collocation points
+    B0x1_grid       = obj.splinebasis(obj.x1vec, 0); % zeroth derivative (interpolant) at grid points
+    % inverse transform
+    Rij_grid        = ifft(ifft(obj.Rij_four,[],5),[],6,'symmetric');
+    % shift origin to r2vec==0, r3vec==0
+    Rij_grid        = fftshift(fftshift(Rij_grid,6),5);
+    % evaluate inner product with spline
+    Rij_grid        = tensorprod(full(B0x1_grid), Rij_grid, 2, 1);% size now n_spline,3,n_spline,3,n_k2,n_k3
+    Rij_grid        = tensorprod(Rij_grid, full(B0x1_grid), 3, 2);% size now n_spline,3,3,n_k2,n_k3,n_spline
+    % order as n_spline,n_spline,n_k2,n_k3,3,3
+    Rij_grid        = permute(Rij_grid, [1 6 4 5 2 3]);
 end
     
