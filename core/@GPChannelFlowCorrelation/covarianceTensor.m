@@ -64,7 +64,7 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
         % evaluate feature vector for each velocity component
         feature123  = H_dot_Phi .* phase_x2 .* phase_x3;
         feature123  = reshape(feature123, n_spline, 3, obj.n_k2, obj.n_k3, []);
-        Rpi_at_q    = obj.evaluateFeatureAt(feature123, xp);
+        Rpi_at_q    = obj.evaluateWeightsAt(feature123, xp);
         Rpi_at_q    = reshape(Rpi_at_q, 3, P, 3, chunklen);
         Rij{1,1,1,chunk} = Rpi_at_q;
         disp(q);

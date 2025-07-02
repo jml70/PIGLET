@@ -62,16 +62,16 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
             % get feature vector for this component
             feature     = squeeze(H_dot_Phi(:,:,j,:,:)) .* phase_x2 .* phase_x3;
             % interpolate field using this feature vector
-            Rpi_at_q    = obj.evaluateFeatureAt(feature, xp);
+            Rpi_at_q    = obj.evaluateWeightsAt(feature, xp);
             Rij{1,1,j,q}= Rpi_at_q;% 3 x Q array
         end
         %{
         for j = 1 : 3
             w_j         = delta_ij(:,j);
             % feature associated with w1 = [1;0;0], w2=[0;1;0], w3=[0;0;1]
-            feature     = obj.featureVector(xq(:,q), w_j);
+            feature     = obj.weightVector(xq(:,q), w_j);
             disp([q j norm(feature,'fro')])
-            Rpi_at_q    = obj.evaluateFeatureAt(feature, xp);
+            Rpi_at_q    = obj.evaluateWeightsAt(feature, xp);
             Rij{1,1,j,q}= Rpi_at_q;% 3 x Q array
         end
         %}

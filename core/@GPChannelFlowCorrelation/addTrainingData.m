@@ -104,10 +104,10 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     event_paths_delta   = reshape(event_white - event_paths_white, [3, P, n_paths]);
     % update weights using Matheron update rule
     % Equation (4) from Wilson 
-    weight_paths        = weight_paths + obj.featureVector(pos, event_paths_delta);
+    weight_paths        = weight_paths + obj.weightVector(pos, event_paths_delta);
     fprintf('took %0.3fs\n', toc(t_draw));
     % check convergence of sample paths to mean:
-    %weight_mean         = obj.featureVector(pos, reshape(event_white, [3, P]));
+    %weight_mean         = obj.weightVector(pos, reshape(event_white, [3, P]));
     %fprintf('      relative error in sample mean: %g%%\n', ...
     %    100 * norm(mean(weight_paths,5)-weight_mean,'fro') / norm(weight_mean,'fro'));
 

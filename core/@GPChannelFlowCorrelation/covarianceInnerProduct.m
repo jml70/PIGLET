@@ -68,7 +68,7 @@ function R_dot_w = covarianceInnerProduct(obj, xp_ary, xq_ary, wq_ary, mrange, n
     for t0 = 1 : chunksize : T
         t1          = min(T, t0 + chunksize-1);
         chunk       = ceil(t0/chunksize);
-        weights     = obj.featureVector(xq, wq(:,:,t0:t1));
-        R_dot_w{1,1,chunk} = obj.evaluateFeatureAt(weights, xp);
+        weights     = obj.weightVector(xq, wq(:,:,t0:t1));
+        R_dot_w{1,1,chunk} = obj.evaluateWeightsAt(weights, xp);
     end
     R_dot_w     = cell2mat(R_dot_w);
