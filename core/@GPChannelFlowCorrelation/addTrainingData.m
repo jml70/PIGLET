@@ -93,7 +93,7 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     weight_paths        = reshape(weight_paths, n_spline, 3, n_k2, n_k3, n_paths);
 
     % generate a random sample of observations based on these weights
-    event_paths         = obj.evaluateFeatureAt(weight_paths, pos); % 3 x P
+    event_paths         = obj.evaluateWeightsAt(weight_paths, pos); % 3 x P
     event_paths         = reshape(event_paths, eventsize, n_paths);
     % add noise to observations
     event_paths         = event_paths + sqrt(obj.noiseVariance) * randn(eventsize, n_paths);
@@ -116,7 +116,7 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     t_noise             = tic;
     % this takes a sample of the realisations of the Gaussian process
     % and compares their values to the observations to infer the noise
-    event_interp        = obj.evaluateFeatureAt(weight_paths, pos);% 3,P,n_paths
+    event_interp        = obj.evaluateWeightsAt(weight_paths, pos);% 3,P,n_paths
     event_interp        = reshape(event_interp, eventsize, n_paths);
     event_noise         = event - event_interp;% eventsize x n_paths
     % noise statistics
@@ -183,7 +183,7 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     % check: does this correspond to the data at query points?
     %[x1m,x2m,x3m]=ndgrid(obj.x1vec,obj.x2vec,obj.x3vec);
     %query       = [x1m(:) x2m(:) x3m(:)]';
-    %ui_query    = obj.evaluateFeatureAt(weight_paths, query);
+    %ui_query    = obj.evaluateWeightsAt(weight_paths, query);
     %ui_query    = reshape(ui_query, [3 obj.n_x n_paths]);
     %ui_query    = permute(ui_query, [2 1 3 4 5]);
     %norm(ui_phys_paths(:,:,1:obj.n_x(2),1:obj.n_x(3),:) - ui_query,'fro')

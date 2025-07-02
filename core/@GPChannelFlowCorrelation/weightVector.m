@@ -3,7 +3,7 @@ function H_dot_PhiW = weightVector(obj, X, W)
     %
     % compute the inner product of the velocity covariance tensor
     % to find a feature vector which can be evaluated with
-    % evaluateFeatureAt(X*, W)
+    % evaluateWeightsAt(X*, W)
     arguments
         obj     (1,1)   GPChannelFlowCorrelation
         X       (3,:)   double

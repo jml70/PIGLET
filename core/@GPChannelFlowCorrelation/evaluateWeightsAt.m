@@ -30,7 +30,7 @@ function u_at_X = evaluateWeightsAt(obj, feature, X)
                 & max(d2) < eps(10*max(abs(obj.r2vec))) ...
                 & max(d3) < eps(10*max(abs(obj.r3vec)));
     if b_use_grid
-        u_at_X = obj.evaluateFeatureOnGrid(feature, X);
+        u_at_X = obj.evaluateWeightsOnGrid(feature, X);
         return;
     end
 
