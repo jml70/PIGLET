@@ -1,5 +1,5 @@
-function H_dot_PhiW = featureVector(obj, X, W)
-    % feat = featureVector(obj, X, W)
+function H_dot_PhiW = weightVector(obj, X, W)
+    % feat = weightVector(obj, X, W)
     %
     % compute the inner product of the velocity covariance tensor
     % to find a feature vector which can be evaluated with

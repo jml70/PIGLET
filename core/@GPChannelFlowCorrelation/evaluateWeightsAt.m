@@ -1,5 +1,5 @@
-function u_at_X = evaluateFeatureAt(obj, feature, X)
-    % evaluateFeatureAt(obj, feature, X)
+function u_at_X = evaluateWeightsAt(obj, feature, X)
+    % evaluateWeightsAt(obj, feature, X)
     %
     % evaluate the feature tensor at specified query points
     %

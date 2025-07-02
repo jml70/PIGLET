@@ -1,5 +1,5 @@
-function u_query = evaluateFeatureOnGrid(obj, feature, xquery)
-    % evaluateFeatureOnGrid(obj, feature, x1g, x2g, x3g)
+function u_query = evaluateWeightsOnGrid(obj, feature, xquery)
+    % evaluateWeightsOnGrid(obj, feature, x1g, x2g, x3g)
     %
     % evaluate the feature tensor at specified query points on Cartesian
     % grid

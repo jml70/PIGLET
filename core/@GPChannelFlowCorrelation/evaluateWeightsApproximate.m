@@ -1,5 +1,5 @@
-function u_at_X = evaluateFeatureApproximate(obj, feature, X)
-    % evaluateFeatureAt(obj, feature, X)
+function u_at_X = evaluateWeightsApproximate(obj, feature, X)
+    % evaluateWeightsApproximate(obj, feature, X)
     %
     % evaluate the feature tensor at specified query points
     % approximated using spline interpolation from a regular grid
