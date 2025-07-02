@@ -16,6 +16,7 @@ function Rij_grid = fit(obj, options)
         options.Solenoidal  (1,1)   logical = true % flag to apply solenoidal constraint
         options.Symmetry    (1,1)   logical = true % flag to apply mirror symmetry constraint
         options.NoSlip      (1,1)   logical = true % flag to apply wall boundary constraint
+        options.Regularise  (1,1)   logical = false % flag to use regularisation of energy
         options.MaxIter     (1,1)   {mustBeInteger,mustBeNonnegative} = 100 % maximum iterations for positive definite least squares minimisation
         options.PGTol       (1,1)   double = 1e-6 % tolerance for objective gradient convergence
         options.RhoSquare   (1,1)   logical = false % use square of weight parameter?
@@ -37,6 +38,10 @@ function Rij_grid = fit(obj, options)
     % this means Rij_train_four is no longer positive definite
     Rij_train_four  = Rij_train_four ./ reshape(obj.rho_train_x2, [1 1 1 1 obj.n_k2 1]);
     Rij_train_four  = Rij_train_four ./ reshape(obj.rho_train_x3, [1 1 1 1 1 obj.n_k3]);
+    % extract variance at x2=0,x3=0 of each velocity component
+    Rij0_train      = Rij_train_four(:,:,:,:,1);
+    Rij0_train      = reshape(Rij0_train, [3*n_spline 3*n_spline]);
+    Rij0_train_var  = diag(Rij0_train);
     % Fourier transform back
     Rij_train_four  = fft(fft(Rij_train_four,[],5),[],6);
     % reshape to (3*n_spline,3*n_spline,n_k2,n_k3)
@@ -102,6 +107,78 @@ function Rij_grid = fit(obj, options)
     [~,Rij_train_four]= lsqrdft2(Rij_train_four, Q_proj, rho_xxyz, options.MaxIter, options.PGTol);
     
     fprintf('took %0.1f seconds\n', toc);
+
+    %% apply POD filter to ensure consistent energy
+    % we re-weight the eigenvalues of all the POD modes to give a
+    % total signal energy consistent with the single point estimate of KE
+    target_ke       = sum(Rij0_train_var);
+    Rij0            = mean(real(Rij_train_four), [3 4]);% correlation plane at x2=x3=0
+    total_ke        = trace(Rij0);
+    excess_variance = max(0, total_ke - target_ke)/(3*n_spline);
+    fprintf('total  model energy = %g\n', total_ke);
+    fprintf('target model energy = %g\n', target_ke);
+    fprintf('excess variance     = %g\n', excess_variance);
+    fprintf('model noise         = %g\n', obj.noiseVariance);
+    
+    if excess_variance > 0 && options.Regularise
+        %% obtain eigenvalues
+        fprintf('model has excess energy. correcting eigenvalues:\n');
+        lambda0    = zeros(3*n_spline,n_k2,n_k3);
+        for ik = 1 : n_k2*n_k3
+            lambda0(:,ik) = eig(1/2*(Rij_train_four(:,:,ik) + Rij_train_four(:,:,ik)'));
+        end
+        % ensure eigenvalues are positive definite for this calculation
+        lambda0     = max(0, real(lambda0));% enforce positive definite condition if not already
+        lambda0     = lambda0/(n_k2*n_k3);% renormalise to account for fourier transform weight
+        total_ke_eig= sum(lambda0, 'all');
+        fprintf('energy from eigenvalues   = %g\n', total_ke_eig);
+        fprintf('error in energy           = %g\n', total_ke_eig - total_ke);
+
+        %% estimate noise level
+        objective   = @(N) sum(lambda0.^2./max(eps,lambda0+N), 'all') - target_ke;
+        noise0      = mean(lambda0,'all') * (1-target_ke/total_ke);
+        noise       = fsolve(objective, noise0);
+        if noise<0
+            warning('solver estimated negative noise: %g\n',noise);
+        end
+        noise       = max(0, noise);%ensure solution is positive
+        gain        = lambda0 ./ (lambda0 + noise);
+        filtered_ke = sum(gain.*lambda0,'all');
+        fprintf('noise level:  %g\n', noise);
+        fprintf('max eig:      %g\n', max(lambda0(:)));
+        fprintf('mean eig:     %g\n', mean(lambda0(:)));
+        fprintf('maximum gain: %g\n', max(gain(:)));
+        fprintf('minimum gain: %g\n', min(gain(:)));
+        fprintf('average gain: %g\n', mean(gain(:)));
+        fprintf('error in KE:  %6.3f%%\n', (filtered_ke-target_ke)/target_ke*100);
+
+        %% update eigenvalues
+        for ik = 1 : n_k2*n_k3
+            % we do not re-use lambda0 here because
+            % a) we do not need to
+            % b) the ordering might change if there is numerical instability in eig
+            [Phi,lam]= eig(1/2*(Rij_train_four(:,:,ik) + Rij_train_four(:,:,ik)'));
+            lam     = max(0,real(diag(lam)));
+            lam     = lam.^2 ./ max(eps, lam + noise*n_k2*n_k3);
+            Rij_train_four(:,:,ik) = Phi * diag(lam) * Phi';
+        end
+
+        %% obtain eigenvalues
+        fprintf('checking solution with corrected eigenvalues:\n');
+        lambda0    = zeros(3*n_spline,n_k2,n_k3);
+        for ik = 1 : n_k2*n_k3
+            lambda0(:,ik) = eig(1/2*(Rij_train_four(:,:,ik) + Rij_train_four(:,:,ik)'));
+        end
+        lambda0     = max(0, real(lambda0));% enforce positive definite condition if not already
+        lambda0     = lambda0/(n_k2*n_k3);% renormalise to account for fourier transform weight
+        % ensure eigenvalues are positive definite for this calculation
+        total_ke_eig= sum(lambda0, 'all');
+        fprintf('energy from eigenvalues   = %g\n', total_ke_eig);
+        fprintf('error in energy           = %g\n', total_ke_eig - target_ke);
+
+        %% increase noise variance to account for filter
+        obj.noiseVariance = obj.noiseVariance + excess_variance;
+    end
     
     %% ensure mirror symmetry in plane x3=0
     % under the mirror symmetry transformation in x3=0
