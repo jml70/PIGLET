@@ -16,7 +16,7 @@ function [L,M,Q,U0] = generate_OSSQ_operators(obj, ky, kz, x1, DM, nufun)
     %   Sean Symon?
     %   John Lawson
     arguments
-        obj   (1,1)     ChannelFlowCorrelation
+        obj   (1,1)     GPChannelFlowCorrelation
         ky    (1,1)
         kz    (1,1)
         x1    (1,:)
@@ -36,6 +36,9 @@ function [L,M,Q,U0] = generate_OSSQ_operators(obj, ky, kz, x1, DM, nufun)
     % mean velocity profile, assumed symmetric around x2=0
     [~,U0] = obj.reynolds([-1;0;0]*abs(x1(:).'), zeros(3,length(x1)));
     U0      = U0(2,:).';% streamwise velocity component
+    % normalise by friction velocity
+    %utau=6.3980e-2;
+    %U0      = U0/utau;
     U0y     = DM(:,:,1)*U0;
     U0yy    = DM(:,:,2)*U0;
     

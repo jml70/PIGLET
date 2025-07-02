@@ -137,6 +137,30 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     fprintf('      estimated SNR:      %.1f dB\n', 10*log10(event_SNR));
     fprintf('      took %0.3fs\n', toc(t_noise));
 
+    %% add un-masked realisations 
+    %{
+    t_add               = tic;
+    fprintf('   adding %d unmasked realisations to sample... ', n_paths);
+    
+    % first, reshape and change to (n_paths,n_x1*3,n_x2,n_x3) ordering
+    weight_paths        = reshape(weight_paths, 3*n_spline, n_k2, n_k3, n_paths);
+    weight_paths        = permute(weight_paths, [4 1 2 3]);
+    % then evaluate average outer product for each wavenumber
+    Rij_train           = pagemtimes(weight_paths, 'ctranspose', weight_paths, 'none') / n_paths;
+    Rij_train           = conj(Rij_train);% fix conjugate error
+    %compensate for Fourier normalisation
+    Rij_train           = Rij_train/(n_k2*n_k3);
+    % ensure sample covariance is exactly Hermitian
+    Rij_train           = 1/2*(Rij_train + pagectranspose(Rij_train));
+    % reshape to match model
+    Rij_train           = reshape(Rij_train, [n_spline 3 n_spline 3 n_k2 n_k3]);
+
+    obj.Rij_train_four  = obj.Rij_train_four + Rij_train;
+    obj.n_train_hyper   = obj.n_train_hyper + 1;
+    fprintf(' took %0.3fs\n', toc(t_add));
+    return;
+    %}
+
     %% evaluate on uniform grid 
     fprintf('   adding %d masked realisations to sample... ', n_paths);
     t_add       = tic;

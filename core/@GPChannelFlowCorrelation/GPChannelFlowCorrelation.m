@@ -115,7 +115,7 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         %% covariance tensor
         
         %% assign correlation function from reference data
-        updateHyper(obj, options);
+        %Rij_grid = updateHyper(obj, options);
     end
 
 end
