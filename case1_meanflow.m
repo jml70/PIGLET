@@ -4,11 +4,11 @@
 % 
 
 mean_file   = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
-src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_010';
-src_pat     = '%s/s%04d-cv50.mat';
+src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TP\DA_CASE01_TP_ppp_0_050';
+src_pat     = '%s/s%04d-cv10.mat';
 dst_pat     = src_pat;
 
-tstep_range = 0:48;
+tstep_range = 0;
 n_bins      = 25;
 h           = 0.1; % half height, m
 U_bulk_ref  = 0.2; % bulk velocity, reference value, m/s

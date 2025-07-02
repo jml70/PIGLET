@@ -3,7 +3,7 @@
 addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
-src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_010';
+src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_050';
 correl_pat          = '%s/GPModel.mat';
 r_cut               = 0.1;% cutoff length-scale for fit
 initial_guess       = 'lsq';
@@ -86,11 +86,12 @@ figure(2);
 clf;
 loglog(kappa * eta_ref, E11, 'kx', 'DisplayName', 'ML Fit')
 hold on;
-loglog(kappa * eta_ref, kappa.^(-5/3), 'k--', 'DisplayName', '$\kappa^{-5/3}$')
+loglog(kappa * eta_ref, 2*kappa.^(-5/3), 'k--', 'DisplayName', '$\kappa^{-5/3}$')
 xlabel('$\kappa \eta$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$E_{11}$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
 axis tight;
+ylim([1e-6 1e-3]);
 
 %% plot the correlation functions
 figure(1);
@@ -112,7 +113,7 @@ ylabel('$R_{LL}/u''^2, R_{NN}/u''^2$', 'interpreter', 'latex', 'fontsize', font_
 set(legend,'interpreter','latex','fontsize',font_size,'location','southwest','numcolumns',2);
 set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');
 hold on;
-set(gca,'xscale','log')
+%set(gca,'xscale','log')
 
 return;
 

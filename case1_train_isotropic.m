@@ -4,11 +4,11 @@ makepath;
 addpath([pwd '/../misc']);
 
 %% input parameters
-src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_010';
-src_pat             = '%s/s%04d-fluctuation.mat';
+src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_050';
+src_pat             = '%s/s%04d.mat';
 correl_pat          = '%s/GPModel.mat';
 
-tstep_range         = 0:1:48;
+tstep_range         = 2 : 5 : 48;
 
 b_debug_plot        = true && ~isunix;
 font_size           = 24;
@@ -44,7 +44,7 @@ rvec                = 1/2*(r_edges(1:end-1)+r_edges(2:end));
 n_r                 = length(rvec);
 
 % coordinate axis for two-point correlation
-kmax                = 2*pi/dx1;               % largest wavenumber
+kmax                = pi/dx1;               % largest wavenumber
 kmin                = 2*pi / (2*box_size);    % smallest wavenumber, largest wavelength
 n_k                 = kmax/kmin;
 kvec                = (0:n_k-1).'/(n_k-1) * kmax;

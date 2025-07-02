@@ -3,14 +3,14 @@
 % assimilation challenge CASE01
 
 %% input
-src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_010';
-src_pat     = '%s/DA_CASE01_TR_ppp_0_010_PartFile_%04d.dat';
-dst_pat     = '%s/s%04d-cv50.mat';
+src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TP\DA_CASE01_TP_ppp_0_050';
+src_pat     = '%s/DA_CASE01_TP_ppp_0_050_PartFile_%04d.dat';
+dst_pat     = '%s/s%04d-cv10.mat';
 delta_t     = 5.916e-3;% time step for two pulse and TR cases
-tstep_range = 0:49;
+tstep_range = 0:1;
 h           = 0.100; % duct size, m
 font_size   = 20;
-f_crossval  = 0.5;  % retain this fraction of the dataset for cross validation
+f_crossval  = 0.1;  % retain this fraction of the dataset for cross validation
 
 % define the grid 
 % The results need to be prescribed on a Cartesian grid with constant spacing of 1 mm in each direction. The following ranges are requested:

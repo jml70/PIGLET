@@ -6,21 +6,40 @@ makepath;
 
 %% input parameters
 if isunix
-    src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_001/';
+    src_dir     = '/scratch/jml1g18/DAChallenge/DA_CASE01/';
 else
-    src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_001/';
+    src_dir     = 'L:\DAChallenge\DA_CASE01\';
 end
-input_pat       = '%s/s%04d-cv10.mat';
-recon_pat       = '%s/s%04d-cv10.mat';
-correl_pat      = '%s/../DA_CASE01_TR_ppp_0_010/GPModel.mat';
+dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_001';
+input_pat       = '%s/%s/s%04d-cv10.mat';
+recon_pat       = '%s/%s/s%04d-cv10-approx.mat';
+correl_pat      = '%s/%s/../../DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/GPModel.mat';
 
 font_size       = 20;
 
+n_max_iter      = 10;       % max iterations for approximate solver
+approximate     = true;     % use approximate algorithm?
 checkoutput     = false;     % check output exists before processing
 uncertainty     = false;    % evaluate kriging uncertainty
-cokriging       = false;    % enable co-kriging with vorticity transport eqn
-tstep_range     = 0:48;
-slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
+tstep_range     = 0;%0:48;
+
+%% load slurm vars for cluster
+slurm_task_id   = str2double(getenv('SLURM_ARRAY_TASK_ID'));
+slurm_n_tasks   = str2double(getenv('SLURM_ARRAY_N_TASKS'));
+if ~isempty(getenv('DATASET'))
+    dset        = getenv('DATASET');
+end
+
+if ~isnan(slurm_n_tasks) && ~isnan(slurm_task_id)
+    n_per_task  = ceil(length(tstep_range) / slurm_n_tasks);
+    task0       = (slurm_task_id-1)*n_per_task + 1;
+    task1       = min(task0 + n_per_task - 1, length(tstep_range));
+    tstep_range = tstep_range(1,task0:task1);
+
+    fprintf('SLURM job %d of %d\n', slurm_task_id, slurm_n_tasks);
+    fprintf('dataset: %s\n', dset);
+    disp(tstep_range);
+end
 
 %% start parallel pool
 pool            = gcp('nocreate');
@@ -29,16 +48,21 @@ if isempty(pool)
 end
 
 %% load correlation from file
-correl_file     = sprintf(correl_pat, src_dir);
+correl_file     = sprintf(correl_pat, src_dir, dset);
 fprintf('loading twopoint correlation from %s\n', correl_file);
 fs              = load(correl_file);
 correlation     = fs.correlation;
 clear fs;
 
+%% build DFT model          
+if approximate
+    correlation.buildDFT();
+end
+
 %% iterate over timestep and subdomain
 for tstep = tstep_range
     %% load input
-    input_file      = sprintf(input_pat, src_dir, tstep);
+    input_file      = sprintf(input_pat, src_dir, dset, tstep);
     fprintf('t=%4d\n', tstep);
     fprintf('   loading particle cloud: %s\n', input_file);
     ds              = load(input_file);
@@ -58,13 +82,19 @@ for tstep = tstep_range
     acc             = {};
 
     fprintf('   kriging reconstruction:\n');
-    t_interp            = tic;
-    recon               = correlation.interpolate(ximat, pos, vel, acc, 1, 1, 'Uncertainty', uncertainty);
-    ds.ui_recon         = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
-    ds.ui_uncertainty   = permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
+    t_interp        = tic;
+    if approximate
+        recon       = correlation.interpolateDFT(ximat, pos{1}, vel{1}, ...
+            'max_iter', n_max_iter);
+    else
+        recon       = correlation.interpolate(ximat, pos, vel, acc, 1, 1, 'Uncertainty', uncertainty);
+    end
+    ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
+    ds.ui_uncertainty= permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
     fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
     
     %% interpolate mean flow from reference
+    fprintf('   rms fluctuation: %6.5f %6.5f %6.5f m/s\n', rms(ds.ui_recon,1:3))
     % add mean flow back
     Ui_mean             = zeros(size(ds.ui_recon));
     [x2ref,x3ref]       = ndgrid(ds.x2ref, ds.x3ref);
@@ -74,7 +104,7 @@ for tstep = tstep_range
     ds.ui_recon         = Ui_mean + ds.ui_recon;
     
     %% save reconstruction to file
-    recon_file      = sprintf(recon_pat, src_dir, tstep);
+    recon_file      = sprintf(recon_pat, src_dir, dset, tstep);
     fprintf('   saving reconstruction to %s\n', recon_file);
     recon_dir       = fileparts(recon_file);
     if exist(recon_dir, 'dir') == 0
