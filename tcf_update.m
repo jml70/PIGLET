@@ -14,7 +14,7 @@ if isunix
 else
     src_dir     = 'L:\shenfun\Re180\';
 end
-dset            = 'downsample32x/noise1/72u';
+dset            = 'downsample32x/noise1/360nonuniform';
 if ~isempty(getenv('DATASET'))
     dset        = getenv('DATASET');
 end
@@ -32,7 +32,8 @@ epoch           = -1;           % index of epoch, or -1 to use latest
 b_noslip        = true;     % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
 b_symmetry      = true;     % enforce symmetry?
-n_max_iter      = 750;      % number of iterations to enforce positive definite condition (0 to disable)
+b_regularise    = false;    % use energy regularisation to keep energy consistent with one point estimator
+n_max_iter      = 1000;     % number of iterations to enforce positive definite condition (0 to disable)
 pgtol           = 1e-8;     % tolerance on objective function gradient
 b_save          = true;     % save to file after?
 b_rho_square    = false;    % use squared weight term?
@@ -148,7 +149,16 @@ Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
     'NoSlip', b_noslip, ...
     'MaxIter', n_max_iter, ...
     'PGTol', pgtol, ...
+    'Regularise', b_regularise, ...
     'RhoSquare', b_rho_square);
+
+%{
+correlation.Rij_train_four=conj(correlation.Rij_train_four);
+Rij_grid        = correlation.updateHyper(...
+    'Solenoidal',b_solenoidal, ...
+    'NoSlip',b_noslip,...
+    'Symmetry',b_symmetry);
+%}
 
 %% save to file
 % create model corresponding to the next epoch
@@ -173,6 +183,7 @@ fs.training.b_solenoidal    = b_solenoidal;
 fs.training.b_symmetry      = b_symmetry;
 fs.training.b_noslip        = b_noslip;
 fs.training.b_rho_square    = b_rho_square;
+fs.training.b_regularise    = b_regularise;
 fprintf('saving to %s\n', correl_out);
 if b_save
     save(correl_out, '-struct', 'fs', '-v7.3');
