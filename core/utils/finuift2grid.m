@@ -65,7 +65,7 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
 
     %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
     opts    = struct('modeord', 0, ...
-        'nthreads', feature('numcores'));
+        'nthreads', feature('numcores')*(1+ispc));
     f       = finufft2d2(x(:,1), x(:,2), +1, tol, DFT, opts);
 
     %% ensure real output
