@@ -76,17 +76,26 @@ function [J, Yhat] = lsqrdft2(Y, C, rho, posdef, pgtol)
         pq          = pqpairs(m,1);
         [Phi,lam]   = eig(J(:,:,pq));
         lam         = max(0, real(diag(lam)));
+        maxeig      = max(lam);
         % order 
         [lam,ord]   = sort(lam, 'descend');
         Phi         = Phi(:, ord);
         Jpos        = Phi * diag(lam) * Phi';
-        % ensure diagonal is real
-        Jpos        = Jpos - diag(1i*imag(diag(Jpos)));
+        % ensure J is Hermitian
+        Jpos        = 1/2*(Jpos+Jpos');
         % compute Cholesky factor J=L*L'
-        [L,D]       = ldl(Jpos);
-        D           = max(0, real(diag(D)));
-        L           = L*diag(sqrt(D));
+        % if cholesky fails, add a small nugget on diagonal and try again
+        [L,p]       = chol(Jpos,'lower');
+        while p ~= 0
+            Jpos    = Jpos + eye(size(Jpos))*maxeig*1e-10;% gives condition number of ~10^10
+            [L,p]   = chol(Jpos,'lower');
+        end
         X0(:,:,m)   = real(L) + imag(L).';
+        % this occasionally fails because LDL returns decomposition of permuted J
+        %[L,D]       = ldl(Jpos);
+        %D           = max(0, real(diag(D)));
+        %L           = L*diag(sqrt(D));
+        %X0(:,:,m)   = real(L) + imag(L).';
     end
     clear J;
     %% solve minimisation problem with Lagrange multiplier constraint

@@ -12,5 +12,8 @@ function nuT = CessEddyViscosity(z, h, Re_tau, A, kappa)
     end
     z   = z/h;% normalise coordinate
     %nuT = 1/2 + 1/2 * sqrt(1 + kappa^2*Re_tau^2/9 * (2*z-z.^2).^2 .* (3-4*z+z.^2).^2 .* (1 - exp(-Re_tau*z/A)).^2 );
-    nuT = 1/2 + 1/2*sqrt(1 + 1*( (1/3)*kappa*Re_tau*(1 - z.^2).*(1 + 2*z.^2).*(1 - exp(-(1 - abs(z))*Re_tau/A)) ).^2 );
+    %nuT = 1/2 + 1/2*sqrt(1 + 1*( (1/3)*kappa*Re_tau*(1 - z.^2).*(1 + 2*z.^2).*(1 - exp(-(1 - abs(z))*Re_tau/A)) ).^2 );
+
+    % Reynolds-Tiederman eddy viscosity 
+    nuT = 0.5*( (1 + 1*( (1/3)*kappa*Re_tau*(1 - z.^2).*(1 + 2*z.^2).*(1 - exp(-(1 - abs(z))*Re_tau/A)) ).^2 ).^(1/2))+0.5;
 end
