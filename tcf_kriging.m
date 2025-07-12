@@ -16,19 +16,21 @@ input_pat       = '%s/%s/../../t%06d/s%04d-noise1.mat';
 % recon_pat       = '%s/%s/noise1/360/epoch%d/../reference/t%06d/s%04d-v4.mat';
 correl_pat      = '%s/%s/epoch%d/GPModel.mat';
 update_pat      = '%s/%s/epoch%d/GPModel-t%06d-s%04d.mat';
-recon_pat       = '%s/%s/epoch%d/t%06d/s%04d.mat';
+recon_pat       = '%s/%s/epoch%d/t%06d/s%04d-bfgs.mat';
 
-epoch           = -1;                % training epoch
-dset            = 'downsample8x/noise1/360u';
+epoch           = 5;                % training epoch
+dset            = 'downsample2x/noise1/360u';
 
 font_size       = 20;
 
-approximate     = false;            % use approximate
-training        = true;             % update training data?
+approximate     = true;             % use approximate
+maxpart         = 5000;             % number of particles for approx first guess
+maxiter         = 500;              % number of iterations for approx solution
+training        = false;             % update training data?
 uncertainty     = false;            % evaluate kriging uncertainty
-trecon          = [];%               % timesteps to perform reconstructions for; if not set or empty, is loaded from model
-subdomain_range = 1:72;             % range of datasets to process
-b_cache_correlation= false;         % if available, use previously loaded correlation object
+trecon          = 50e3;%50e3:2500:60e3;   % timesteps to perform reconstructions for; if not set or empty, is loaded from model
+subdomain_range = 1;%:72;             % range of datasets to process
+b_cache_correlation= true;         % if available, use previously loaded correlation object
 
 %% load parameters from environment variables
 if ~isempty(getenv('SLURM_ARRAY_TASK_ID'))
@@ -119,10 +121,10 @@ for tstep = trecon
 
         %% define grid for reconstruction
         % use x1 grid defined by correlation object
-        ds.x1vec        = correlation.x1vec;
-        ds.x2vec        = correlation.x2vec;
-        ds.x3vec        = correlation.x3vec;
-        %ds.x1vec        = linspace(-1,0,length(correlation.x1vec));
+        %ds.x1vec        = correlation.x1vec;
+        ds.x2vec        = ds.x2ref;
+        ds.x3vec        = ds.x3ref;
+        ds.x1vec        = linspace(-1,0,length(correlation.x1vec));
         %ds.x2vec        = ds.x2ref;
         %ds.x3vec        = ds.x3ref;
         [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
@@ -133,7 +135,9 @@ for tstep = trecon
         fprintf('   kriging reconstruction:\n');
         t_interp = tic;
         if approximate
-            recon           = correlation.interpolateApprox(ximat, ds.xp, ds.up, 1, 1);
+            recon           = correlation.interpolateDFT(ximat, ...
+                ds.xp{1}, ds.up{1}, nan*ds.xp{1}, ...
+                'Pmax', maxpart, 'max_iter', maxiter);
         else
             recon           = correlation.interpolate(ximat, ds.xp, ds.up, {}, 1, 1, ...
                 'Uncertainty', uncertainty, 'UpdateTraining', training);
