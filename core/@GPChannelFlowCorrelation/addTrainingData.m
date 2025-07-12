@@ -55,24 +55,11 @@ function addTrainingData(obj, pos, vel, K, K_noise, K_U, K_S)
     event_white         = K_inv * event;
 
     %% pre-compute matrix square root
-    if isempty(obj.Rij_four_sqrt)
-        t_sqrt=tic;
-        fprintf('      pre-computing covariance kernel ... ');
-        Hk_sqrt             = zeros(3*n_spline,3*n_spline, n_k2, n_k3);
-        for ik2 = 1 : obj.n_k2
-            for ik3 = 1 : obj.n_k3
-                H0          = reshape(obj.Rij_four(:,:,:,:,ik2,ik3), 3*n_spline, 3*n_spline);
-                H0          = 1/2*(H0+H0') * n_k2 * n_k3;% compensate for normalisation, and ensure Hermitian
-                [Q,D]       = eig(H0);
-                rootD       = sqrt(max(0, diag(D)));% ensure positive and real
-                Hk_sqrt(:,:,ik2,ik3) = Q*diag(rootD)*Q';
-            end
-        end
-        obj.Rij_four_sqrt   = Hk_sqrt;
-        clear Hk_sqrt;
-        fprintf('took %0.3fs\n', toc(t_sqrt));
-    end
-
+    fprintf('      pre-computing covariance kernel ... ');
+    t_sqrt=tic;
+    obj.updateKernelStandardDeviation('ForceUpdate', false);
+    fprintf('took %0.3fs\n', toc(t_sqrt));
+    
     %% generate realisations of process on conditional paths
     % we use the Matheron update rule from Wilson (2021) to generate a set
     % of realisations of the flow field which are consistent with the

@@ -1,13 +1,14 @@
-function H_dot_PhiW = weightVector(obj, X, W)
+function H_dot_PhiW = weightVector(obj, X, W, options)
     % feat = weightVector(obj, X, W)
     %
     % compute the inner product of the velocity covariance tensor
-    % to find a feature vector which can be evaluated with
+    % to find a weight vector which can be evaluated with
     % evaluateWeightsAt(X*, W)
     arguments
         obj     (1,1)   GPChannelFlowCorrelation
         X       (3,:)   double
         W       (3,:,:) double
+        options.Normalised (1,1) logical = false
     end
     
     %% sanity checking
@@ -52,15 +53,25 @@ function H_dot_PhiW = weightVector(obj, X, W)
     end
 
     %% evaluate inner product with Fourier coefficients
-    % reshape from (n_spline,3,n_spline,3,n_k2,n_k3)
-    % to           (3*n_spline,3*n_spline,n_k2,n_k3)
-    H_k         = reshape(obj.Rij_four, [3*n_spline 3*n_spline obj.n_k2 obj.n_k3]);
     % reorder to (3*n_spline,T,n_k2,n_k3)
     PhiW_ft     = permute(PhiW_ft, [4 3 1 2]);
-    H_dot_PhiW  = pagemtimes(H_k, PhiW_ft);
-    clear H_k;
+    if options.Normalised
+        % returns a normalised output
+        obj.updateKernelStandardDeviation('ForceUpdate',false);
+        H_dot_PhiW  = pagemtimes(obj.Rij_four_sqrt, PhiW_ft);
+        % account for DFT normalisation in definition of obj.Rij_four_sqrt
+        H_dot_PhiW  = H_dot_PhiW / (obj.n_k2*obj.n_k3);
+    else
+        % reshape from (n_spline,3,n_spline,3,n_k2,n_k3)
+        % to           (3*n_spline,3*n_spline,n_k2,n_k3)
+        H_k         = reshape(obj.Rij_four, [3*n_spline 3*n_spline obj.n_k2 obj.n_k3]);
+        H_dot_PhiW  = pagemtimes(H_k, PhiW_ft);
+        clear H_k;
+    end
     % reshape to n_spline,3,n_k2,n_k3,T feature tensor
     H_dot_PhiW  = reshape(H_dot_PhiW, n_spline, 3, T, obj.n_k2, obj.n_k3);
     H_dot_PhiW  = permute(H_dot_PhiW, [1 2 4 5 3]);
+    % ensure that the DC mode is real
+    H_dot_PhiW(:,:,1,1,:) = real(H_dot_PhiW(:,:,1,1,:));
 end
 
