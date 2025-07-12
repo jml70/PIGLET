@@ -180,6 +180,14 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     fprintf('      |EE| = %g\n', norm(EE, 'fro'));
     fprintf('      took %0.1f s\n', toc);
 
+    %% attempt cholesky decomposition
+    tic;
+    [L,cholesky_pivot] = chol(EE);
+    fprintf('cholesky decomposition took %0.2f s\n', toc);
+    if cholesky_pivot ~= 0
+        warning('cholesky decomposition failed at pivot %d of %d', cholesky_pivot, eventsize);
+    end
+
     %% ensure positive definite condition
     fprintf('   solving for eigenvalues...\n');% ensure symmetric correlation matrix
     tic;
@@ -199,12 +207,21 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
 
     %% evaluate whitened event
     tic;    
-    % truncate modes
-    energy_frac     = 0.9999;% aim to recover 99.99% of signal energy
-    n_modes         = find(cumsum(EE_eigs)>trEE*energy_frac, 1, 'first');
-    if isempty(n_modes)
-        n_modes     = eventsize;
+    
+    if true%cholesky_pivot ~= 0
+        % matrix is not definite, truncate to retain only 99.99% of signal
+        % energy
+        energy_frac     = 0.9999;% aim to recover 99.99% of signal energy
+        n_modes         = find(cumsum(EE_eigs)>trEE*energy_frac, 1, 'first');
+        if isempty(n_modes)
+            n_modes     = eventsize;
+        end
+    else
+        % matrix is definite, do not truncate modes
+        energy_frac     = 1;
+        n_modes         = eventsize;
     end
+    
     EE_total_energy     = sum(EE_eigs);% represents energy of underlying signal
     EE_truncated_energy = sum(EE_eigs(1:n_modes));% represents energy contained in truncated signal
     EE_norm             = sum(EE_eigs.^2);% frobenius norm of EE
@@ -299,7 +316,6 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     out.velocity        = uquery;
 
     %% optionally evaluate uncertainty
-    %{
     if ~options.Uncertainty
         return;
     end
@@ -325,9 +341,9 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
 
     fprintf('took %0.1f s\n', toc(t_uncert));
     out.uncertainty = u_var;
-    %}
 
     %% optionally evaluate uncertainty
+    %{
     if ~options.Uncertainty
         return;
     end
@@ -345,7 +361,7 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     % variance, according to model, which tends to underestimate
     u_var_query     = obj.variance(query); % 3 x Q
     
-    parfor chunk = 1 : length(qstart)
+    for chunk = 1 : length(qstart)
         tic;
         % see Cressie & Johannesson 2008 Fixed Rank Kriging for
         % very large spatial datasets, equation 2.10
@@ -365,7 +381,8 @@ function out = interpolate(obj, query, pos, vel, acc, m, n, options)
     u_var           = cell2mat(u_var_ary);
     fprintf('took %0.1f s\n', toc);
     out.uncertainty = u_var;
-    
+    %}
+
     %% optionally reconstruct velocity gradient 
     if ~options.VGT
         return
