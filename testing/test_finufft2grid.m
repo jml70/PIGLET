@@ -3,11 +3,12 @@
 cd('..'); makepath; cd('testing');
 
 %% inpt parameters
-n_pts   = 1e2;
+n_pts   = 1e4;
 n_grid  = [65 33];
 domain  = [2 pi];
-n_trans = 64;
-n_repeat = 16;
+n_trans = 16;
+n_repeat = 10;
+useGPU   = true;
 setenv('OMP_NUM_THREADS','8');
 
 %% generate input data
@@ -32,7 +33,7 @@ fprintf('%0.3f ms / eval\n', 1e3*t_cmcl/n_repeat);
 fprintf('finufft2grid:    ');
 tic;
 for n=1:n_repeat
-    [f_dft, kx, ky] = finufft2grid(f, x, n_grid, domain);
+    [f_dft, kx, ky] = finufft2grid(f, x, n_grid, domain, 'UseGPU', useGPU);
 end
 t_flatiron = toc;
 fprintf('%0.3f ms / eval\n', 1e3*t_flatiron/n_repeat);

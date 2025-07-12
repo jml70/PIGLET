@@ -1,4 +1,4 @@
-function f = finuift2grid(kx, ky, DFT, x, tol)
+function f = finuift2grid(kx, ky, DFT, x, tol, options)
     % evaluate inverse fourier transform of f(kx,ky)
     % sampled on the uniform wavenumber grid grid (kx,ky)
     % at locations (x(j,1), x(j,2))
@@ -20,9 +20,10 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
     arguments
         kx      (1,:)
         ky      (1,:)
-        DFT     (:,:,:) double
-        x       (:,2)   double
-        tol     (1,1)   double {mustBePositive} = 1e-12
+        DFT     (:,:,:) 
+        x       (:,2)   
+        tol     (1,1)   {mustBePositive} = 1e-12
+        options.UseGPU (1,1) logical = false% gpuDeviceCount()>0
     end
     n_pts   = size(x, 1);
     n_trans = size(DFT,3);
@@ -32,6 +33,13 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
     assert(length(ky) == size(DFT,2), 'wavenumber vector must match second dimension');
     assert(mod(n_kx,2)==1,'cannot cope with even size');
     assert(mod(n_ky,2)==1,'cannot cope with even size');
+
+    %% convert to same type as position x
+    precision   = class(x);
+    kx          = cast(kx, precision);
+    ky          = cast(ky, precision);
+    DFT         = cast(DFT, precision);
+    tol         = cast(tol, precision);
 
     %% ensure inputs are full
     % sparse arrays cause problems for nufft* lib
@@ -66,7 +74,14 @@ function f = finuift2grid(kx, ky, DFT, x, tol)
     %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
     opts    = struct('modeord', 0, ...
         'nthreads', feature('numcores')*(1+ispc));
-    f       = finufft2d2(x(:,1), x(:,2), +1, tol, DFT, opts);
+    if options.UseGPU
+        x    = gpuArray(x);
+        DFT  = gpuArray(DFT);
+        f    = cufinufft2d2(x(:,1), x(:,2), +1, tol, DFT, opts);
+        f    = gather(f);
+    else
+        f    = finufft2d2(x(:,1), x(:,2), +1, tol, DFT, opts);
+    end
 
     %% ensure real output
     f       = real(f);

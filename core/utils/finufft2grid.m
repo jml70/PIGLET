@@ -1,4 +1,4 @@
-function [dft, kx, ky] = nufft2grid(f, x, n_x, domain, tol)
+function [dft, kx, ky] = finufft2grid(f, x, n_x, domain, tol, options)
     % 2D nonuniform FFT of
     %   f(x(:,1), x(:,2))
     % on uniform wavenumber grid grid
@@ -14,7 +14,8 @@ function [dft, kx, ky] = nufft2grid(f, x, n_x, domain, tol)
         x       (:,2)   double
         n_x     (1,2)   double
         domain  (1,2)   double = [2*pi, 2*pi]
-        tol     (1,1)   double {mustBePositive} = 1e-12
+        tol     (1,1)   double {mustBePositive} = 1e-10
+        options.UseGPU (1,1) logical = false%gpuDeviceCount()>0
     end
     n_pts   = size(x, 1);
     assert(size(f,1) == n_pts, 'number of elements of f must match size(x,1)')
@@ -44,7 +45,14 @@ function [dft, kx, ky] = nufft2grid(f, x, n_x, domain, tol)
     %       for -ms/2 <= k1 <= (ms-1)/2,  -mt/2 <= k2 <= (mt-1)/2.
     opts    = struct('modeord', 0, ...
         'nthreads', feature('numcores')*(1+ispc));
-    dft     = finufft2d1(x(:,1), x(:,2), f, -1, tol, n_x(1), n_x(2), opts);
+    if options.UseGPU
+        x       = gpuArray(x);
+        f       = gpuArray(f);
+        dft     = cufinufft2d1(x(:,1), x(:,2), f, -1, tol, n_x(1), n_x(2), opts);
+        dft     = gather(dft);
+    else
+        dft     = finufft2d1(x(:,1), x(:,2), f, -1, tol, n_x(1), n_x(2), opts);
+    end
     % reshape to nx(1) x nx(2) array
     dft     = reshape(dft, [n_x n_trans]);
     % correct for alternating sign

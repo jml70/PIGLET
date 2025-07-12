@@ -6,16 +6,23 @@ function f = nuift2grid(kx, ky, DFT, x, tol, useMATLAB)
     %   kx = ifftshift(-n_k(1)/2 : floor(n_k(1)-1)/2) * 2*pi/domain(1)
     %   ky = ifftshift(-n_k(2)/2 : floor(n_k(2)-1)/2) * 2*pi/domain(2)
     arguments
-        kx      (1,:)
-        ky      (1,:)
-        DFT     (:,:)   double
-        x       (:,2)   double
-        tol     (1,1)   double {mustBePositive} =    eps
+        kx      (1,:) double
+        ky      (1,:) double
+        DFT     (:,:) double
+        x       (:,2) double
+        tol     (1,1) double {mustBePositive} =    eps
         useMATLAB (1,1) logical = false
     end
     n_pts   = size(x, 1);
     assert(length(kx) == size(DFT,1), 'wavenumber vector must match first dimension');
     assert(length(ky) == size(DFT,2), 'wavenumber vector must match second dimension');
+
+    %% convert to same type as position x
+    precision   = class(x);
+    kx          = cast(kx, precision);
+    ky          = cast(ky, precision);
+    DFT         = cast(DFT, precision);
+    tol         = cast(tol, precision);
 
     %% check whether it is possible to use CMCL nufft routine
     % force to use MATLAB if CMCL nufft routine is not present

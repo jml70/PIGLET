@@ -1,14 +1,20 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test interpolation of periodic data using nonuniform inverse Fourier
 % transform nuift2grid
-
+cd ..
+makepath
+cd testing
 %% input
 N       = [65 33];
 ksize   = [7 7];
 sigma   = 3;
 domain  = [2.8 3.6];
-n_pts   = 1e4;
-n_trans = 10; % number of separate inverse transforms
+n_pts   = 10e3;
+n_trans = 65; % number of separate inverse transforms
+n_repeat= 100;
+useGPU  = true;
+useSingle=false;
+tol     = 1e-6;
 
 %% create grid
 x1vec   = (0:N(1)-1)/N(1) * domain(1);
@@ -47,21 +53,49 @@ f_nd    = f .* reshape(1:n_trans, 1, 1, []);
 f_interp_nd= f_interp .* (1:n_trans);
 DFT     = fft2(f);
 DFT_nd  = fft(fft(f_nd, [], 1), [], 2);
+
+% change precision
+if useSingle
+    DFT=single(DFT);
+    DFT_nd=single(DFT_nd);
+    f_nd=single(f_nd);
+    f_interp_nd=single(f_interp_nd);
+    x_interp=single(x_interp);
+    k1vec=single(k1vec);
+    k2vec=single(k2vec);
+end
+
 tic;
-f_idft  = finuift2grid(k1vec, k2vec, DFT, x_interp);
-t_idft  = toc;
+for n = 1 : n_repeat
+    f_idft  = finuift2grid(k1vec, k2vec, DFT, x_interp, tol, 'UseGPU', useGPU);
+end
+t_idft  = toc/n_repeat;
 f_reg   = reshape(finuift2grid(k1vec, k2vec, DFT, [x1m(:) x2m(:)]), size(x1m));
 fprintf('finuift2 took %0.3f seconds\n', t_idft);
 
 tic;
-f_idft2 = finuift2grid(k1vec, k2vec, DFT_nd, x_interp);
-t_idft2 = toc;
+for n = 1 : n_repeat
+    f_idft2 = finuift2grid(k1vec, k2vec, DFT_nd, x_interp, tol, 'UseGPU', useGPU);
+end
+t_idft2 = toc/n_repeat;
 fprintf('finuift2 x %d took %0.3f seconds, %0.2fx speedup\n', n_trans, t_idft2, t_idft*n_trans/t_idft2);
 
 tic;
-f_cmcl  = nuift2grid(k1vec, k2vec, DFT,  x_interp);
-t_cmcl  = toc;
+for n = 1 : n_repeat
+    f_cmcl  = nuift2grid(k1vec, k2vec, DFT,  x_interp, tol);
+end
+t_cmcl  = toc/n_repeat;
 fprintf('nuift2 took %0.3f seconds\n', t_cmcl);
+
+tic;
+for n = 1 : n_repeat
+    for p = 1 : n_trans
+        f_cmcl2 = nuift2grid(k1vec, k2vec, DFT_nd(:,:,p), x_interp, tol);
+    end
+end
+t_cmcl2 = toc/n_repeat;
+fprintf('nuift2 x %d took %0.3f seconds\n', n_trans, t_cmcl2);
+fprintf('serial nuift2 is %0.3f times slower than parallel finuift2\n', t_cmcl2/t_idft2);
 
 f_idft  = real(f_idft(:,1));
 
