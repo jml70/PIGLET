@@ -12,35 +12,36 @@ end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
-correl_pat          = '%s/downsample%dx/noise3/BlobGPModel_1.50h_x8.mat';
+correl_pat          = '%s/downsample%dx/noise3/BlobGPModel_Taylor.mat';
 
+b_use_gpu           = false; % use GPU acceleration if available
 n_downsample        = 32;
 n_rbf_per_side      = 8;
-subdomain_range     = 1:512;
-n_train_iter        = 50;
+subdomain_range     = 1:8;
+n_train_iter        = 10;
 
 % range of input 
-iter0               = 1024*9-32;%1024*9-32;             % iteration to begin with
+iter0               = 16352;%1024*9-32;             % iteration to begin with
 iter1               = 16352;
 iter0_range         = iter0 : 1024 : iter1;
-slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
-if ~isempty(slurm_task_id)
-    slurm_task_id   = str2double(slurm_task_id);
-    iter0_range     = iter0_range(slurm_task_id);
-end
-if ~isempty(getenv('DOWNSAMPLE'))
-    n_downsample    = str2double(getenv('DOWNSAMPLE'));
-end
 
 b_debug_plot        = true && ~isunix;
 font_size           = 24;
 
-%% options for optimisation
-
 %% start parallel pool
-pool                = gcp('nocreate');
-if isempty(pool)
-    pool            = parpool('Threads');
+n_gpu               = gpuDeviceCount('available');
+b_use_gpu           = b_use_gpu & n_gpu > 0;
+if b_use_gpu
+    fprintf('Using GPU acceleration with %d workers\n', n_gpu);
+    pool            = parpool('Processes', n_gpu);
+    spmd
+        dev         = gpuDevice();
+        fprintf('Process %d using gpuDevice %d\n', spmdIndex, dev.Index);
+    end
+else
+    if isempty(gcp('nocreate'))
+        pool        = parpool('Processes');
+    end
 end
 
 %% load hdf5 with statistics
@@ -75,7 +76,7 @@ box_size            = ds.domain(1);
 %% define mesh for RBF centers
 dx                  = 2*pi/N;
 dx_rbf              = box_size / n_rbf_per_side;
-kernel_scale        = 1.50*dx_rbf; % following Jeon et al. (2018) 
+kernel_scale        = taylorMicroscale;%1.50*dx_rbf; % following Jeon et al. (2018) 
 
 x1rbf               = (0.5:n_rbf_per_side) * dx_rbf;
 x2rbf               = x1rbf;
@@ -85,6 +86,8 @@ X_centers           = [x1g(:) x2g(:) x3g(:)]';
 
 %% define isotropic model
 gp                  = BlobGP(X_centers, kernel_scale, noiseVariance);
+gp.useGPU           = b_use_gpu;
+gp.verbose          = false;% enable verbose output for debugging?
 gp.initialiseKernel(u_prime^2);
 x0                  = mean(X_centers,2);
 K00                 = gp.kernelCovariance(x0, x0);
@@ -123,7 +126,6 @@ end
 %% 4. Perform Optimization
 fprintf('Performing hyperparameter optimization...\n');
 
-%gp.train(n_train_iter);
 optim_options = struct(...
     'x0_noise_var', noiseVariance, ...   % Initial guess for noise variance (sigma_eta_sq)
     'x0_weight_var', Kww_var, ...   % Initial guess for diagonal elements of L_w (squared)
@@ -136,7 +138,8 @@ optim_options = struct(...
     'logfile', 'lbfgsb_naive_gp.log', ... % Log file for L-BFGS-B output
     'fid', 1 ...                   % File ID for output (1 for console)
 );
-gp.trainML(optim_options);
+
+gp.trainDistributed(optim_options);
 
 fprintf('Optimization finished.\n');
 
