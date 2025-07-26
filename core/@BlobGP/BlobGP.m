@@ -479,8 +479,11 @@ classdef BlobGP < handle
                     
                     % accumulate gradient in matrix form
                     grad_L_w_sum    = grad_L_w_sum + grad_L_w_matrix;
+
+                    %% report
                     obj.print_verbose('   t=%d, gradient took %0.2fs (%.3f GB available)\n', t, toc(timer), dev.AvailableMemory/1e9);
-                    fprintf('   t=%d took %0.3fs\n', t, toc(timer0));
+                    w = getCurrentWorker();
+                    fprintf('   t=%d took %0.3fs on worker %d/%s\n', t, toc(timer0), spmdIndex, w.Host);
                 end
 
                 %% accumulate over workers
@@ -491,8 +494,8 @@ classdef BlobGP < handle
             end
 
             %% collect result from parallel workers
-            nll             = spmdPlus(nll, 1);
-            N_data          = spmdPlus(N_data, 1);
+            nll             = nll{1};
+            N_data          = N_data{1};
             grad_L_w_sum    = grad_L_w_sum{1};
             grad_noise      = grad_noise{1};
 

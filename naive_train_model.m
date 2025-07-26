@@ -139,7 +139,7 @@ optim_options = struct(...
     'fid', 1 ...                   % File ID for output (1 for console)
 );
 
-gp.trainDistributed(optim_options);
+gp.train(optim_options);
 
 fprintf('Optimization finished.\n');
 
