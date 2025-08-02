@@ -25,9 +25,10 @@ function [dft, kx, ky] = finufft2grid(f, x, n_x, domain, tol, options)
     f       = full(f);
     x       = full(x);
     
-    %% rescale x to lie on domain (-pi,pi)
+    %% rescale x to lie on domain [0,2pi)
+    % finufft2d1 will segmentation fault if input lies outside [0,2pi]
     x       = x ./ domain;
-    x       = mod(x, 1)*2*pi - pi;
+    x       = mod(x, 1)*2*pi;
 
     %% define wavenumber vectors
     kx      = (-floor(n_x(1)/2) : floor(n_x(1)-1)/2) * 2*pi/domain(1);
@@ -55,11 +56,7 @@ function [dft, kx, ky] = finufft2grid(f, x, n_x, domain, tol, options)
     end
     % reshape to nx(1) x nx(2) array
     dft     = reshape(dft, [n_x n_trans]);
-    % correct for alternating sign
-    sign1   = mod(1:n_x(1), 2)*2-1;
-    sign2   = mod(1:n_x(2), 2)*2-1;
-    dft     = dft .* sign1(:) .* sign2;
-    
+
     %% fftshift output
     shiftx  = ceil(n_x(1)/2);
     shifty  = ceil(n_x(2)/2);

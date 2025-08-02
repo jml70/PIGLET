@@ -27,9 +27,10 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
     domain      = [2*pi/kx(2) 2*pi/ky(2) 2*pi/kz(2)];
     n_k         = size(DFT, 1:3);
 
-    %% rescale x to lie on domain (-pi,pi)
+    %% rescale x to lie on domain [0,2pi]
+    % finufft3d2 will segfault if input lies outside this interval
     x           = x ./ domain;
-    x           = mod(x, 1)*2*pi - pi;
+    x           = mod(x, 1)*2*pi;
 
     %% perform inverse transform with nufft2d2
     %  [CJ,IER] = NUFFT2D2(NJ,XJ,YJ,IFLAG,EPS,MS,MT,FK);
@@ -42,24 +43,7 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
     %
     %DFT     = fftshift(fftshift(fftshift(DFT,1),2),3);    % correct ordering
     DFT     = DFT / prod(n_k);  % account for normalisation
-
-    % correct for alternating sign in the nufft3d2 definition
-    sign1   = reshape(mod(1:n_k(1), 2)*2-1, [n_k(1) 1 1]);
-    sign2   = reshape(mod(1:n_k(2), 2)*2-1, [1 n_k(2) 1]);
-    sign3   = reshape(mod(1:n_k(3), 2)*2-1, [1 1 n_k(3)]);
-    DFT     = DFT .* sign1 .* sign2 .* sign3; 
     
-    %     % correct for difference in sign for even wavenumber
-    %     if mod(n_k(1),2) == 0
-    %         DFT(n_k(1)/2+1,:,:,:)=-DFT(n_k(1)/2+1,:,:,:);
-    %     end
-    %     if mod(n_k(2),2) == 0
-    %         DFT(:,n_k(2)/2+1,:,:)=-DFT(:,n_k(2)/2+1,:,:);
-    %     end
-    %     if mod(n_k(3),2) == 0
-    %         DFT(:,:,n_k(3)/2+1,:)=-DFT(:,:,n_k(3)/2+1,:);
-    %     end
-
     %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
     opts    = struct('modeord', 1, ...
         'nthreads', feature('numcores')*(1+ispc));

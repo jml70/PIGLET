@@ -50,9 +50,10 @@ function f = finuift2grid(kx, ky, DFT, x, tol, options)
     domain      = [2*pi/kx(2) 2*pi/ky(2)];
     n_k         = size(DFT, 1:2);
 
-    %% rescale x to lie on domain (-pi,pi)
+    %% rescale x to lie on domain [0,2pi)
+    % finufft2d2 will segfault if data lie outside this range
     x           = x ./ domain;
-    x           = mod(x, 1)*2*pi - pi;
+    x           = mod(x, 1)*2*pi;
 
     %% perform inverse transform with nufft2d2
     %  [CJ,IER] = NUFFT2D2(NJ,XJ,YJ,IFLAG,EPS,MS,MT,FK);
@@ -65,11 +66,6 @@ function f = finuift2grid(kx, ky, DFT, x, tol, options)
     %
     DFT     = fftshift(fftshift(DFT,1),2);    % correct ordering
     DFT     = DFT / prod(n_k);  % account for normalisation   
-    
-    % correct for alternating sign in the nufft2d2 definition
-    sign1   = mod(1:n_k(1), 2)*2-1;
-    sign2   = mod(1:n_k(2), 2)*2-1;
-    DFT     = DFT .* sign1(:) .* sign2;
 
     %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
     opts    = struct('modeord', 0, ...

@@ -22,9 +22,10 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
     f       = full(f);
     x       = full(x);
 
-    %% rescale x to lie on domain (-pi,pi)
+    %% rescale x to lie on domain [0,2pi]
+    % finufft3d2 will segfault if input lies outside this interval
     x       = x ./ domain;
-    x       = mod(x, 1)*2*pi - pi;
+    x       = mod(x, 1)*2*pi;
 
     %% define wavenumber vectors
     kx      = (-floor(nx(1)/2) : floor(nx(1)-1)/2) * 2*pi/domain(1);
@@ -50,11 +51,6 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
     dft     = finufft3d1(x(:,1), x(:,2), x(:,3), f, -1, tol, nx(1), nx(2), nx(3), opts);
     % reshape to nx(1) x nx(2) x nx(3) x n_trans array
     dft     = reshape(dft, [nx n_trans]);
-    % correct for alternating sign
-    sign1   = mod(1:nx(1), 2)*2-1;
-    sign2   = mod(1:nx(2), 2)*2-1;
-    sign3   = mod(1:nx(3), 2)*2-1;
-    dft     = dft .* reshape(sign1, [nx(1) 1 1]) .* reshape(sign2, [1 nx(2) 1]) .* reshape(sign3, [1 1 nx(3)]);
     
     %% fftshift output
     shiftx  = ceil(nx(1)/2);
