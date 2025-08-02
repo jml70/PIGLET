@@ -45,6 +45,10 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 	mwIndex *irs = mxGetIr(plhs[0]);
 	mwIndex *jcs = mxGetJc(plhs[0]);
 
+    // check size of x
+    if(n_x < 1)
+        return;
+
 	#pragma omp parallel \
 	shared(n_breaks, n_basis, k, nderiv, x, n_x, breaks, Bdata, irs, jcs) \
 	default(none)
