@@ -20,10 +20,17 @@ function Rij_grid = fit(obj, options)
         options.MaxIter     (1,1)   {mustBeInteger,mustBeNonnegative} = 100 % maximum iterations for positive definite least squares minimisation
         options.PGTol       (1,1)   double = 1e-6 % tolerance for objective gradient convergence
         options.RhoSquare   (1,1)   logical = false % use square of weight parameter?
+        options.UpdateMean  (1,1)   logical = false % update estimate of mean flow?
+        options.IsotropicNoise (1,1)logical = true  % use isotropic noise model
     end
     n_spline        = obj.n_basis(1);
     n_k2            = obj.n_k2;
     n_k3            = obj.n_k3;
+
+    %% optional: update mean flow weights
+    if options.UpdateMean
+        obj.meanWeight = obj.meanWeightSum / obj.n_train_hyper;
+    end
 
     %% evaluate spline basis at grid collocation points
     B0x1_grid       = obj.splinebasis(obj.x1vec, 0); % zeroth derivative (interpolant) at grid points
@@ -46,13 +53,22 @@ function Rij_grid = fit(obj, options)
     Rij_train_four  = fft(fft(Rij_train_four,[],5),[],6);
     % reshape to (3*n_spline,3*n_spline,n_k2,n_k3)
     Rij_train_four  = reshape(Rij_train_four, [3*n_spline,3*n_spline,obj.n_k2,obj.n_k3]);
-    
+
+    % evaluate current model on x1-x1' grid
+    Rij_grid_four   = reshape(obj.Rij_four, [3*n_spline,3*n_spline,obj.n_k2,obj.n_k3]);
+    Rij_grid_four   = pagemtimes(Rij_grid_four, full(Phi)');
+    Rij_grid_four   = pagemtimes(full(Phi), Rij_grid_four);
+
     %% estimate noise variance
     % anisotropic noise model
     u_noise_var     = obj.CtC_noise \ obj.CtY_noise;
-    % approximate with isotropic noise model
-    obj.noiseVariance= mean(u_noise_var);
-
+    if options.IsotropicNoise
+        % approximate with isotropic noise model
+        obj.noiseVariance= mean(u_noise_var);
+    else
+        obj.noiseVariance= u_noise_var(:);
+    end
+    
     %% formulate continuity constraint
     fprintf('formulating constraints...\n');
     Q_proj          = obj.constrainedKernel(options.Solenoidal, options.NoSlip);
@@ -104,7 +120,13 @@ function Rij_grid = fit(obj, options)
     if options.RhoSquare
         rho_xxyz=rho_xxyz.^2;
     end
-    [~,Rij_train_four]= lsqrdft2(Rij_train_four, Q_proj, rho_xxyz, options.MaxIter, options.PGTol);
+    % normalise weight
+    rho_xxyz = rho_xxyz / norm(rho_xxyz,'fro');
+    % solve, with initial guess from previous solution
+    [~,Rij_train_four]= lsqrdft2(Rij_train_four, Q_proj, rho_xxyz, ...
+        'n_max_iter', options.MaxIter, ...
+        'pgtol', options.PGTol);
+    %'Y0', Rij_grid_four, ...
     
     fprintf('took %0.1f seconds\n', toc);
 

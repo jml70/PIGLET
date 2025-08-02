@@ -49,6 +49,7 @@ function [f,grad] = dataObjective(obj, pos, vel, normweights)
 
     %% evaluate gradient of noise penalty
     % get gradient of normalised error
+    assert(isscalar(obj.noiseVariance), 'only scalar noise supported');
     grad_noise          = 2/obj.noiseVariance * obj.weightVector(pos, eps_model, 'Normalised', true);
     % convert to complex ordering
     iconj2              = [1 n_k2:-1:2];

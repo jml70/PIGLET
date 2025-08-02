@@ -43,6 +43,8 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         % space, sampled on x2vec, x3vec
         Rij_four        (:,3,:,3,:,:,:) = 0  % Fourier space representation (x1,i,x1',j,k2,k3)
         % Fourier coefficients of training data
+        meanWeight      (:,3,:,:)   double = 0; % weights for mean flow
+        meanWeightSum   (:,3,:,:)   double = 0; % accumulator for average weights
         Rij_train_four  (:,3,:,3,:,:,:) double=0; % Fourier coefficients
         rho_train_x2    (1,:)       double = 1; % spatial bias of Fourier training data in x2 direction
         rho_train_x3    (1,:)       double = 1; % spatial bias of Fourier training data in x3 direction

@@ -6,6 +6,7 @@ function Rij_grid = updateHyper(obj, options)
         options.Solenoidal  (1,1)   logical = true % flag to apply solenoidal constraint
         options.Symmetry    (1,1)   logical = true % flag to apply mirror symmetry constraint
         options.NoSlip      (1,1)   logical = true % flag to apply wall boundary constraint
+        options.IsotropicNoise (1,1) logical = true % flag to use isotropic noise
     end
     n_spline        = obj.n_basis(1);
     n_k2            = obj.n_k2;
@@ -14,9 +15,14 @@ function Rij_grid = updateHyper(obj, options)
     %% estimate noise variance
     % anisotropic noise model
     u_noise_var     = obj.CtC_noise \ obj.CtY_noise;
-    % approximate with isotropic noise model
-    obj.noiseVariance= mean(u_noise_var);
-    fprintf('noise: %g\n', obj.noiseVariance);
+    if options.IsotropicNoise
+        % approximate with isotropic noise model
+        obj.noiseVariance= mean(u_noise_var);
+        fprintf('noise: %g\n', obj.noiseVariance);
+    else
+        obj.noiseVariance = u_noise_var(:);
+        fprintf('noise: %g %g %g\n', obj.noiseVariance);
+    end
     
     %% new Kernel hyperparameters
     Rij_four        = obj.Rij_train_four / obj.n_train_hyper;

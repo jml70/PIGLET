@@ -26,4 +26,5 @@ function accumulate(obj, correlation)
     % correlation training data
     obj.Rij_train_four= obj.Rij_train_four + correlation.Rij_train_four;
     obj.n_train_hyper = obj.n_train_hyper + correlation.n_train_hyper;
+    obj.meanWeightSum = obj.meanWeightSum + correlation.meanWeightSum;
 end

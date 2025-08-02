@@ -4,6 +4,13 @@ function H_dot_PhiW = weightVector(obj, X, W, options)
     % compute the inner product of the velocity covariance tensor
     % to find a weight vector which can be evaluated with
     % evaluateWeightsAt(X*, W)
+    %
+    % Input:
+    %   X       (3,P)       coordinates of points
+    %   W       (3,P,T)     whitened observation vector
+    %   Normalised (1,1)    normalised output
+    % Output:
+    %   weights (obj.n_basis,3,obj.n_k2,obj.n_k3,T) weights for evaluateWeightsAt 
     arguments
         obj     (1,1)   GPChannelFlowCorrelation
         X       (3,:)   double
@@ -38,6 +45,7 @@ function H_dot_PhiW = weightVector(obj, X, W, options)
         if isempty(isnonzero)
             continue;
         end
+        %fprintf('%d nonzero = %f%%\n', length(isnonzero), length(isnonzero)/P*100);
         %% do nufft
         % minus sign -X([2 3],:) because
         % nufft2grid computes exp(-i*k*x) and we want exp(+i*k*x)

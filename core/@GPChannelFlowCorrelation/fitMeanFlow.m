@@ -25,10 +25,14 @@ function [U_mean] = fitMeanFlow(obj, lambdaU)
     %% define wall boundary condition
     % add symmetry condition for wall
     % B(x)*alpha = 0 at x=x_wall
-    B0_wall         = obj.splinebasis(obj.xwall, 0);        % zeroth derivative at wall
-    B1_centre       = obj.splinebasis(obj.x1vec(end), 1);   % first derivative at centreline
-    A_bc            = [B0_wall; B1_centre];
-    b_bc            = [0;0];
+    A_bc            = [];
+    b_bc            = [];
+    if ~isempty(obj.xwall)
+        B0_wall         = obj.splinebasis(obj.xwall, 0);        % zeroth derivative at wall
+        B1_centre       = obj.splinebasis(obj.x1vec(end), 1);   % first derivative at centreline
+        A_bc            = [B0_wall; B1_centre];
+        b_bc            = [0;0];
+    end
 
     %% solve regularised system with linear equality constraints
     % constrained solution using lsqlineq
@@ -44,10 +48,17 @@ function [U_mean] = fitMeanFlow(obj, lambdaU)
     opts.HessianFcn = @(x,lam) (Sigma+Sigma');
     % boundary conditions
     
-    % only streamwise component is nonzero
-    objective       = @(x) quadratic_objective(x, Sigma, obj.CtY_U(:,2));
-    alpha0          = Sigma \ obj.CtY_U(:,2);
-    obj.alphaU(:,2) = fmincon(objective, alpha0, A_bc, b_bc, [], [], [], [], [], opts);
+    % only streamwise and spanwise component is nonzero
+    obj.alphaU          = zeros(obj.n_basis(1), 3);
+    for c = 2 : 3
+        objective       = @(x) quadratic_objective(x, Sigma, obj.CtY_U(:,c));
+        alpha0          = Sigma \ obj.CtY_U(:,c);
+        obj.alphaU(:,c) = fmincon(objective, alpha0, A_bc, b_bc, [], [], [], [], [], opts);
+    end
+
+    %% convert to mean weights formulation
+    obj.meanWeight      = zeros(obj.n_basis(1), 3, obj.n_k2, obj.n_k3);
+    obj.meanWeight(:,:,1,1) = obj.alphaU * obj.n_k2 * obj.n_k3;% account for FFT normalisation
     
     %% evaluate on x1 grid
     B0_x1           = obj.splinebasis(obj.x1vec, 0);

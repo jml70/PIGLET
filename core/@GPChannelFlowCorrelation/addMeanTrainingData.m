@@ -48,8 +48,12 @@ function addMeanTrainingData(obj, xp_t, up_t)
         % spline basis functions B0 as P(m) x n_basis(1) array
         B0              = obj.splinebasis(xp_t{m}(1,:), 0);
         obj.CtC_U       = obj.CtC_U      + B0.' * B0;
-        % only streamwise component is nonzero
-        obj.CtY_U(:,2)  = obj.CtY_U(:,2) + B0.' * Ui(:,2);
+        % only streamwise component is nonzero in channel flow
+        % but in general, there can also be spanwise flow and uniform
+        % wall-normal flow
+        for c = 1 : 3
+            obj.CtY_U(:,c) = obj.CtY_U(:,c) + B0.' * Ui(:,c);
+        end
     end
     obj.n_train_U = obj.n_train_U + sum(P);
 end

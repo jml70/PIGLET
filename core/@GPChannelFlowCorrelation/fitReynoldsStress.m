@@ -8,8 +8,8 @@ function uiuj_mean = fitReynoldsStress(obj, lambdaU, options)
     arguments
         obj                 (1,1)   GPChannelFlowCorrelation
         lambdaU             (1,1)   double {mustBeNonnegative} = 0
-        options.ApplyBC     (1,1)   logical = true % apply 
-        options.Symmetric   (1,1)   logical = true % apply turbulent channel flow symmetries
+        options.ApplyBC     (1,1)   logical = false % apply 
+        options.Symmetric   (1,1)   logical = false % apply turbulent channel flow symmetries
     end
 
     %% construct derivative penalty on knots
@@ -27,10 +27,13 @@ function uiuj_mean = fitReynoldsStress(obj, lambdaU, options)
     %% define wall boundary condition
     % add symmetry condition for wall
     % B(x)*alpha = 0 at x=x_wall
+    if isempty(obj.xwall)
+        options.ApplyBC = false;
+    end
     B0_wall         = obj.splinebasis(obj.xwall, 0); % basis function
     B1_wall         = obj.splinebasis(obj.xwall, 1); % first derivative
     uu_wall         = zeros(length(obj.xwall), 1);
-
+   
     %% define linear equality constraints
     A_bc            = [];
     b_bc            = [];
