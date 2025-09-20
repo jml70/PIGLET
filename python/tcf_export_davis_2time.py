@@ -5,23 +5,23 @@ import scipy.io as sio
 import os
 
 ## define input parameters for conversion
-#src_dir     = r'/mnt/l/turtle/p512/'
-#src_pat     = '%s/downsample%dx/t%06d/s%04d-noise1.mat'
-#src_tstep   = np.array([16352])
-#dsfactor    = 32
-#src_nvol    = 512
-#dns_to_vx   = 32.0*512.0/(2.0*np.pi) # scale factor between DNS and voxel units
-#dst_dir     = src_dir
-#dst_pat     = '%s/downsample%dx/t%06d/noise1/s%04d'
-
-src_dir     = r'/mnt/l/shenfun/Re180/'
-src_pat     = '%s/downsample%dx/t%06d/s%04d-noise1.mat'
-src_tstep   = np.array([50000])
-dsfactor    = 1
-src_nvol    = 72
-dns_to_vx   = 32.0*192.0/(2.0*np.pi) # scale factor between DNS and voxel units
-dst_pat     = '%s/downsample%dx/t%06d/noise1/s%04d'
+src_dir     = r'/mnt/l/turtle/p512/'
+src_pat     = '%s/downsample%dx/t%06d/s%04d-noise3.mat'
+src_tstep   = np.array([16352])
+dsfactor    = 2
+src_nvol    = 512
+dns_to_vx   = 32.0*512.0/(2.0*np.pi) # scale factor between DNS and voxel units
 dst_dir     = src_dir
+dst_pat     = '%s/downsample%dx/t%06d/noise3/s%04d'
+
+#src_dir     = r'/mnt/l/shenfun/Re180/'
+#src_pat     = '%s/downsample%dx/t%06d/s%04d-noise1.mat'
+#src_tstep   = np.array([50000])
+#dsfactor    = 1
+#src_nvol    = 72
+#dns_to_vx   = 32.0*192.0/(2.0*np.pi) # scale factor between DNS and voxel units
+#dst_pat     = '%s/downsample%dx/t%06d/noise1/s%04d'
+#dst_dir     = src_dir
 
 def export_track(cloud, davis_file):
     # export point cloud from MATLAB format to Davis 
