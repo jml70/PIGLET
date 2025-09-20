@@ -43,9 +43,11 @@ classdef GPChannelFlowCorrelation < TwoPointTwoTimeCorrelation
         % space, sampled on x2vec, x3vec
         Rij_four        (:,3,:,3,:,:,:) = 0  % Fourier space representation (x1,i,x1',j,k2,k3)
         % Fourier coefficients of training data
+        MaskInducingPoints (1,1)    logical = true;% flag to mask inducing points during training
         meanWeight      (:,3,:,:)   double = 0; % weights for mean flow
         meanWeightSum   (:,3,:,:)   double = 0; % accumulator for average weights
         Rij_train_four  (:,3,:,3,:,:,:) double=0; % Fourier coefficients
+        uiuj_train      (:,3,3)     double = 0; % Reynolds stress profile from training data
         rho_train_x2    (1,:)       double = 1; % spatial bias of Fourier training data in x2 direction
         rho_train_x3    (1,:)       double = 1; % spatial bias of Fourier training data in x3 direction
         n_train_hyper   (1,1)       double = 0; % number of training examples provided

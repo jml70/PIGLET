@@ -1,4 +1,4 @@
-function Rij_phys = initialiseCovariance(obj, sigma, Solenoidal, NoSlip)
+function Rij_phys = initialiseCovariance(obj, sigma, options)
     % initialiseCovariance
     %
     % initialise two-point covariance model with a set of Gaussian blobs 
@@ -10,8 +10,8 @@ function Rij_phys = initialiseCovariance(obj, sigma, Solenoidal, NoSlip)
     arguments
         obj         (1,1) GPChannelFlowCorrelation
         sigma       (3,1) % width of Gaussian kernel
-        Solenoidal  (1,1) logical = true % apply solenoidal constraint
-        NoSlip      (1,1) logical = true % apply no slip constraint
+        options.Solenoidal  (1,1) logical = true % apply solenoidal constraint
+        options.NoSlip      (1,1) logical = true % apply no slip constraint
     end
     n_spline    = obj.n_basis(1);
     n_x1        = length(obj.x1vec);
@@ -20,7 +20,7 @@ function Rij_phys = initialiseCovariance(obj, sigma, Solenoidal, NoSlip)
     fprintf('building constraint...\n');
     % define the image of correlation matrices in fourier space
     % which are consistent with the constraints
-    Q_proj      = obj.constrainedKernel(Solenoidal,NoSlip);
+    Q_proj      = obj.constrainedKernel(options.Solenoidal,options.NoSlip);
     % project a fourier space representation onto its nearest consistent
     P_proj      = zeros(3*n_x1,3*n_x1,obj.n_k2,obj.n_k3);
     for ik2 = 1 : obj.n_k2

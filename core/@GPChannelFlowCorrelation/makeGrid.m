@@ -60,11 +60,10 @@ function makeGrid(obj, x1, x2, x3, x1wall)
     obj.domain_lim=[min(obj.knots{1}), -L2/2, -L3/2;
                     max(obj.knots{1}), +L2/2, +L3/2];
 
-    %% find weights which bias training data
-    weight_x2           = ones(1, obj.n_x(2));
-    weight_x3           = ones(1, obj.n_x(3));
-    rho_x2_four         = fft(weight_x2, obj.n_k2, 2);
-    rho_x3_four         = fft(weight_x3, obj.n_k3, 2);
-    obj.rho_train_x2    = ifft(abs(rho_x2_four).^2, 'symmetric');
-    obj.rho_train_x3    = ifft(abs(rho_x3_four).^2, 'symmetric');
-    
+    % %% find weights which bias training data
+    % weight_x2           = ones(1, obj.n_x(2));
+    % weight_x3           = ones(1, obj.n_x(3));
+    % rho_x2_four         = fft(weight_x2, obj.n_k2, 2);
+    % rho_x3_four         = fft(weight_x3, obj.n_k3, 2);
+    % obj.rho_train_x2    = ifft(abs(rho_x2_four).^2, 'symmetric');
+    % obj.rho_train_x3    = ifft(abs(rho_x3_four).^2, 'symmetric');

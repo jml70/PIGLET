@@ -32,8 +32,8 @@ function [uprime, ubar, aprime, abar] = reynolds(obj, x, u, a)
         obj.meanWeight(:,:,1,1) = obj.alphaU * obj.n_k2 * obj.n_k3; % account for FFT normalisation
     end
     ubar         = obj.evaluateWeightsAt(obj.meanWeight, x);
-    %basis       = obj.splinebasis(x(1,:), 0);
-    %ubar         = (basis * obj.alphaU)'; % ubar is of size (3,n_points)
+    % basis       = obj.splinebasis(x(1,:), 0);
+    % ubar         = (basis * obj.alphaU)'; % ubar is of size (3,n_points)
 
     %% reynolds decomposition of velocity
     uprime      = u-ubar;

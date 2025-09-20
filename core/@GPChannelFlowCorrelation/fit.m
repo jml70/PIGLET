@@ -122,11 +122,18 @@ function Rij_grid = fit(obj, options)
     end
     % normalise weight
     rho_xxyz = rho_xxyz / norm(rho_xxyz,'fro');
-    % solve, with initial guess from previous solution
+    
+    if obj.MaskInducingPoints == false
+        % solve, using projection of solution onto nearest positive definite matrix
+        StartPoint = Rij_train_four;
+    else
+        % solve, with initial guess from previous solution
+        StartPoint = Rij_grid_four;
+    end
     [~,Rij_train_four]= lsqrdft2(Rij_train_four, Q_proj, rho_xxyz, ...
         'n_max_iter', options.MaxIter, ...
-        'pgtol', options.PGTol);
-    %'Y0', Rij_grid_four, ...
+        'pgtol', options.PGTol, ...
+        'Y0', StartPoint);
     
     fprintf('took %0.1f seconds\n', toc);
 
@@ -199,7 +206,7 @@ function Rij_grid = fit(obj, options)
         fprintf('error in energy           = %g\n', total_ke_eig - target_ke);
 
         %% increase noise variance to account for filter
-        obj.noiseVariance = obj.noiseVariance + excess_variance;
+        %obj.noiseVariance = obj.noiseVariance + excess_variance;
     end
     
     %% ensure mirror symmetry in plane x3=0

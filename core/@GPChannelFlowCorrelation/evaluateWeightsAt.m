@@ -62,5 +62,6 @@ function u_at_X = evaluateWeightsAt(obj, feature, X)
         %% evaluate inner product with spline basis and coefficients
         u_at_X(isused,:) = u_at_X(isused,:) + Phi(isused,b) .* FT;
     end
+
     u_at_X      = permute(u_at_X,[2 1 3]);% output is (3,P,T)
 end

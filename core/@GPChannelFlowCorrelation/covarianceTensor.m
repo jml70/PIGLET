@@ -20,7 +20,7 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
         n       (1,1) double {mustBePositive,mustBeInteger} = 1
         options.Derivative  (1,6) double {mustBeNonnegative,mustBeInteger} = [0 0 0 0 0 0]
         options.Property    (1,:) = 'UU'
-        options.Exact       (1,1) logical = false % evalate exact
+        options.Approximate (1,1) logical = true % evalate kernel approximately?
     end
     P           = size(xp, 2);
     Q           = size(xq, 2);
@@ -35,15 +35,13 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
     assert(strcmpi(property,'UU'), 'only velocity-velocity correlation is supported');
 
     %% approximate method: use splines
-    if ~options.Exact
+    if options.Approximate
         Rij     = obj.covarianceTensorApproximate(xp,xq,m,n);
         return;
     end
 
     %% exact method: evaluate feature vector for each position q
-    delta_ij    = eye(3);
     n_spline    = obj.n_basis(1);
-    H_k         = reshape(obj.Rij_four, [3*n_spline,3*n_spline,obj.n_k2,obj.n_k3]);
     B0_q        = obj.splinebasis(xq(1,:),0);
     maxchunk    = feature('numcores')*16;
     n_chunks    = ceil(Q/maxchunk);
@@ -67,7 +65,6 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
         Rpi_at_q    = obj.evaluateWeightsAt(feature123, xp);
         Rpi_at_q    = reshape(Rpi_at_q, 3, P, 3, chunklen);
         Rij{1,1,1,chunk} = Rpi_at_q;
-        disp(q);
     end
     Rij = cell2mat(Rij);
 %{
