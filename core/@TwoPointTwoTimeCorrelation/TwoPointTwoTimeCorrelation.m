@@ -42,5 +42,7 @@ classdef TwoPointTwoTimeCorrelation < TwoPointCorrelation
         %% covarianceInnerProduct
         %% interpolate
         %% makeStationary
+        %% whitenInput
+        white = whitenInput(obj, L, input, threshold);
     end
 end

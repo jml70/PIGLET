@@ -94,7 +94,7 @@ function out = interpolateApprox(obj, query, pos, vel, m, n, options)
     % relative tolerance is defined as ||A*x-b||/||b||
     % if there is noise in b, we can tolerate a larger tolerance
     event_energy        = mean(event.^2);
-    pcgtol              = min(1e-4, 0.1*obj.noiseVariance/event_energy);
+    pcgtol              = min(1e-4, 0.1*mean(obj.noiseVariance)/event_energy);
 
     % define inner product of Kernel for noisy event
     function Ax = kernelInnerProduct(x,mdl,pos)
@@ -103,7 +103,7 @@ function out = interpolateApprox(obj, query, pos, vel, m, n, options)
         Ax          = mdl.covarianceInnerProduct(pos(1), pos(1), {wmat}, 1, 1);
         Ax          = Ax(:);
         % add noise contribution in covariance matrix
-        Ax          = Ax(:) + x*mdl.noiseVariance;
+        Ax          = Ax(:) + x.*mean(mdl.noiseVariance);
     end
 
     % solve with PCG
@@ -121,7 +121,7 @@ function out = interpolateApprox(obj, query, pos, vel, m, n, options)
         % ensure event is symmetric
         EE              = 1/2*(EE+EE');
         % add noise model
-        EE              = EE + speye(eventsize)*obj.noiseVariance;
+        EE              = EE + speye(eventsize)*mean(obj.noiseVariance);
         % check smallest eigenvalue
         event_white     = EE \ event;
         % solve for whitened event with PCG
@@ -134,7 +134,7 @@ function out = interpolateApprox(obj, query, pos, vel, m, n, options)
     % (without noise model) and whitened event. ideally, we should have
     %   EE*event_white = event
     % but the presence of noise and clipping means this is not so
-    event_interp    = kernelInnerProduct(event_white,obj,pos) - obj.noiseVariance * event_white;
+    event_interp    = kernelInnerProduct(event_white,obj,pos) - mean(obj.noiseVariance) * event_white;
     event_noise     = event - event_interp;
     event_energy    = mean(event.^2);
     event_noise_energy=mean(event_noise.^2);
@@ -144,7 +144,7 @@ function out = interpolateApprox(obj, query, pos, vel, m, n, options)
     out.vel_noise_var= event_noise_energy;
     fprintf('   mean square signal: %g\n', event_energy);
     fprintf('   mean square noise:  %g\n', event_noise_energy);
-    fprintf('   model noise:        %g\n', obj.noiseVariance);
+    fprintf('   model noise:        %g\n', mean(obj.noiseVariance));
     fprintf('   estimated SNR:      %.1f dB\n', 10*log10(event_SNR));
 
     %% add mean flow field
