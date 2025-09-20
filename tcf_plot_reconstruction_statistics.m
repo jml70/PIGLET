@@ -1,4 +1,5 @@
 addpath([pwd '/../shenfun/'])
+addpath([pwd '/../misc/'])
 makepath;
 
 %% input parameters
@@ -7,15 +8,18 @@ cmap                    = brewermap(6, 'Dark2');
 
 src_dir                 = 'L:\shenfun\Re180\';
 dset_list               = ...
-    {'downsample32x/noise1/360/epoch5', '$N_p=900$', 'o-', cmap(1,:), 10;
-     'downsample8x/noise1/360/epoch5', '$N_p=3600$', 'o-', cmap(2,:), 10;
-     'downsample2x/noise1/360/epoch5', '$N_p=14600$', 'o-', cmap(3,:), 10;
-     'downsample32x/noise1/vicplus', '$N_p=900$ VIC+', '+-', cmap(1,:), 10;
-     'downsample8x/noise1/vicplus', '$N_p=3600$ VIC+', '+-', cmap(2,:), 10;
-     'downsample2x/noise1/vicplus', '$N_p=14600$ VIC+', '+-', cmap(3,:), 10;
-     'downsample32x/noise1/360/reference', '$N_p=900$ Ref', '*-', cmap(1,:), 40;
-     'downsample8x/noise1/360/reference', '$N_p=3600$ Ref', '*-', cmap(2,:), 10;
-     'downsample2x/noise1/360/reference', '$N_p=14600$ Ref', '*-', cmap(3,:), 40};
+    {'downsample32x/noise1/360u/epoch5', '$\ell_p = 19\delta_\nu$ full', 'o-', cmap(1,:), 40;
+     'downsample8x/noise1/360u/epoch5', '$\ell_p = 12\delta_\nu$ full', 'o-', cmap(2,:), 40;
+     'downsample2x/noise1/360u/epoch5', '$\ell_p = 7.7\delta_\nu$ full', 'o-', cmap(3,:), 40;
+     'downsample32x/noise1/vicplus', '$\ell_p = 19\delta_\nu$ VIC+', '+-', cmap(1,:), 10;
+     'downsample8x/noise1/vicplus', '$\ell_p = 12\delta_\nu$ VIC+', '+-', cmap(2,:), 10;
+     'downsample2x/noise1/vicplus', '$\ell_p = 7.7\delta_\nu$ VIC+', '+-', cmap(3,:), 10;
+     'downsample32x/noise1/360/reference', '$\ell_p = 19\delta_\nu$ Ref', '*-', cmap(1,:), 40;
+     'downsample8x/noise1/360/reference', '$\ell_p = 12\delta_\nu$ Ref', '*-', cmap(2,:), 40;
+     'downsample2x/noise1/360/reference', '$\ell_p = 7.7\delta_\nu$ Ref', '*-', cmap(3,:), 40;
+     'downsample32x/noise1/360halfres/epoch5', '$\ell_p = 19\delta_\nu$ half', 'x-', cmap(1,:), 40;
+     'downsample8x/noise1/360halfres/epoch5', '$\ell_p = 12\delta_\nu$ half', 'x-', cmap(2,:), 40;
+     'downsample2x/noise1/360halfres/epoch5', '$\ell_p = 7.7\delta_\nu$ half', 'x-', cmap(3,:), 40};
 
 dset                    = dset_list{dset_id,1};
 dset_name               = dset_list{dset_id,2};
@@ -30,19 +34,20 @@ maybeclf                = @() gcf;
 
 font_size               = 20;
 b_plot_reconstruction_3D= false;
-b_plot_reconstruction_2D= false;
+b_plot_reconstruction_2D= true;
 b_plot_mean_velocity    = false;
-b_plot_coherence        = true;
-b_plot_coherence_2D     = true;
+b_plot_coherence        = false;
+b_plot_coherence_2D     = false;
 b_plot_PSD_SNR          = false;
 b_plot_reynolds_stress  = false;
 b_plot_error_variance   = false;
-b_plot_tke_variance     = true;
+b_plot_tke_variance     = false;
 b_plot_error_variance_xy= false;
 b_plot_error_variance_yz= false;
-b_plot_vorticity_variance=true;
+b_plot_vorticity_variance=false;
 b_plot_snr              = false;
 b_plot_correlation      = false;
+b_plot_z_score          = false;
 
 %% create figure directory
 fprintf('Statistics for case: %s\n', dset);
@@ -52,10 +57,13 @@ if ~exist(fig_dir,'dir')
 end
 
 %% load data
+fprintf('------------------------------------------------------------------\n');
 fprintf('loading statistics from %s\n', stat_file);
 load(stat_file);
 dx3=mean(diff(x3vec));
-fprintf('%s\t%s\t%e\t%e\t%e\n', dset, dset_name,ui_mse_vav);
+wi_mse_vav=trapz(x1vec, wi_mse_profile, 1) / diff(x1vec([1 end]));
+fprintf('%s\t%s\t%e\t%e\t%e\t%e\t%e\t%e\n', dset, dset_name,ui_mse_vav,wi_mse_vav);
+fprintf('\n');
 
 %% load simulation information
 sim_file        = sprintf('%s/%s.h5', src_dir, simname);
@@ -77,7 +85,7 @@ if b_plot_reconstruction_3D
     figure(fig_offset+1);
     clf;
     scale=0.04;
-    rng=1:min(1000,n_p_recon);
+    rng=1:min(1000,n_p_recon(end));
     c=2;
 
     Vplot=V;
@@ -160,10 +168,10 @@ if b_plot_reconstruction_2D
     cb_ary     = {'$u_3/u_\tau$';'$u_3/u_\tau$';'$\sigma/u_\tau$';'$u_3/u_\tau$'};
     showvec    = [1 1 1 0];
     showpart   = [0 0 0 1];
-    layout=tiledlayout(2,2,'TileSpacing','compact','Padding','compact');
+    %layout=tiledlayout(2,2,'TileSpacing','compact','Padding','compact');
     ax          = [];
 
-    for plt=1:4
+    for plt=[2]
         ax(plt) = nexttile;
         Vplot=Vplot_ary{plt};
         bg=bg_ary{plt};
@@ -193,12 +201,12 @@ if b_plot_reconstruction_2D
         ylim(domain_lim(:,1));
         xlim(domain_lim(:,2));
     
-        if plt==1 || plt==3
+        %if plt==1 || plt==3
             ylabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
-        end
-        if plt==3 || plt==4
+        %end
+        %if plt==3 || plt==4
             xlabel('$x_1/h$', 'interpreter', 'latex', 'fontsize', font_size);
-        end
+        %end
         %title('Reconstruction Error', 'interpreter', 'latex', 'fontsize', font_size);
         %title('Streamwise Vorticity', 'interpreter', 'latex', 'fontsize', font_size);
         %title(titstr_ary{plt}, 'interpreter', 'latex', 'fontsize', font_size);
@@ -292,30 +300,38 @@ if b_plot_reynolds_stress
     figure(fig_offset+3);
     clf;
     cmap = brewermap(5,'Dark2');
+    cmap(4,:)=0;
     yplus= (x1vec+flow.h)/flow.delta_nu;
-    layout=tiledlayout(2,2,'TileSpacing','Compact','Padding','Compact');
+    %layout=tiledlayout(2,2,'TileSpacing','Compact','Padding','Compact');
+
+    % correct profile with uncertainty estimate
+    uiuj_profile = uiuj_recon;
+    for c = 1 : 3
+        uiuj_profile(:,c,c) = uiuj_profile(:,c,c) + ui_uncertainty_profile(:,c);
+    end
 
     irange=[2 3 1 1];
     jrange=[2 3 1 2];
     for c = 1:4
-        nexttile;
         i=irange(c);
         j=jrange(c);
 
-        plot(yplus, uiuj_ref(:,i,j) / flow.u_tau^2, '-', 'Linewidth', 2, 'color', cmap(c,:), 'DisplayName', 'Reference');
+        legstr=sprintf('$\\langle u_%d'' u_%d''\\rangle^+$', irange(c), jrange(c));
+        plot(yplus, uiuj_ref(:,i,j) / flow.u_tau^2, '-', 'Linewidth', 2, 'color', cmap(c,:), 'DisplayName', legstr);
         hold on;
-        legstr = sprintf('%s, $N_p \\approx %0.0f$', dset, round(n_p_mean/100)*100);
-        plot(yplus, uiuj_recon(:,i,j) / flow.u_tau^2, marker, 'color', cmap(c,:), 'DisplayName', legstr);
 
-        xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
-        ystr=sprintf('$\\langle u_%d'' u_%d''\\rangle^+$', c, c);
-        ylabel(ystr, 'interpreter', 'latex', 'fontsize', font_size);
-        set(legend, 'interpreter', 'latex', 'location', 'northeast', 'fontsize', font_size);
-        set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
-        %set(gca,'xscale','log');
-        pbaspect([4/3 1 1]);
-        xlim([0 180]);
+        plot(yplus, uiuj_profile(:,i,j) / flow.u_tau^2, marker, 'color', cmap(c,:), 'DisplayName', dset_name);
+
     end
+
+    xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
+    ylabel('$\langle u_i u_j \rangle/u_\tau^2$', 'interpreter', 'latex', 'fontsize', font_size);
+    
+    set(legend, 'interpreter', 'latex', 'location', 'northeast', 'fontsize', font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(gca,'xscale','log');
+    pbaspect([4/3 1 1]);
+    xlim([1 180]);
     savefig(gcf, [fig_dir, 'reynolds_stress_profile.fig']);
 end
 
@@ -387,6 +403,11 @@ if b_plot_tke_variance
         'DisplayName', legstr, ...
         'LineWidth', 1.5);
     hold on;
+    %plot(yplus, sum(ui_flt_mse_profile,2)/flow.u_tau^2, '--', ...
+    %    'color', markercolour, ...
+    %    'DisplayName', legstr, ...
+    %    'LineWidth', 1.5);
+    
     if ~any(isnan(ui_uncertainty_profile(:)))
         legstr = sprintf('%s, Uncertainty', dset_name);
         plot(yplus, sum(ui_uncertainty_profile,2)/flow.u_tau^2, '-', ...
@@ -531,7 +552,7 @@ end
 if b_plot_coherence
     figure(fig_offset+8);
     maybeclf;
-    x1target=[0.0312 0.0938 0.2812];
+    x1target= 0.0938;%[0.0312 0.0938 0.2812];
     ix1_range= knnsearch(x1vec(:)+1, x1target(:))';
     pos     = k_PSD > 0;    
     k_pos   = k_PSD(pos);
@@ -543,42 +564,55 @@ if b_plot_coherence
     % average coherence across measurement domain
     avg_coherence   = abs(mean(PSD_recon_ref, [1 3])).^2 ./ (mean(PSD_recon,[1 3]) .* mean(PSD_ref,[1 3]));
     avg_coherence   = squeeze(avg_coherence);
+    % find -3dB point of coherence
+    l_seeding       = rho_p_mean.^(-1/3);
+    k_seeding       = 1/l_seeding;
+    objective       = @(k) interp1(k_pos, avg_coherence(pos), k, 'spline')-0.5;
+    k_cutoff        = fsolve(objective, k_seeding);
+    fprintf('cutoff wavenumber: %g\n', k_cutoff);
+    fprintf('seeding wavenumber:%g\n', k_seeding);
+
     % fit average coherence
     expmodel        = fittype('exp(-abs(k/k0)^4)', 'independent', 'k', 'coefficients', {'k0'});
     expfit          = fit(k_PSD(:), avg_coherence(:), expmodel, 'StartPoint', 30);
 
-    % show average coherence and its fit
-    legstr  = sprintf('Avg, %s', dset_name);
-    semilogx(k_pos*flow.h, avg_coherence(pos), marker, ...
-        'color', 'k', ...
-        'DisplayName', legstr, ...
-        'linewidth',1.5);
+    
+    semilogx(k_seeding*flow.h*[1 1], [0 1], ':', 'color', markercolour, 'HandleVisibility','off');
     hold on;
-    legstr  = sprintf('$k_{c} = %0.1f$', expfit.k0);
-    semilogx(k_pos*flow.h, expfit(k_pos), 'k--', 'LineWidth', 2, 'DisplayName', legstr);
+
+    % show average coherence and its fit
+    legstr  = sprintf('Vol. Avg. %s', dset_name);
+%     semilogx(k_pos*flow.h, avg_coherence(pos), marker, ...
+%         'color', markercolour, ...
+%         'markerfacecolor', markercolour, ...
+%         'DisplayName', legstr, ...
+%         'linewidth',1.5);
+%     hold on;
+    %legstr  = sprintf('$k_{c} = %0.1f$', expfit.k0);
+    %semilogx(k_pos*flow.h, expfit(k_pos), 'k--', 'LineWidth', 2, 'DisplayName', legstr);
 
     for plt = 1 : length(ix1_range)
         ix1     = ix1_range(plt);   
         %legstr  = sprintf('$y/h=%0.2f$ %s', 1+x1vec(ix1)/flow.h, dset);
-        legstr  = sprintf('$y^+=%0.0f$, %s', x1target(plt)/flow.delta_nu, dset_name);
+        %legstr  = sprintf('$y^+=%0.0f$, %s', x1target(plt)/flow.delta_nu, dset_name);
+        legstr = dset_name;
 
         %coherence = abs(PSD_recon_ref).^2 ./ (PSD_recon.*PSD_ref);
         coherence = abs(mean(PSD_recon_ref, 3)).^2 ./ (mean(PSD_recon,3) .* mean(PSD_ref, 3));
-        l_seeding = prod(domain) / n_p_mean^(1/3);
-        k_seeding = pi/l_seeding;
         coherence0= interp1(k_pos, coherence(ix1, pos, 1), k_seeding);
         
         semilogx(k_pos*flow.h, coherence(ix1, pos, 1), marker, ...
-            'color', jetmap(plt,:), ...
+            'color', markercolour, ...
             'DisplayName', legstr, ...
             'linewidth',1.5);
         hold on;
         %semilogx(k_seeding*flow.h, coherence0, 'o', 'markerfacecolor', color, 'color', color, 'HandleVisibility', 'off');
     end
-
+    %xlim([1e-1 5])
     xlim([1e0 50]);
     pbaspect([4/3 1 1]);
-    xlabel('$\kappa h$','Interpreter','latex','fontsize',font_size);
+    xlabel('$\kappa_1 h$','Interpreter','latex','fontsize',font_size);
+    %xlabel('$\kappa_1 \ell_p^{1/3}$','Interpreter','latex','fontsize',font_size);
     ylabel('$|E_{u\hat{u}}|^2 / E_{uu}E_{\hat{u}\hat{u}}$','Interpreter','latex','fontsize',font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(legend,'interpreter','latex','fontsize',font_size,'location','southwest');
@@ -621,7 +655,7 @@ if b_plot_coherence_2D
     xlim(max(k2_PSD)*[-1 1]);
     ylim(max(k3_PSD)*[-1 1]);
 end
-return;
+
 %% signal to noise ratio spectrum
 if b_plot_PSD_SNR
     figure(fig_offset+8);
@@ -685,4 +719,33 @@ if b_plot_mean_velocity
     set(gcf, 'filename', [fig_dir '/mean_velocity_profile.fig']);
     %ylim([-1 1]*.05)
     pbaspect([4/3 1 1]);
+end
+
+%% plot z-score histogram
+if b_plot_z_score
+    figure(fig_offset+9);
+    %clf;
+    % CDF of standardised error
+    l_seeding = rho_p_mean^(-1/3);
+    z_score_cdf = [0 cumsum(z_score_hist)] / sum(z_score_hist);
+    legstr = sprintf('$\\ell_p = %0.1f\\delta_\\nu$', l_seeding/flow.delta_nu);
+    plot(z_score_edges, z_score_cdf, 'o-', 'color', markercolour, 'DisplayName', legstr);
+    hold on;
+    % normal distribution for reference
+    plot(z_score_bins, normcdf(z_score_bins,0,1), 'k-', 'LineWidth', 1.5, 'DisplayName', '$\mathcal{N}(0,1)$');
+    
+    % 95% confidence interval
+    plot([-5 5], normcdf(-2,0,1)*[1 1], 'k--', 'HandleVisibility', 'off');
+    plot([-5 5], normcdf(+2,0,1)*[1 1], 'k--', 'HandleVisibility', 'off');
+
+    xlim([-4 4]);
+    ylim([0 1]);
+    
+    set(gca,'xtick',-5:5);
+    set(gca,'ytick', 0:.1:1);
+    pbaspect([4/3 1 1]);
+    xlabel('$z = \Delta u / \sigma_u$','Interpreter','latex','fontsize',font_size);
+    ylabel('$F(z)$','Interpreter','latex','fontsize',font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(legend,'interpreter','latex','fontsize',font_size,'location','west');
 end

@@ -20,6 +20,8 @@ velocity_moments	= h5read(sim_file, '/statistics/moments/velocity');
 kx                  = h5read(sim_file, '/kspace/kx');
 ky                  = h5read(sim_file, '/kspace/ky');
 kz                  = h5read(sim_file, '/kspace/kz');
+% spectra
+Eij_spectra         = h5read(sim_file, '/statistics/spectra/velocity_velocity');
 dx                  = 2*pi/N;
 kmax                = pi/dx;
 x                   = (0:N-1)/N * 2*pi;
@@ -67,6 +69,25 @@ tau_eta             = sqrt(nu/dissipation_mean);
 eta                 = sqrt(nu*tau_eta);
 % tracer info
 
+%% compute energy from spectrta
+Eij_spectra_energy  = trapz(kx, Eij_spectra, 3);
+Eij_spectra_energy  = squeeze(Eij_spectra_energy);
+tke_from_spectra    = 1/2 * ndtrace(Eij_spectra_energy);
+
+L_int               = pi * trace(Eij_spectra(:,:,1,end)) / (2 * tke_from_spectra(end));
+
+C_epsilon           = 0.4226;
+L_int_epsilon       = C_epsilon * uprime_t(end)^3 / dissipation_t(end);
+T_int               = L_int_epsilon / uprime_t(end);
+
+Rij                 = ifft(Eij_spectra(:,:,[1:N/2 (N/2+1):-1:2], end), 512, 3) * N/2;
+disp(trace(Rij(:,:,1)) / (2*tke_t(end)))
+
+fprintf('at t=%g\n', t(end));
+fprintf('L_int    = %g\n', L_int);
+fprintf('L_epsilon= %g\n', L_int_epsilon);
+fprintf('T_int    = %g\n', T_int);
+fprintf('t/T_int  = %g\n', t(end)/T_int);
 
 %% plot Reynolds number over time
 figure(1);
@@ -76,6 +97,25 @@ pbaspect([4/3 1 1]);
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 xlabel('$t/\tau_\eta$', 'interpreter', 'latex','fontsize',font_size);
 ylabel('$Re_\lambda$', 'interpreter', 'latex','fontsize',font_size);
+
+%% plot energy spectra
+figure(2);
+clf;
+
+for c = 1 : 3
+    loglog(kx*eta, squeeze(Eij_spectra(c,c,:,end)), '.-');
+    hold on;
+end
+ylim([1e-8 1]);
+xlim(kx([2 end])*eta);
+pbaspect([4/3 1 1]);
+
+set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
+
+xlabel('$\kappa \eta$', 'interpreter', 'latex','fontsize',font_size);
+ylabel('$E_{ii}(\kappa)$', 'interpreter', 'latex','fontsize',font_size);
+
+
 return;
 
 %% read vorticity snapshot

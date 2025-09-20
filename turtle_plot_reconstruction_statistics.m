@@ -1,26 +1,27 @@
 addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
-
+addpath([pwd '/../misc']);
 %% input parameters
 src_dir                 = 'L:\turtle\p512\';
 %recon_stat_pat          = '%s/downsample%dx/t008160/noise0/kriging_statistics_t0-32.mat';
 %recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_r3.mat';
-%recon_stat_pat          = '%s/downsample%dx/t016352/noise0/vicplus_statistics.mat';
-%recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_uncertainty.mat';
-recon_stat_pat          = '%s/downsample%dx/t016352/noise1/vicplus_statistics.mat';
-n_downsample            = 32;
+recon_stat_pat          = '%s/downsample%dx/t016352/noise3/vicplus_statistics.mat';
+%recon_stat_pat          = '%s/downsample%dx/t016352/noise3/kriging_statistics.mat';
+%recon_stat_pat          = '%s/downsample%dx/t016352/noise3/BlobGP/kriging_statistics.mat';
+n_downsample            = 2;
 fig_offset              = 100;
 
 font_size               = 20;
 
-b_plot_reconstruction_3D= true;
+b_plot_reconstruction_3D= false;
 b_plot_reconstruction_2D= true;
-b_plot_uncertainty_2D   = false;
 b_plot_mean_velocity    = false;
 b_plot_PSD              = true;
 b_plot_reynolds_stress  = false;
 b_plot_error_variance   = true;
 b_plot_snr              = false;
 b_plot_correlation      = false;
+b_plot_z_score          = false;
+
 addpath([pwd '/../shenfun/'])
 
 %% load data
@@ -34,6 +35,7 @@ flow.eta=sqrt(flow.tau_eta*flow.parameters.nu);
 n_p_mean=mean(n_p_recon);
 box_size=2*pi/8;
 %% report
+fprintf('statistics of %d fields\n', n_subdomain);
 fprintf('n_p=%0.0f, MSE = %g %g %g\n', n_p_mean, ui_mse_vav)
 fprintf('%f\t', [n_p_mean, ui_mse_vav]);
 fprintf('\n');
@@ -53,7 +55,7 @@ if b_plot_reconstruction_3D
     figure(fig_offset+1);
     clf;
     
-    rng         = 1:n_p_recon;%min(1000,n_p_recon);
+    rng         = 1:size(xp,2);%min(1000,n_p_recon);
     c           = 1;
     showvec     = true; % show vector field
     showpart    = false; % show particle cloud 
@@ -174,12 +176,17 @@ end
 if b_plot_reconstruction_2D
     figure(fig_offset+2);
     clf;
+
+    layout = tiledlayout(1,2,'Padding','compact','TileSpacing','compact');
     c = 3;
     ix3=32;
     scale=1.5;
     %cmap=redblue;
     cmap=brewermap(64,'PuBu');
     
+
+    %% 2D quiver plot with velocity
+    nexttile;
     %bg =squeeze(V.omega(c,:,:,ix3))*flow.tau_eta;
     bg = sqrt(sum(ui_error(:,:,ix3,:).^2,4)) / flow.u_prime;
     %bg = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ flow.u_prime;
@@ -194,11 +201,12 @@ if b_plot_reconstruction_2D
     h    = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'r');
     % reference vectors
     href = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k');
+    
     % data points
     mindist=mean(diff(x3vec))*2;
     rng=rangesearch(xp(3,:)', x3vec(ix3), mindist);
     rng=rng{1};
-    %plot(xp(2,rng)/flow.eta, xp(1,rng)/flow.eta, 'ko', 'markerfacecolor', 'k', 'markersize', 4);
+    %plot(xp(2,rng)/flow.eta, xp(1,rng)/flow.eta, 'go', 'markerfacecolor', 'g', 'markersize', 4);
     
     axis equal xy;
     cb=colorbar;
@@ -216,16 +224,9 @@ if b_plot_reconstruction_2D
     %title('Reconstruction Uncertainty', 'interpreter', 'latex', 'fontsize', font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(gcf,'color','w');
-end
 
-%% display slice in 2D
-if b_plot_uncertainty_2D
-    figure(fig_offset+3);
-    clf;
-    c = 3;
-    ix3=32;
-    scale=1;
-    
+    %% same slice with uncertainty and particles
+    nexttile;
     %bg =squeeze(V.omega(c,:,:,ix3))*flow.tau_eta;
     %bg =sqrt(sum(ui_error(:,:,ix3,:).^2,4)) / flow.u_prime;
     bg = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ flow.u_prime;
@@ -241,9 +242,6 @@ if b_plot_uncertainty_2D
     % reference vectors
     %href = quiver(x2m(rx,ry,ix3), x1m(rx,ry,ix3), ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k');
     % data points
-    mindist=mean(diff(x3vec))*2;
-    rng=rangesearch(xp(3,:)', x3vec(ix3), mindist);
-    rng=rng{1};
     plot(xp(2,rng)/flow.eta, xp(1,rng)/flow.eta, 'ko', 'markerfacecolor', 'k', 'markersize', 4);
     
     axis equal xy;
@@ -285,7 +283,7 @@ end
 %% reconstruction error
 if b_plot_error_variance
     figure(fig_offset+4);
-    clf;
+    %clf;
     cmap=brewermap(5,'Dark2');
     idx = find(n_downsample==[2 8 32]);
     color=cmap(idx,:);
@@ -298,19 +296,23 @@ if b_plot_error_variance
 
     mse_lb  = mse-min(ui_mse_profile,[],2);
     mse_ub  = max(ui_mse_profile,[],2)-mse;
-    legstr = sprintf('Kriging $N_p \\approx %0.0f$', n_p_mean);
-    errorbar(x1vec/box_size, mse/flow.u_prime^2, ...
-        mse_lb/flow.u_prime^2, ...
-        mse_ub/flow.u_prime^2, '+-', 'color', color, 'DisplayName', legstr);
+    
+    legstr = sprintf('$\\ell_p = %0.1f \\eta$', rho_p_mean^(-1/3)/flow.eta);
+    plot(x1vec/box_size, mse/flow.u_prime^2, ...
+       'o-', 'color', color, 'DisplayName', legstr);
+    %errorbar(x1vec/box_size, mse/flow.u_prime^2, ...
+    %    mse_lb/flow.u_prime^2, ...
+    %    mse_ub/flow.u_prime^2, '+-', 'color', color, 'DisplayName', legstr);
     hold on;
     plot(x1_10/box_size, mse_10/flow.u_prime^2, 'o', ...
         'HandleVisibility', 'off', ...
         'color', color, 'markerfacecolor', color);
-    plot([0 1] + [1 -1]*n_p_mean^(-1/3), mse_10/flow.u_prime^2, 'ks', ...
+    plot([0 1] + 1*[1 -1]*rho_p_mean^(-1/3)/box_size, mse_10/flow.u_prime^2, 'ks', ...
         'MarkerFaceColor', 'k', ...
         'HandleVisibility', 'off');
     var_u  = mean(ui_uncertainty_profile,2);
-    legstr = sprintf('Uncertainty $N_p \\approx %0.0f$', n_p_mean);
+    legstr = 'Uncertainty';%sprintf('Uncertainty $\\ell_p = %0.1f \\eta$', rho_p_mean^(-1/3)/flow.eta);
+    %legstr = sprintf('Uncertainty $\\rho_p \\approx %0.1f \\times 10^{-3}$', rho_p_mean*flow.eta^3*1e3);;
     plot(x1vec/box_size, var_u/flow.u_prime^2, '-',  'linewidth', 2, 'color', color, 'DisplayName', legstr);
     
     %for c = []% 1 :3
@@ -320,7 +322,7 @@ if b_plot_error_variance
     %    plot(x1vec, sqrt(max(0, ui_uncertainty_profile(:,c))), '-',  'linewidth', 2, 'color', cmap(c,:), 'DisplayName', legstr);
     %end
     xlabel('$x_1/L$', 'interpreter', 'latex', 'fontsize', font_size);
-    ylabel('$\langle \Delta u^2 \rangle/u''^2$', 'interpreter', 'latex', 'fontsize', font_size);
+    ylabel('$\langle \Delta u^2 \rangle/{u''}^2$', 'interpreter', 'latex', 'fontsize', font_size);
     set(legend, 'interpreter', 'latex', 'location', 'north', 'fontsize', font_size, 'NumColumns',2);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(gca,'xtick',0:0.2:1);
@@ -367,13 +369,14 @@ end
 %% power spectrum carpet plot
 if b_plot_PSD
     figure(fig_offset+8);
-    clf;
+    %clf;
     ix1     = 32;% [4 8 32 64];
     pos     = k_PSD > 0;    
     k_pos   = k_PSD(pos);
     lambda_x= 2*pi./k_pos;
     c       = 3;
-    legstr = sprintf('$N_p \\approx %0.0f$', n_p_mean);
+    legstr = sprintf('VIC+ $\\ell_p = %0.1f \\eta$', rho_p_mean^(-1/3)/flow.eta);
+    %legstr = sprintf('$\\rho_p\\eta^3 \\approx %0.1f \\times 10^{-3}$', 1e3*rho_p_mean*flow.eta^3); 
     cmap    = brewermap(6,'Dark2');
     idx     = find(n_downsample == [2 8 32]);
     color   = cmap(idx,:);
@@ -398,19 +401,54 @@ if b_plot_PSD
 
     %semilogx(k_pos*flow.eta, PSD_recon(ix1, pos, 1)./PSD_ref(ix1, pos, 1), 'o-');
     %hold on;
-    coherence = abs(PSD_recon_ref).^2 ./ (PSD_recon.*PSD_ref);
+
+    % average coherence over all velocity components and domain
+    coherence = mean(abs(PSD_recon_ref).^2,[1 3]) ./ mean(PSD_recon.*PSD_ref, [1 3]);
+    coherence = double(coherence);
     l_seeding = box_size / n_p_mean^(1/3);
-    k_seeding = 1.25*pi/l_seeding;
-    coherence0= interp1(k_pos, coherence(ix1, pos, 1), k_seeding);
+    k_seeding = pi/l_seeding;
+    k_50      = fsolve(@(k)interp1(k_pos,coherence(1,pos),k)-0.5, k_seeding);
+    fprintf('-3dB point at %f, predicted %f\n', k_50, k_seeding);
+    coherence0= interp1(k_pos, coherence(1, pos), k_seeding);
 
-    semilogx(k_pos*flow.eta, coherence(ix1, pos, 1), 'x-', 'DisplayName', legstr, 'color', color);
+    semilogx(k_pos*flow.eta, coherence(1, pos), '+-', 'DisplayName', legstr, 'color', color);
     hold on;
-    semilogx(k_seeding*flow.eta, coherence0, 'o', 'markerfacecolor', color, 'color', color, 'HandleVisibility', 'off');
+    %semilogx(k_seeding*flow.eta, coherence0, 'o', 'markerfacecolor', color, 'color', color, 'HandleVisibility', 'off');
+    semilogx([1 1]*k_seeding*flow.eta, [0 1], ':', 'color', color, 'HandleVisibility', 'off');
 
+    semilogx(k_pos([1 end])*flow.eta, [.5 .5], 'k--', 'HandleVisibility','off');
     %xlim([10 1000]);
     pbaspect([4/3 1 1]);
     xlabel('$\kappa \eta$','Interpreter','latex','fontsize',font_size);
     ylabel('$|E_{u\hat{u}}|^2 / E_{uu}E_{\hat{u}\hat{u}}$','Interpreter','latex','fontsize',font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(legend,'interpreter','latex','fontsize',font_size,'location','southwest');
+end
+
+%% plot z-score histogram
+if b_plot_z_score
+    figure(fig_offset+9);
+    clf;
+    % CDF of standardised error
+    z_score_cdf = [0 cumsum(z_score_hist)] / sum(z_score_hist);
+    legstr = sprintf('$\\ell_p = %0.1f\\eta$', l_seeding/flow.eta);
+    plot(z_score_edges, z_score_cdf, 'o-', 'color', color, 'DisplayName', legstr);
+    hold on;
+    % normal distribution for reference
+    plot(z_score_bins, normcdf(z_score_bins,0,1), 'k-', 'LineWidth', 1.5, 'DisplayName', '$\mathcal{N}(0,1)$');
+    
+    % 95% confidence interval
+    plot([-5 5], normcdf(-2,0,1)*[1 1], 'k--', 'HandleVisibility', 'off');
+    plot([-5 5], normcdf(+2,0,1)*[1 1], 'k--', 'HandleVisibility', 'off');
+
+    xlim([-4 4]);
+    ylim([0 1]);
+    
+    set(gca,'xtick',-5:5);
+    set(gca,'ytick', 0:.1:1);
+    pbaspect([4/3 1 1]);
+    xlabel('$z = \Delta u / \sigma_u$','Interpreter','latex','fontsize',font_size);
+    ylabel('$F(z)$','Interpreter','latex','fontsize',font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(legend,'interpreter','latex','fontsize',font_size,'location','west');
 end

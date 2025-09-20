@@ -5,16 +5,17 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 src_dir             = 'L:\turtle\p512';
 simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
-%recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d/B00002.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-r3.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise1/s%04d-mle.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d-mle.mat';
 
-downsample          = 32;
+downsample          = 2;
 tstep               = 2^14-32;% 8160;
-sampleid            = 2;
+sampleid            = 1;
 
 font_size           = 28;
 fig_offset          = 200;
+b_plot_uncertainty  = 0;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);
@@ -42,6 +43,10 @@ else
     x3vec           = fs.x3vec;
 end
 
+if ~isfield(fs,'ui_uncertainty')
+    fs.ui_uncertainty=nan(size(fs.ui_recon));
+end
+
 n_p_recon           = size(xp,2);
 n_grid              = [length(x1vec) length(x2vec) length(x3vec)];
 [x1m,x2m,x3m]       = ndgrid(x1vec,x2vec,x3vec);
@@ -58,7 +63,8 @@ for c = 1 : 3
     ui_ref(:,:,:,c) = interpn(x1ref, x2ref, x3ref, fs.ui_ref(:,:,:,c), x1m, x2m, x3m, 'spline');
 end
 ui_error            = ui_recon-ui_ref;
-ui_error_profile    =squeeze(sqrt(var(ui_error,[],[2 3])));
+ui_uncert_vav       = squeeze(mean(fs.ui_uncertainty,[1 2 3]));           
+ui_error_profile    = squeeze(sqrt(var(ui_error,[],[2 3])));
 
 fprintf('MSE: %g %g %g\n', squeeze(mean(ui_error.^2, [1 2 3])));
 fprintf('%g\n', mean(ui_error.^2,'all'));
@@ -181,6 +187,10 @@ axis tight;
 figure(fig_offset+3);
 clf;
 plot(x1vec, ui_error_profile, '-');
+if b_plot_uncertainty
+    hold on;
+    plot(x1vec, squeeze(mean(fs.ui_uncertainty,[2 3])).^0.5, '--');
+end
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 xlabel('$y/h$','interpreter','latex','fontsize',font_size);
 ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fontsize',font_size);

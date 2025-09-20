@@ -4,13 +4,13 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
-fig_dir         = ['article/tcf/downsample32x/kriging-noise1-reference/'];
-correl_pat      = '%s/downsample32x/noise1/360/epoch5/GPModel.mat';
+fig_dir         = ['article/tcf/downsample2x/360u/'];
+correl_pat      = '%s/downsample2x/noise1/360u/epoch5/GPModel.mat';
 %correl_pat      = '%s/UniformGridChannelFlowCorrelation.mat';
 reference_pat   = '%s/Rij_GPModel500.mat';
 font_size       = 20;
-fig_offset      = 200;
-x1plot          = -.92;
+fig_offset      = 0;
+x1plot          = -.9062;
 
 mkdir(fig_dir);
 
@@ -29,17 +29,16 @@ flow            = info.flow;
 %% load reference
 reference_file  = sprintf(reference_pat, src_dir);
 fprintf('loading reference data from %s\n', reference_file);
-if exist('Rij_ref','var')==0
+if exist('ref','var')==0
     ref         = load(reference_file);
-    Rij_ref     = ref.Rij_mean;
-    Ui_ref      = ref.ui_mean;
-    x1vec       = ref.x1vec;
-    x2vec       = ref.x2vec;
-    x3vec       = ref.x3vec;        
-    %clear ref;
 else
     warning('using previously loaded reference field');
 end
+Rij_ref         = ref.Rij_mean;
+Ui_ref          = ref.ui_mean;
+x1vec           = ref.x1vec;
+x2vec           = ref.x2vec;
+x3vec           = ref.x3vec;  
 n_x1            = size(Rij_ref,1);
 n_x2            = size(Rij_ref,3);
 n_x3            = size(Rij_ref,4);
@@ -61,7 +60,7 @@ fprintf('interpolating correlation tensor... ')
 [x1m,x2m,x3m]   = ndgrid(x1vec, x2vec, x3vec);
 if exist('Rij_grid','var') == 0
     tic;
-    Rij_grid    = correlation.covarianceTensor([1;0;0]*x1vec, [x1m(:) x2m(:) x3m(:)]');
+    Rij_grid    = correlation.covarianceTensor([1;0;0]*x1vec, [x1m(:) x2m(:) x3m(:)]', 1, 1, 'Exact', false);
     Rij_grid    = reshape(permute(Rij_grid, [2 4 1 3]), [length(x1vec) length(x1vec) length(x2vec) length(x3vec), 3, 3]);
     t_elapsed=toc;
     fprintf('%0.2f s, %0.0f interpolations/sec\n', t_elapsed, numel(Rij_grid)/t_elapsed);
@@ -254,33 +253,35 @@ figure(fig_offset+4);
 clf;
 %yplus = (x1vec+flow.h)/flow.delta_nu;
 yplus = x1vec/flow.h;
-marker= 'x-';
-tag   = '$\sigma_u = 0\%$, ';
-rst_point_res=rst_point-rst_grid;
+marker= 'o-';
+tag   = ', $\rho_p = (19\delta_\nu)^{-3}$';
+rst_point_res=rst_grid-rst_ref;
+tke_point_res=1/2*(rst_point_res(:,1,1)+rst_point_res(:,2,2)+rst_point_res(:,3,3));
+cmap  = brewermap(6,'Dark2');
+
 % residual in reynolds stresses
 plot(yplus, rst_point_res(:,1,1)/flow.u_tau^2, marker, ...
-    'Color', cmap(1,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_2 u_2 \rangle$']);
+    'Color', cmap(1,:), 'LineWidth', 1.5, 'DisplayName', [' $\langle u_2^2 \rangle$' tag]);
 hold on;
 plot(yplus, rst_point_res(:,2,2)/flow.u_tau^2, marker, ...
-    'Color', cmap(2,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_1 u_1 \rangle$']);
+    'Color', cmap(2,:), 'LineWidth', 1.5, 'DisplayName', [' $\langle u_1^2 \rangle$' tag]);
 plot(yplus, rst_point_res(:,3,3)/flow.u_tau^2, marker, ...
-    'Color', cmap(3,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_3 u_3 \rangle$']);
-plot(yplus, rst_point_res(:,1,2)/flow.u_tau^2, marker, ...
-    'Color', cmap(4,:), 'LineWidth', 1.5, 'DisplayName', [tag ' $\langle u_1 u_2 \rangle$']);
+    'Color', cmap(3,:), 'LineWidth', 1.5, 'DisplayName', [' $\langle u_3^2 \rangle$' tag]);
+plot(yplus, tke_point_res/flow.u_tau^2, marker, ...
+    'Color', 'k', 'LineWidth', 1.5, 'DisplayName', [ ' $\langle k \rangle$' tag]);
 
 pbaspect([4/3 1 1]);
-ylim([-0.1 .2]);
+ylim([-1 1]*.25);
 xlim(yplus([1 end]));
 
-plot(yplus([1 end]), [1 1]*1e-4/flow.u_tau^2, 'k--', 'handlevisibility','off')
+plot(yplus([1 end]), [ 0 0]*1e-4/flow.u_tau^2, 'k--', 'handlevisibility','off')
 
 xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', 20);
-ylabel('$\Delta\langle u_i u_j\rangle^+$', 'interpreter', 'latex', 'fontsize', 20);
+ylabel('$\Delta\langle u_i u_j\rangle / u_\tau^2$', 'interpreter', 'latex', 'fontsize', 20);
 set(gca,'ticklabelinterpreter','latex','fontsize',20);
 set(legend,'interpreter','latex','fontsize',20, 'NumColumns', 1);
 set(gcf,'Filename', [fig_dir 'RST_profile_error.fig']);
 
-return;
 
 %% plot velocity covariance in wall-parallel plane
 figure(fig_offset+5);
@@ -321,7 +322,8 @@ for plt = 1 : 2
     %% create figure
     figure(fig_offset+5+plt);
     clf;
-
+    %tiledlayout(1,3);
+    %nexttile(1:2);
     S_plot      = pcolor(x2vec, x1vec, Rij_x1x2);
     hold on;
     [C,h_contour]=contour(x2vec, x1vec, Rij_x1x2, clevel);
@@ -335,21 +337,23 @@ for plt = 1 : 2
     %set(h0,'color', 'k', 'linewidth', 1, 'linestyle', '-')
     set(S_plot, 'EdgeColor', 'none', 'FaceColor', 'interp');
     hold on;
-    plot(0, x1vec(ix1p), 'ko', 'MarkerFaceColor', 'k');
-    
+    plot(0, x1vec(ix1p), 'ro', 'MarkerFaceColor', 'r');
+    plot([x2vec([1 end])], x1vec(ix1p)*[1 1], 'r-')
     box on;
     axis equal tight xy;
     caxis(clevel([1 end]))
-    colormap redblue;
+    colormap(brewermap(64,'Blues'));
+    caxis([0 8]);
     cb= colorbar;
     %titstr=sprintf('$\\Delta R_{11}^+(%.2f,x_2'',x_1'',0)$',  x1vec(ix1p));
     %title(cb,titstr,'interpreter','latex','fontsize',font_size);
-    ylabel(cb,'$R_{11}^+(\mathbf{x},\mathbf{x}'')$','interpreter','latex','fontsize',font_size);
+    title(cb,'$R_{11}^+(\mathbf{x},\mathbf{x}'')$','interpreter','latex','fontsize',font_size);
     xlabel('$x_1''/h$','interpreter','latex','fontsize',font_size);
     ylabel('$x_2''/h$','interpreter','latex','fontsize',font_size);
     set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
     set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
-    set(cb,'Ticks',(-1:0.5:1)*clim_range(plt))
+    %set(cb,'Ticks',(-1:0.5:1)*clim_range(plt))
+    set(cb,'Ticks',0:2:8);
     set(gcf,'Filename', [fig_dir figname{plt}]);
 end
 
@@ -427,11 +431,12 @@ clf;
 ix1p = knnsearch(x1vec(:), x1plot);
 i    = 2;
 j    = 2;
-Ruv  = squeeze(Rij_res(ix1p,:,:,:,i,j)) / flow.u_tau^2;
+Ruv  = squeeze(Rij_grid(ix1p,:,:,:,i,j)) / flow.u_tau^2;
 
 plot3(0, x1vec(ix1p), 0, 'co', 'MarkerSize', 6, 'MarkerFaceColor', 'c');
 hold on;
 
+clevel = linspace(-8,8,21);
 h_p = [];
 n_levels = length(clevel);
 cmap = redblue(n_levels);
@@ -455,6 +460,7 @@ h_contour=contourslice(x2vec, x1vec, x3vec, ...
     Ruv, x2vec(ix2slice), [], 0, ...
     clevel);
 set(h_contour, 'facecolor', 'none', 'edgecolor', 'k', 'linewidth', 1);
+set(h_slice_x,'FaceAlpha',0.8);
 
 axis equal tight xy;
 caxis(clevel([1 end]));
@@ -469,6 +475,6 @@ ylabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
 zlabel('$z/h$', 'interpreter', 'latex', 'fontsize', font_size);
 title(cb,'$R_{uu}^+$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
-view(30,+45);
-%camup([0 1 0]);
+view(30,135);
+camup([0 1 0]);
 set(gcf,'Filename', [fig_dir 'R22_volume_error.fig']);

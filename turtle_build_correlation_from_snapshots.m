@@ -9,7 +9,7 @@ sim_pat             = '%s/%s.h5';
 check_pat           = '%s/%s_checkpoint_%d.h5';
 correl_pat          = '%s/%s_u%06d_u%06d.mat';
 
-iter0               = 8160;%16352;     % iteration to begin with
+iter0               = 16352;%16352;     % iteration to begin with
 delta_iter          = 0;        % time lag, in number of iterations
 
 font_size           = 24;

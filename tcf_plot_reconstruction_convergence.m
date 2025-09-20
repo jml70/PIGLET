@@ -7,24 +7,21 @@ src_dir                 = 'L:\shenfun\Re180\';
 reference_stat_pat      = '%s/%s/reference/kriging_statistics.mat';
 recon_stat_pat          = '%s/%s/epoch%d/kriging_statistics.mat';
 
-dset_id                 = 5;%[4 5 6 10 11 12 13 14]
+dset_id                 = 11;%[4 5 6 10 11 12];%%[4 5 6 10 11 12 13 14]
 cmap                    = brewermap(6, 'Dark2');
 
 dset_list               = ...
-    {'downsample32x/noise0/72',     '$N_t=72, N_p=900$',          'o-', cmap(1,:), 'none', 0;
-     'downsample32x/noise0/360',    '$N_t=360, N_p=900$',         'o-', cmap(2,:), 'none', 0;
-     'downsample32x/noise0/1512',   '$N_t=1512, N_p=900$',        'o-', cmap(3,:), 'none', 0;
-     'downsample32x/noise1/72',     '$N_t=72, N_p=900$',    'o-', cmap(1,:), 'none', 0;
-     'downsample32x/noise1/72u',    '$N_t=360, N_p=900$',   'o-', cmap(2,:), 'none', 0;
-     'downsample32x/noise1/1512',   '$N_t=1512, N_p=900$',  'o-', cmap(3,:), 'none', 0;
-     'downsample8x/noise0/72',     '$N_t=72, N_p=3600$',          's-', cmap(1,:), 'none', 0;
-     'downsample8x/noise0/360',    '$N_t=360, N_p=3600$',         's-', cmap(2,:), 'none', 0;
-     'downsample8x/noise0/1512',   '$N_t=1512, N_p=3600$',        's-', cmap(3,:), 'none', 0;
-     'downsample8x/noise1/72',     '$N_t=72, N_p=3600$',    's-', cmap(1,:), 'none', 0;
-     'downsample8x/noise1/360',    '$N_t=360, N_p=3600$',   's-', cmap(2,:), 'none', 0;
-     'downsample8x/noise1/1512',   '$N_t=1512, N_p=3600$',  's-', cmap(3,:), 'none', 0;
-     'downsample2x/noise1/72',     '$N_t=72, N_p=14600$',         'd-', cmap(1,:), 'none', 0;
-     'downsample2x/noise1/360',    '$N_t=360, N_p=14600$',   'd-', cmap(2,:), 'none', 0; };
+    {'downsample32x/noise1/72u',     '$N_t=72, \rho_p \approx (19\delta_\nu)^{-3}$',    'o-', cmap(1,:), 'none', 0;
+     'downsample32x/noise1/360u',    '$N_t=360, \rho_p \approx (19\delta_\nu)^{-3}$',   'o-', cmap(2,:), 'none', 0;
+     'downsample32x/noise1/1512u',   '$N_t=1512, \rho_p \approx (19\delta_\nu)^{-3}$',  'o-', cmap(3,:), 'none', 0;
+     'downsample32x/noise1/360halfres',     '$N_t=360, \rho_p \approx (19\delta_\nu)^{-3}$',      'x-', cmap(1,:), 'none', 0;
+     'downsample8x/noise1/72u',     '$N_t=72, \rho_p \approx (12\delta_\nu)^{-3}$',    's-', cmap(1,:), 'none', 0;
+     'downsample8x/noise1/360u',    '$N_t=360, \rho_p \approx (12\delta_\nu)^{-3}$',   's-', cmap(2,:), 'none', 0;
+     'downsample8x/noise1/1512u',   '$N_t=1512, \rho_p \approx (12\delta_\nu)^{-3}$',  's-', cmap(3,:), 'none', 0;
+     'downsample8x/noise1/360halfres',    '$N_t=360, \rho_p \approx (12\delta_\nu)^{-3}$',         's--', cmap(2,:), 'none', 0;
+     'downsample2x/noise1/72u',     '$N_t=72, \rho_p \approx (7.7\delta_\nu)^{-3}$',         'd-', cmap(1,:), 'none', 0;
+     'downsample2x/noise1/360u',    '$N_t=360, \rho_p \approx (7.7\delta_\nu)^{-3}$',   'd-', cmap(2,:), 'none', 0;
+     'downsample2x/noise1/360halfres',   '$N_t=360, \rho_p \approx (7.7\delta_\nu)^{-3}$',        'd--', cmap(2,:), 'none', 0;};
 
 dset                    = dset_list{dset_id,1};
 dset_name               = dset_list{dset_id,2};
@@ -72,7 +69,7 @@ flow                    = stats{2}.flow;
 %% load statistics of reference
 reference_file          = sprintf(reference_stat_pat, src_dir, dset);
 fprintf('loading %s\n', reference_file);
-% reference               = load(reference_file);
+%reference               = load(reference_file);
 
 %% plot volume average mean square error 
 figure(fig_offset+1);

@@ -36,4 +36,5 @@ function flow = turtle_parameters(sim_file)
     flow.tau_eta= 1/sqrt(flow.moments.enstrophy(end));
     flow.u_prime= sqrt(2/3*flow.moments.tke(end));
     flow.eta    = sqrt(flow.tau_eta*flow.parameters.nu);
+    flow.epsilon= flow.moments.enstrophy(end);
 end

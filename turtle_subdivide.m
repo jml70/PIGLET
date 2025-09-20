@@ -12,21 +12,21 @@ sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 particles_pat       = '%s/%s_particles.h5';
 check_pat           = '%s/%s_checkpoint_%d.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-4f-noise0.mat';
+recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 
-x_noise_std         = 0;%4.4354e-05;   % uncertainty in particle position
-%n_downsample        = 32;            % factor by which to downsample particles
+x_noise_std         = 3*4.4354e-05;   % uncertainty in particle position
+n_downsample        = 32;            % factor by which to downsample particles
 n_box_per_side      = 8;            % split domain into equal parts
 refinement          = 1;
 
 taylor_series       = true;             % use taylor series to evaluate trajectory?
-delta_iter_trk      = [-4 4 28 36];     % time lag, in number of iterations, for track
-delta_iter_fit      = [0 32];           % time lag, in number of iterations, where polynomial fit is evaluated
-polyorder           = 2;                % order of polynomial used for track fitting
+delta_iter_trk      = [-4 4];     % time lag, in number of iterations, for track
+delta_iter_fit      = [-4 4];           % time lag, in number of iterations, where polynomial fit is evaluated
+polyorder           = 1;                % order of polynomial used for track fitting
 
-iter0               = 16352;            % timestep to begin at
-iter1               = 16352;            % timestep to stop at
-iter0_range         = [iter0 iter1];    % range of timesteps to process
+iter0               = 9184;            % timestep to begin at
+iter1               = 16352-1;            % timestep to stop at
+iter0_range         = [iter0:1024:iter1];    % range of timesteps to process
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
     slurm_task_id   = str2double(slurm_task_id);

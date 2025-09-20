@@ -6,7 +6,7 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-correl_pat          = '%s/downsample8x/noise1/GPModel.mat';
+correl_pat          = '%s/downsample2x/noise3/GPModel_kmax1.mat';
 
 font_size           = 24;
 
@@ -32,6 +32,16 @@ box_size            = rvec(end)/sqrt(3);
 kappa               = correlation.kappa;
 fprintf('done\n');
 
+%% override wavenumber axis
+warning('Overriding wavenumber axis')
+kappa = 0 : 2 : 128;
+correlation.kappa = kappa;
+correlation.n_kappa = length(kappa);
+
+%% fit using log likelihood model
+fprintf('fitting maximum likelihood estimate\n')
+correlation.fit(rvec(end), 'uniform');
+
 %% fit structure functions using histogram
 rvec                = correlation.rvec;
 DLL_cond_r          = correlation.DLL_sum ./ correlation.r_hist;
@@ -39,9 +49,8 @@ DNN_cond_r          = correlation.DNN_sum ./ correlation.r_hist;
 SLL_cond_r          = correlation.SLL_sum ./ correlation.r_hist;
 SNN_cond_r          = correlation.SNN_sum ./ correlation.r_hist;
 
-%% fit using log likelihood model
-fprintf('fitting maximum likelihood estimate\n')
-correlation.fit();
+RLL_cond_r          = correlation.u_var - DLL_cond_r/2;
+RNN_cond_r          = correlation.u_var - DNN_cond_r/2;
 
 %% evaluate correlation functions
 % typical velocity 
@@ -93,11 +102,15 @@ set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
 ylim([1e-6 1]);
 
 %% plot the correlation functions
-figure(2);
+figure(1);
 clf;
-plot(rvec/eta_ref, RLL / u_prime^2, 'r-', 'DisplayName', '$R_{LL}$', 'LineWidth', 2);
+plot(rvec/eta_ref, RLL / RLL(1), 'r-', 'DisplayName', '$R_{LL}$ Fit', 'LineWidth', 2);
 hold on;
-plot(rvec/eta_ref, RNN / u_prime^2, 'b-', 'DisplayName', '$R_{NN}$', 'LineWidth', 2);
+plot(rvec/eta_ref, RLL_cond_r/ RLL(1), 'r.', 'DisplayName', '$R_{LL}$ Hist.');
+
+plot(rvec/eta_ref, RNN / RNN(1), 'b-', 'DisplayName', '$R_{NN}$', 'LineWidth', 2);
+plot(rvec/eta_ref, RNN_cond_r/ RNN(1), 'b.', 'DisplayName', '$R_{NN}$ Hist.');
+
 plot([1 1]*box_size/eta_ref, [-1 1], 'k--', 'HandleVisibility', 'off')
 
 pbaspect([4/3 1 1]);

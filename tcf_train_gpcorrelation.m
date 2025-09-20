@@ -14,7 +14,7 @@ if isunix
 else
     src_dir     = 'L:\shenfun\Re180\';
 end
-dset            = 'downsample32x/noise1/360';
+dset            = 'downsample32x/noise1/360halfres';
 if ~isempty(getenv('DATASET'))
     dset        = getenv('DATASET');
 end
@@ -29,14 +29,14 @@ end
 
 % training dataset
 b_use_reference = false;        % use reference data to train model?
-correl_pat      = '%s/%s/epoch%d/GPModel.mat';
+correl_pat      = '%s/%s/epoch%d/GPModel-t050000-s0001.mat';
 correl_file_fun = @(epoch) sprintf(correl_pat, src_dir, dset, epoch);
 input_pat       = '%s/%s/epoch%d/t%06d/s%04d.mat';
 input_file_fun  = @(epoch,t,s) sprintf(input_pat, src_dir, dset, epoch, t, s);
 
 % range of data to process
 epoch           = -1;           % index of epoch, or -1 to use latest
-b_update_training=true;         % update training data? almost always yes
+b_update_training=false;         % update training data? almost always yes
 
 % fitting parameters
 b_noslip        = true;     % enforce no slip boundary condition?

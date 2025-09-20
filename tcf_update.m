@@ -14,7 +14,7 @@ if isunix
 else
     src_dir     = 'L:\shenfun\Re180\';
 end
-dset            = 'downsample32x/noise1/360nonuniform';
+dset            = 'downsample32x/noise1/72mean';
 if ~isempty(getenv('DATASET'))
     dset        = getenv('DATASET');
 end
@@ -29,6 +29,7 @@ output_file_fun = @(epoch) sprintf(output_pat, src_dir, dset, epoch);
 epoch           = -1;           % index of epoch, or -1 to use latest
 
 % fitting parameters
+b_update_mean   = true;     % iteratively update estimate of mean flow?
 b_noslip        = true;     % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
 b_symmetry      = true;     % enforce symmetry?
@@ -150,7 +151,8 @@ Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
     'MaxIter', n_max_iter, ...
     'PGTol', pgtol, ...
     'Regularise', b_regularise, ...
-    'RhoSquare', b_rho_square);
+    'RhoSquare', b_rho_square, ...
+    'UpdateMean', b_update_mean);
 
 %{
 correlation.Rij_train_four=conj(correlation.Rij_train_four);

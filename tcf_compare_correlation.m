@@ -7,7 +7,7 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 simname         = 'Re180_128_192_192';
-src_model_path  = [src_dir '/downsample2x/noise1/360/epoch4/GPModel.mat'];
+src_model_path  = [src_dir '/downsample2x/noise1/360/epoch5/GPModel.mat'];
 ref_model_path  = [src_dir '/downsample32x/noise1/360/reference/GPModel500.mat'];
 
 font_size       = 20;

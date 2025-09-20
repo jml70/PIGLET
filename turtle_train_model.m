@@ -11,10 +11,10 @@ else
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
-correl_pat          = '%s/downsample%dx/noise0/GPModel.mat';
+recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
+correl_pat          = '%s/downsample%dx/noise3/GPModel.mat';
 
-n_downsample        = 8;
+n_downsample        = 2;
 subdomain_range     = 1:512;
 iter0               = 16352;             % iteration to begin with
 iter1               = 16352;
@@ -117,6 +117,6 @@ for n = 1 : n_timestep
 end
 
 %% save 
-fprintf('saving to %s\n', correl_file);
-save(correl_file, '-v7.3', ...
-    'sim_dir', 'recon_pat', 'subdomain_range', 'it0', 'delta_iter', 'correlation');
+% fprintf('saving to %s\n', correl_file);
+% save(correl_file, '-v7.3', ...
+%     'sim_dir', 'recon_pat', 'subdomain_range', 'it0', 'delta_iter', 'correlation');

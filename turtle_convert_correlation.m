@@ -8,7 +8,7 @@ sim_pat             = '%s/%s.h5';
 lagrangian_pat      = '%s/%s_p%06d_p%06d_eulerian_reference.mat';
 eulerian_pat        = '%s/%s_eulerian_t%06d_t%06d_lag%+06d.mat';
 
-iter_correl         = 8160 : 1024 : 16352;% 8192 : 32 : 8192;
+iter_correl         = 16352 : 1024 : 16352;% 8192 : 32 : 8192;
 delta_iter          = [0];
 r_max               = 2*pi*64/512*sqrt(3);
 font_size           = 20;

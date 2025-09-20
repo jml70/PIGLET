@@ -4,11 +4,11 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 %% input parameters
 src_dir             = 'L:\shenfun\Re180\';
 simname             = 'Re180_128_192_192';
-%recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
+%recon_pat           = '%s/downsample%dx/noise1/t%06d/reference/s%04d-ufc.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise1/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-uniform.mat';
-%recon_pat           = '%s/downsample%dx/noise1/360/reference/t%06d/s%04d-v4.mat';
-recon_pat           = '%s/downsample%dx/noise1/72/epoch1/t%06d/s%04d.mat';
+recon_pat           = '%s/downsample%dx/noise1/360u/epoch5/t%06d/s%04d-yolo.mat';
+%recon_pat           = '%s/downsample%dx/empirical/t%06d/s%04d-uncertainty.mat';
 
 downsample          = 32;
 tstep               = 50000;
@@ -17,7 +17,7 @@ sampleid            = 1;%46;26;41;46;72;
 font_size           = 28;
 fig_offset          = 200;
 
-b_plot_uncertainty  = 0;
+b_plot_uncertainty  = 1;
 
 %% load reconstruction
 src_file            = sprintf(recon_pat, src_dir, downsample, tstep, sampleid);
@@ -31,6 +31,12 @@ up                  = fs.up{1};
 flow                = fs.flow;
 domain_lim          = fs.domain_lim;
 %fprintf('used %s\n', fs.correl_file);
+
+if isfield(fs, 'ui_uncertainty')
+    ui_uncertainty  = fs.ui_uncertainty;
+else
+    ui_uncertainty  = nan(size(fs.ui_recon));
+end
 
 if ~isfield(fs, 'x1vec')
     x1vec=linspace(-1,0,length(x1ref));
@@ -60,7 +66,7 @@ end
 ui_error            = ui_recon-ui_ref;
 ui_error_profile    = squeeze(sqrt(mean(ui_error.^2,[2 3])));
 ui_error_vav        = squeeze(mean(ui_error.^2,[1 2 3]));
-ui_uncert_vav       = squeeze(mean(fs.ui_uncertainty,[1 2 3]));
+ui_uncert_vav       = squeeze(mean(ui_uncertainty,[1 2 3]));
 fprintf('mean error:      %6.3e %6.3e %6.3e\n', ui_error_vav)
 fprintf('mean uncertainty:%6.3e %6.3e %6.3e\n', ui_uncert_vav);
 
@@ -76,11 +82,13 @@ Vref            = gradient_fun(Vref, @gradient_o2, {'QA', 'QW'});
 %% display reconstruction in 3D
 figure(fig_offset+1);
 clf;
+%layout=tiledlayout(1,2);
+nexttile;
 rng         = 1:min(2000,n_p_recon);
 c           = 1;
 showslice   = true; % show slice
 showslicevec= true;
-showpart    = true; % show particle cloud with vectors
+showpart    = false; % show particle cloud with vectors
 showpartvec = false;
 showsurf    = true; % show isosurfaces
 r1slice     = [];%knnsearch(x1vec(:), -0.5);
@@ -172,9 +180,9 @@ view(40,-60);
 %view(90,-90);
 camup([1 0 0]);
 box on;
-xlabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
-zlabel('$z/h$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$x_1/h$', 'interpreter', 'latex', 'fontsize', font_size);
+zlabel('$x_3/h$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 
 
@@ -202,7 +210,7 @@ if b_plot_uncertainty
 end
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 xlabel('$y/h$','interpreter','latex','fontsize',font_size);
-ylabel('MSE $\langle\Delta u^2\rangle/U_b^2$','interpreter','latex','fontsize',font_size);
+ylabel('RMSE $\langle\Delta u^2\rangle^{1/2}/U_b$','interpreter','latex','fontsize',font_size);
 %set(gca,'yscale','log');
 %ylim([1e-3 1e0]);
 %xlim([-1 0]);

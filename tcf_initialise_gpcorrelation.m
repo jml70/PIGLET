@@ -7,10 +7,10 @@ makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
-correl_pat      = '%s/downsample2x/noise1/360/epoch0/CFC_50000_60000_2500.mat';
-input_pat       = '%s/downsample2x/t%06d/s%04d-noise1.mat';
+correl_pat      = '%s/downsample32x/noise1/72mean/epoch0/GPModel.mat';
+input_pat       = '%s/downsample32x/t%06d/s%04d-noise1.mat';
 subdomain_range = 1 : 72;
-tstep           = 50e3:2500:60e3;%50000 : 500 : 60000;
+tstep           = 50e3;%50000 : 500 : 60000;
 u_noise_var     = 1e-4;         % estimated noise variance
 sigma_rbf       = [0.05 .2 .1];  % characteristic width of Gaussian blob model
 
@@ -28,9 +28,12 @@ flow            = ds.flow;
 simname         = ds.simname;
 
 % define linearly spaced grid for x1 coordinate
+resolution_factor=2;
 x1vec           = linspace(-1,0,65);
-x2vec           = ds.x2ref;
-x3vec           = ds.x3ref;
+%x1vec           = [-1 ds.x1ref(2:64) 0];
+x1vec           = x1vec(1:resolution_factor:end);
+x2vec           = ds.x2ref(1:resolution_factor:end);
+x3vec           = ds.x3ref(1:resolution_factor:end);
 xwall           = -1;
 
 % create two point correlation object
@@ -102,7 +105,7 @@ for it0 = tstep
 end
 
 %% fit variance
-UiUj_fit      = correlation.fitReynoldsStress(lambdaU);
+UiUj_fit      = correlation.fitReynoldsStress(lambdaU, 'ApplyBC', true, 'Symmetric', true);
 UiUj_fine     = correlation.reynoldsStress([1;0;0]*x1fine);
 
 %% create initial guess
