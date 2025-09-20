@@ -3,12 +3,12 @@
 cd('..'); makepath; cd('testing');
 
 %% inpt parameters
-n_pts   = 1e4;
-n_grid  = [65 33];
+n_pts   = 1e3;
+n_grid  = [64 32];
 domain  = [2 pi];
-n_trans = 16;
+n_trans = 201;
 n_repeat = 10;
-useGPU   = true;
+useGPU   = false;
 setenv('OMP_NUM_THREADS','8');
 
 %% generate input data

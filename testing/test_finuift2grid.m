@@ -9,10 +9,10 @@ N       = [65 33];
 ksize   = [7 7];
 sigma   = 3;
 domain  = [2.8 3.6];
-n_pts   = 10e3;
-n_trans = 65; % number of separate inverse transforms
-n_repeat= 100;
-useGPU  = true;
+n_pts   = 1e4;
+n_trans = 128; % number of separate inverse transforms
+n_repeat= 50;
+useGPU  = false;
 useSingle=false;
 tol     = 1e-6;
 
@@ -88,12 +88,12 @@ t_cmcl  = toc/n_repeat;
 fprintf('nuift2 took %0.3f seconds\n', t_cmcl);
 
 tic;
-for n = 1 : n_repeat
+%for n = 1 : n_repeat
     for p = 1 : n_trans
         f_cmcl2 = nuift2grid(k1vec, k2vec, DFT_nd(:,:,p), x_interp, tol);
     end
-end
-t_cmcl2 = toc/n_repeat;
+%end
+t_cmcl2 = toc;%/n_repeat;
 fprintf('nuift2 x %d took %0.3f seconds\n', n_trans, t_cmcl2);
 fprintf('serial nuift2 is %0.3f times slower than parallel finuift2\n', t_cmcl2/t_idft2);
 

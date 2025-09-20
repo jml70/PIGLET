@@ -4,7 +4,7 @@
 %% input parameters
 N       = [200 200 200];
 domain  = [.2 .2 .2];
-n_pts   = 1e6;
+n_pts   = 1e3;
 n_reps  = 9;
 b_use_MATLAB=false;
 tol     = 1e-12;
@@ -22,14 +22,14 @@ k3      = [0:(N(3)-1)/2, -N(3)/2:-1] * 2*pi/domain(2);
 
 %% create a random sinusoid signal
 %rng(1);
-ik1     = 2;%randi(N(1));
-ik2     = 3;%randi(N(2));
-ik3     = 4;%randi(N(3));
+ik1     = randi(N(1));
+ik2     = randi(N(2));
+ik3     = randi(N(3));
 k1_test = k1(ik1);
 k2_test = k2(ik2);
 k3_test = k3(ik3);
 
-phi     = 0*rand(3,1)*2*pi;
+phi     = rand(3,1)*2*pi;
 f_phys  =  cos(k1_test*x1m + phi(1)) ...
         .* cos(k2_test*x2m + phi(2)) ...
         .* cos(k3_test*x3m + phi(3));
