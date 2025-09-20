@@ -38,7 +38,6 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
         options.RobustThreshold     (1,1) = 4;     % z-score threshold for outlier detection using LOO-CV
         options.KernelThreshold (1,1) = 4; % threshold for maximum z-score of whitened input
     end
-    n_sigma             = options.RobustThreshold;
     M                   = length(m);
     P                   = cellfun(@(x) size(x,2), pos);
     Q                   = size(query,2);
@@ -54,6 +53,7 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     
     %% initialise output structure
     out                = struct();
+    out.options        = options; % record of options
     out.position       = query;
     out.velocity       = nan(size(query));
     out.uncertainty    = nan(size(query));
@@ -127,9 +127,6 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     tic;
     [L_K,cholesky_pivot] = chol(K_input, 'lower');
     fprintf('   cholesky decomposition took %0.2f s\n', toc);
-    if cholesky_pivot ~= 0
-        warning('cholesky decomposition failed at pivot %d of %d', cholesky_pivot, inputsize);
-    end
 
     %% evaluate whitened event
     if cholesky_pivot ~= 0
@@ -173,21 +170,34 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
         fprintf('      tr(EE+) = %g\n', EE_truncated_energy);
         fprintf('      %0.2f%% of energy captured\n', EE_truncated_energy/K_total_energy*100);
         
-        
+        % solve for approximate kernel inverse
         K_Sigma_vec     = K_eigs(1:n_modes);
         K_U             = K_U(:,1:n_modes);
+        Sigma           = diag(sparse(K_Sigma_vec));
+        K_inv           = K_U * (Sigma \ K_U');
+        if options.Uncertainty
+            % we need this matrix later for uncertainty calculation
+            % K_inv = L_K_inv * L_K_inv'
+            L_K_inv     = K_U * inv(sqrt(Sigma));
+        end
+
         assert(all(K_Sigma_vec>0), 'event variance must be positive');
 
-        % event_white = U*inv(S)*U' * event
-        %K_inv           = K_U * diag(1./K_Sigma_vec) * K_U';
-        %K_inv           = 1/2*(K_inv+K_inv');% ensure Hermitian
-        %input_white     = K_inv * input_vec(:);
-
-        % solve for K_inv = L_K_inv' * L_K_inv
-        % (L_K_inv does not have to be lower triangular)
-        L_K_inv         = diag(1./sqrt(K_Sigma_vec)) * K_U';
+        % evaluate whitened event by projecting onto POD mode and
+        % normalising by standard deviation
+        input_white     = sqrt(Sigma) \ (K_U' * input_vec(:));
+        % avoid numerical errors by limiting extreme events
+        fprintf('      POD coefficient rms = %g\n', rms(input_white));
+        fprintf('      POD coefficient max = %g\n', max(abs(input_white)));
+        input_white     = max(-options.KernelThreshold, min(options.KernelThreshold, input_white));
+        n_clipped       = nnz(input_white == -options.KernelThreshold | input_white == options.KernelThreshold);
+        fprintf('      clipped %d coefficients at %0.1f sigma, %0.2f%% below threshold\n', ...
+            n_clipped, options.KernelThreshold, (1-n_clipped/n_modes)*100);
+        % solve EE*event_white = event
+        input_white     = K_U  * (sqrt(Sigma) \ input_white);
+        fprintf('   projection took %0.1f s\n', toc);
         
-        fprintf('   K^-1 took %0.1f s\n', toc);
+        fprintf('   K\\y took %0.1f s\n', toc);
     else
         tic;
         % matrix is definite, do not truncate modes
@@ -196,22 +206,23 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
         % K_yy = L_K * L_K'
         % K_yy^-1 = inv(L_K') * inv(L_K)
         % y_white = L_K' \ (L_K \ y_vec)
-        L_K_inv         = inv(L_K);
-        fprintf('   K^-1 took %0.1f s\n', toc);
-    end
+        input_white     = (L_K \ input_vec(:));
+        fprintf('      POD coefficient rms = %g\n', rms(input_white));
+        fprintf('      POD coefficient max = %g\n', max(abs(input_white)));
+        input_white     = max(-options.KernelThreshold, min(options.KernelThreshold, input_white));
+        n_clipped       = nnz(input_white == -options.KernelThreshold | input_white == options.KernelThreshold);
+        fprintf('      clipped %d coefficients at %0.1f sigma, %0.2f%% below threshold\n', ...
+            n_clipped, options.KernelThreshold, (1-n_clipped/n_modes)*100);
+        input_white     = L_K' \ input_white;
+        K_inv           = L_K' \ (L_K \ eye(inputsize));
 
-    % evaluate whitened event by projecting onto POD mode and
-    % normalising by standard deviation
-    % this solves
-    %   input_white = K_yy \ input_vec(:)
-    %               = L_K_inv' * L_K_inv * input_vec(:)
-    % but clips out extreme events so that
-    %  L_K_inv' * input_vec(:) does not exceed the prescribed threshold
-    tic;
-    fprintf('   solving for whitened input ...\n');
-    K_inv           = L_K_inv' * L_K_inv;
-    input_white     = obj.whitenInput(L_K_inv, input_vec, options.KernelThreshold);
-    fprintf('   whitening input took %0.1f s\n', toc);
+        if options.Uncertainty
+            % we need this matrix later for uncertainty calculation
+            % K_inv = L_K_inv * L_K_inv'
+            L_K_inv     = inv(L_K)';
+        end
+        fprintf('   K\\y took %0.1f s\n', toc);
+    end
 
     %% evaluate measurement noise
     fprintf('   evaluating measument noise...\n');
@@ -219,7 +230,8 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     % (without noise model) and whitened event. ideally, we should have
     %   K_input*input_white = input_vec
     % but the presence of noise and clipping means this is not so
-    input_interp        = (K_input-K_input_noise) * input_white;
+    input_exact         = K_input * input_white;
+    input_interp        = input_exact - K_input_noise * input_white;
     input_noise         = input_vec - input_interp;
     input_energy        = mean(input_vec.^2);
     input_noise_energy  = mean(input_noise.^2);
@@ -227,6 +239,7 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     % reorder to cell array corresponding to input
     out.vel_noise       = mat2cell(reshape(input_noise, 3, []), 3, P);
     out.vel_noise_var   = input_noise_energy;
+    fprintf('      |K K^-1 y - y|/|y|  %g %%\n', norm(input_exact-input_vec,'fro')/norm(input_vec,'fro') * 100)
     fprintf('      mean square signal: %g\n', input_energy);
     fprintf('      mean square noise:  %g\n', input_noise_energy);
     fprintf('      rms noise:          %g\n', sqrt(input_noise_energy));
@@ -245,10 +258,10 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     % compute z-score from leave-one-out cross-validation
     loocv_zscore    = (input_vec - loocv_mean) ./ sqrt(loocv_var);
     % identify outliers
-    loocv_outlier   = abs(loocv_zscore) > n_sigma;
+    loocv_outlier   = abs(loocv_zscore) > options.RobustThreshold;
     n_outlier       = nnz(loocv_outlier);
     fprintf('      mean-square z-score:%g\n', mean(loocv_zscore.^2));
-    fprintf('      %d inputs were outside |z| > %0.2f\n', n_outlier, n_sigma);
+    fprintf('      %d inputs were outside |z| > %0.2f\n', n_outlier, options.RobustThreshold);
 
     %% robust fitting using subset of input data
     if options.Robust
@@ -258,14 +271,17 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
         b_keep          = ~b_outlier;
         pos             = {pos{1}(:,b_keep)};
         vel             = {vel{1}(:,b_keep)};
-        fprintf('   rejected %d inputs, performing regression to remaining %d inputs\n', nnz(b_outlier), nnz(b_keep));
-        out             = obj.interpolate(query, pos, vel, m, n, ...
-            'ApproximateKernel', options.ApproximateKernel, ...
-            'Uncertainty', options.Uncertainty, ...
-            'UpdateTraining', options.UpdateTraining, ...
-            'Robust', false, 'RobustThreshold', options.RobustThreshold);
-        out.outlier{1}  = b_outlier;
-        return
+        if any(b_outlier)
+            fprintf('   rejected %d inputs, performing regression to remaining %d inputs\n', nnz(b_outlier), nnz(b_keep));
+            out             = obj.interpolate(query, pos, vel, m, n, ...
+                'ApproximateKernel', options.ApproximateKernel, ...
+                'Uncertainty', options.Uncertainty, ...
+                'UpdateTraining', options.UpdateTraining, ...
+                'Robust', false, 'RobustThreshold', options.RobustThreshold, ...
+                'KernelThreshold', options.KernelThreshold);
+            out.outlier{1}  = b_outlier;
+            return
+        end
     end
 
     %% add mean flow field
@@ -278,8 +294,7 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     fprintf('   reconstructing turbulent fluctuation ... ');
     tic;
     % evaluate in ordinary Kriging case
-    input_white     = reshape(input_white, 3, []);
-    vel_white       = mat2cell(input_white, 3, P);
+    vel_white       = mat2cell(reshape(input_white, 3, []), 3, P);
     uquery          = obj.covarianceInnerProduct({query}, pos, vel_white, n, m, 'Approximate', true);
     uquery          = reshape(uquery, [3 Q]);
     % add mean flow
@@ -291,7 +306,7 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     if options.UpdateTraining
         fprintf('   updating training data...\n');
         tic;
-        obj.addTrainingData(pos, vel_white, K_inv);
+        obj.addTrainingData(pos, input_vec, input_white, K_inv);
         fprintf('   took %0.1f s\n', toc);
     end
 
@@ -299,18 +314,16 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     if ~options.Uncertainty
         return;
     end
-    error('stop, this needs to be fixed')
-    assert(M == 1 && m == n, 'uncertainty only implemented for M=N=1');
     fprintf('   evaluating kriging uncertainty... ');
     t_uncert    = tic;
     u_var       = obj.variance(query); % 3 x Q array
     u_energy    = sum(u_var,'all');
     chunksize   = feature('numcores')*16;
     for mode0 = 1 : chunksize : n_modes
+        tic;
         mode    = mode0 : min(mode0+chunksize-1, n_modes);
         chunklen= length(mode);
-        uvec    = reshape(L_K_inv(mode,:)', [3 P chunklen]); 
-        tic;
+        uvec    = reshape(L_K_inv(:,mode), [3 P chunklen]); 
         C_dot_u = obj.covarianceInnerProduct({query}, pos(1), {uvec}, 1, 1, 'Approximate', true);
         u_var   = u_var - sum(C_dot_u.^2,3);  % 3 x Q array;
         E_frac  = 1-sum(u_var,'all')/u_energy;
@@ -318,45 +331,5 @@ function out = interpolate(obj, query, pos, vel, m, n, options)
     end
 
     fprintf('took %0.1f s\n', toc(t_uncert));
-    out.uncertainty = u_var;
-    return;
-
-    %% optionally evaluate uncertainty
-    if ~options.Uncertainty
-        return;
-    end
-    error('stop, this needs to be fixed')
-    assert(M == 1 && m == n, 'uncertainty only implemented for M=N=1');
-    fprintf('   evaluating kriging uncertainty...\n');
-    tic;
-    chunksize       = ceil(4e5/P);% requires some tuning for cache optimisation
-    qstart          = 1 : chunksize : Q;
-    qend            = min(Q, qstart+chunksize-1);
-    nchunk          = length(qstart);
-    u_var_ary       = cell(1, nchunk);
-    % variance, according to model, which tends to underestimate
-    u_var_query     = obj.variance(query); % 3 x Q
-    
-    for chunk = 1 : length(qstart)
-        tic;
-        % see Cressie & Johannesson 2008 Fixed Rank Kriging for
-        % very large spatial datasets, equation 2.10
-        qq          = qstart(chunk) : qend(chunk);
-        % covariance tensor for this data point, (3,P,3,numel(qq))
-        K_yz        = obj.covarianceTensor(pos{1}, query(:,qq), m, n, 'Approximate', true); % Rij(x_p, x_q) at t=0
-        % solve for the Kriging standard error 
-        K_yz        = reshape(K_yz, [3*P, 3*numel(qq)]);
-        
-        LtC         = L_K' \ K_yz;
-        UtC         = K_U' * K_yz; % (n_modes, 3*numel(qq))
-        k_dot_C     = sum(UtC.^2 ./ K_Sigma_vec(:), 1);
-        k_dot_C     = reshape(k_dot_C, 3, []);
-        % evaluate autocorrelation
-        u_var       = u_var_query(:,qq) - k_dot_C;
-        u_var_ary{1,chunk} = u_var;
-        fprintf('chunk %d of %d took %0.1fs\n', chunk, length(qstart), toc);
-    end
-    u_var           = cell2mat(u_var_ary);
-    fprintf('took %0.1f s\n', toc);
     out.uncertainty = u_var;
 end

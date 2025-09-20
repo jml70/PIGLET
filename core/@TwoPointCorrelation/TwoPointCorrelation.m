@@ -17,7 +17,7 @@ classdef TwoPointCorrelation < handle
         n_covar             (1,1)   double = 1; % number of correlation functions == size(obj.pairs,1)
         pairs               (:,2)   double = [];% indices (m,n) for correlation function pairs
         pairmap             (:,:)   double = [];% mapping of indices (m,n) to obj.pairs
-        noiseVariance       (1,1)   double = 0; % variance of measurement noise
+        noiseVariance       (:,1)   double = 0; % variance of measurement noise
     end
 
     methods
@@ -94,6 +94,19 @@ classdef TwoPointCorrelation < handle
             k           = obj.splineorder+1;
             assert(size(x,1) <= obj.basisDimension, 'size(x,1) must be <= %d', obj.basisDimension);
             assert(size(m,2) == D, 'derivative m must be (1,%d) vector', D);
+
+            %% check: is x empty?
+            if isempty(x)
+                if D == 1
+                    basis_ary   = zeros(0, obj.n_knots-k);
+                else
+                    basis_ary   = arrayfun(@(x) zeros(0, x), obj.n_knots-k, 'UniformOutput', false);
+                end
+                n_max_coeffs= obj.splineorder + 1;
+                jmat        = zeros([0 n_max_coeffs^D]);
+                smat        = zeros([0 n_max_coeffs^D]);
+                return;
+            end
 
             %% get spline interpolant in each spatial dimension
             basis_ary   = cell(1, D);

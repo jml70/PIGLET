@@ -315,52 +315,10 @@ classdef BlobGP < handle
             fprintf('Optimized noise variance: %f\n', obj.noiseVariance);
         end
 
-        %{
-        function obj = trainDistributed(obj, varargin)
-            % trainDistributed is a wrapper around train
-            % to accelerate training with parallelisation using distributed
-            % computing
-            spmd
-                trainedObj = [];
-                if spmdIndex == 1
-                    % master enters train routine
-                    obj.train(varargin{:});
-                    % when finished, tell workers to quit also
-                    spmdSend(0, 2:spmdSize, 0); % tag 0 means quit
-                    trainedObj = obj;
-                else
-                    % workers enter loop to process data
-                    % tag != 1 means quit
-                    [hyper,~,tag] = spmdReceive(1);% receive from master
-                    while tag == 1
-                        obj.trainingObjective(hyper);
-                        [hyper,~,tag] = spmdReceive(1);
-                    end
-                    if tag ~= 0
-                        warning('worker %d left with tag %d\n', spmdIndex, tag);
-                    end
-                end
-            end
-            %% update object with result from worker #1
-            trainedObj          = trainedObj{1}; % Composite with results from SPMD workers
-            obj.L_w             = trainedObj.L_w;
-            obj.noiseVariance   = trainedObj.noiseVariance;
-            obj.total_fit_iters = trainedObj.total_fit_iters;
-        end
-        %}
-
         function [nll, grad_nll] = trainingObjective(obj, hyperparams_vec)
             % trainingObjective Evaluates the negative log likelihood and its gradient.
             % This function is called by the optimizer.
             % The gradient returned is d(NLL)/d(hyperparams).
-
-            %% support parallelisation if invoked with multiple spmd workers
-            %{
-            if spmdSize > 1 && spmdIndex == 1
-                % delegate work to other workers
-                spmdSend(hyperparams_vec, 2:spmdSize, 1);
-            end
-            %}
 
             %% initialise
             t_train             = tic;
@@ -385,7 +343,7 @@ classdef BlobGP < handle
                 %% get GPU device, if acceleration is enabled
                 dev             = struct('AvailableMemory', nan);
                 if obj.useGPU
-                    gpuIndex    = mod(spmdIndex, gpuDeviceCount()) + 1;
+                    gpuIndex    = mod(labindex, gpuDeviceCount()) + 1;
                     dev         = gpuDevice(gpuIndex);
                     reset(dev);
                     obj.print_verbose('%.3f GB available on %d\n', dev.AvailableMemory/1e9, dev.Index);
@@ -394,7 +352,7 @@ classdef BlobGP < handle
                 end
 
                 %% local loop accumulates 
-                for t = spmdIndex : spmdSize : T % if not parallel, this is t=1:1:T
+                for t = labindex : numlabs : T % if not parallel, this is t=1:1:T
                     %% find design matrix
                     timer   = tic;
                     timer0  = tic;
@@ -455,7 +413,7 @@ classdef BlobGP < handle
                     %temp_matrix = (alpha * alpha' - K_yy_inv);
                     %trace_term  = trace(temp_matrix);
                     trace_aa        = norm(alpha, 'fro')^2;
-                    trace_Kinv      = norm(inv(L_K), 'fro')^2;
+                    trace_Kinv      = norm(inv(L_K), 'fro')^2;% inv(MD x MD) costs O(MD^3)
                     trace_term      = trace_aa - trace_Kinv;
                     trace_term      = obj.fromGPU(trace_term);
                     grad_noise      = grad_noise + 0.5 * trace_term * sigma_eta_sq;
@@ -468,13 +426,13 @@ classdef BlobGP < handle
                     Phi_t           = obj.toGPU(Phi_t);
                     Phi_alpha       = Phi_t' * alpha;
                     alpha           = []; % clear in a parfor safe way
-                    L_inv_Phi       = L_K \ Phi_t;
+                    L_inv_Phi       = L_K \ Phi_t;% (MDxMD) \ (MDxN_vec_y), costs MD^2*N_vec_y
                     Phi_t           = []; % clear in a parfor safe way
                     L_K             = []; % clear L_K in a parfor safe way
-                    grad_L_w_matrix = (Phi_alpha *Phi_alpha' - L_inv_Phi'*L_inv_Phi);
+                    grad_L_w_matrix = (Phi_alpha *Phi_alpha' - L_inv_Phi'*L_inv_Phi);% costs O(MD^2*N_vec_y)
                     L_inv_Phi       = []; % clear in a parfor safe way
                     Phi_alpha       = [];
-                    grad_L_w_matrix = grad_L_w_matrix * L_w;
+                    grad_L_w_matrix = grad_L_w_matrix * L_w;% costs O(MD^3)
                     grad_L_w_matrix = obj.fromGPU(grad_L_w_matrix);
                     
                     % accumulate gradient in matrix form
@@ -483,14 +441,14 @@ classdef BlobGP < handle
                     %% report
                     obj.print_verbose('   t=%d, gradient took %0.2fs (%.3f GB available)\n', t, toc(timer), dev.AvailableMemory/1e9);
                     w = getCurrentWorker();
-                    fprintf('   t=%d took %0.3fs on worker %d/%s\n', t, toc(timer0), spmdIndex, w.Host);
+                    fprintf('   t=%d took %0.3fs on worker %d/%s\n', t, toc(timer0), labindex, w.Host);
                 end
 
                 %% accumulate over workers
-                nll         = spmdPlus(nll, 1);
-                N_data      = spmdPlus(N_data, 1);
-                grad_L_w_sum= spmdPlus(grad_L_w_sum, 1);
-                grad_noise  = spmdPlus(grad_noise, 1);
+                nll         = gplus(nll, 1);
+                N_data      = gplus(N_data, 1);
+                grad_L_w_sum= gplus(grad_L_w_sum, 1);
+                grad_noise  = gplus(grad_noise, 1);
             end
 
             %% collect result from parallel workers
@@ -511,30 +469,10 @@ classdef BlobGP < handle
             % a flipped sign, this explicit multiplication is the fix.
             grad_nll = -grad_nll; 
 
-            %% gather results inside spmd block
-            %{
-            if spmdSize > 1
-                if spmdIndex == 1
-                    % gather results from workers with tag 2
-                    for worker = 2 : spmdSize
-                        res     = spmdReceive(worker, 2);
-                        nll     = nll + res{1};
-                        grad_nll= grad_nll + res{2};
-                        N_data  = N_data + res{3};
-                    end
-                else
-                    % send results back to master with tag 2
-                    spmdSend({nll, grad_nll, N_data}, 1, 2);
-                end
-                % ensure synchronisation across workers
-                spmdBarrier;
-            end
-            %}
-
             %% Normalise by the number of data points
             nll = nll / N_data;
             grad_nll = grad_nll / N_data;
-            fprintf('   trainingObjective on worker %d took %0.2fs\n', spmdIndex, toc(t_train))
+            fprintf('   trainingObjective on worker %d took %0.2fs\n', labindex, toc(t_train))
         end
 
         function L_w_matrix = vectorToChol(obj, L_w_vec)
