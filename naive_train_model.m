@@ -1,4 +1,3 @@
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % train NaiveGP model on particle data
 makepath;
 addpath([pwd '/../misc']);
@@ -12,13 +11,13 @@ end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
-correl_pat          = '%s/downsample%dx/noise3/BlobGPModel_Taylor.mat';
+correl_pat          = '%s/downsample%dx/noise3/BlobGPModel_1.50h_25.mat';
 
-b_use_gpu           = false; % use GPU acceleration if available
-n_downsample        = 32;
-n_rbf_per_side      = 8;
-subdomain_range     = 1:8;
-n_train_iter        = 10;
+b_use_gpu           = true; % use GPU acceleration if available
+n_downsample        = 8;
+n_rbf_per_side      = 13;
+subdomain_range     = 1:512;
+n_train_iter        = 25;
 
 % range of input 
 iter0               = 16352;%1024*9-32;             % iteration to begin with
@@ -29,11 +28,12 @@ b_debug_plot        = true && ~isunix;
 font_size           = 24;
 
 %% start parallel pool
-n_gpu               = gpuDeviceCount('available');
+n_gpu               = gpuDeviceCount();
 b_use_gpu           = b_use_gpu & n_gpu > 0;
 if b_use_gpu
     fprintf('Using GPU acceleration with %d workers\n', n_gpu);
-    pool            = parpool('Processes', n_gpu);
+    delete(gcp('nocreate'));
+    pool            = parpool('Threads', n_gpu);
     spmd
         dev         = gpuDevice();
         fprintf('Process %d using gpuDevice %d\n', spmdIndex, dev.Index);
@@ -76,7 +76,7 @@ box_size            = ds.domain(1);
 %% define mesh for RBF centers
 dx                  = 2*pi/N;
 dx_rbf              = box_size / n_rbf_per_side;
-kernel_scale        = taylorMicroscale;%1.50*dx_rbf; % following Jeon et al. (2018) 
+kernel_scale        = 1.50*dx_rbf; % following Jeon et al. (2018) 
 
 x1rbf               = (0.5:n_rbf_per_side) * dx_rbf;
 x2rbf               = x1rbf;

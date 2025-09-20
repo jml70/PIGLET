@@ -16,9 +16,9 @@ input_pat       = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 %correl_pat      = '%s/downsample%dx/TwoPointSingleTimeCorrelation_t008160.mat';
 %correl_pat      = '%s/downsample%dx/noise0/TwoPointSingleTimeCorrelationSpectral_t016352_r3.mat';
 %correl_pat      = '%s/downsample%dx/../p512_p008128_p008128_eulerian_reference.mat';
-correl_pat      = '%s/downsample%dx/noise3/BlobGPModel_1.50h_x8.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise3/s%04d-1.50h_x8.mat';
-n_downsample    = 32;       % factor by which to downsample particles
+correl_pat      = '%s/downsample%dx/noise3/BlobGPModel_1.50h.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise3/s%04d-1.50h.mat';
+n_downsample    = 8;       % factor by which to downsample particles
 
 font_size       = 20;
 
@@ -28,7 +28,7 @@ uncertainty     = false;    % evaluate kriging uncertainty
 cokriging       = false;    % enable co-kriging with vorticity transport eqn
 trecon          = 16352;    % timesteps to perform reconstructions for
 itrecon         = [1];      % sub-steps to perform reconstructions for
-subdomain_range = 1;%:512;
+subdomain_range = 1:512;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
     slurm_task_id   = str2double(slurm_task_id);
@@ -57,6 +57,13 @@ fprintf('loading twopoint correlation from %s\n', correl_file);
 fs              = load(correl_file);
 correlation     = fs.gp;
 clear fs;
+
+%% report on kernel scale
+[~,nn_dist]     = knnsearch(correlation.centers', correlation.centers', 'K', 2);
+grid_spacing    = min(nn_dist(:,2));
+fprintf('# RBF centers= %d\n', length(correlation.centers));
+fprintf('RBF spacing  = %0.3f\n', grid_spacing);
+fprintf('kernel scale = %0.3f = %0.3fh\n', correlation.kernelScale, correlation.kernelScale/grid_spacing);
 
 %% iterate over timestep and subdomain
 for tstep = trecon
