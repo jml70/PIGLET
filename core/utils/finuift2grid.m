@@ -67,9 +67,16 @@ function f = finuift2grid(kx, ky, DFT, x, tol, options)
     DFT     = fftshift(fftshift(DFT,1),2);    % correct ordering
     DFT     = DFT / prod(n_k);  % account for normalisation   
 
-    %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
+    % opts    = struct('modeord', 0, ...
+    %      'nthreads', feature('numcores')*(1+ispc));
     opts    = struct('modeord', 0, ...
-        'nthreads', feature('numcores')*(1+ispc));
+        'nthreads', feature('numcores')*(1+ispc), ...
+        'debug', 0, 'spread_debug', 0, ...
+        'spread_thread', 2, ... % parallel spreading across threads
+        'spread_sort', 1, ... % 0 (don't sort NU pts), 1 (do), 2 (auto, default)
+        'spread_kerevalmeth', 1, ... % 0: exp(sqrt()), 1: Horner ppval (faster)
+        'maxbatchsize', 0, ... % automatic
+        'fftw', 0); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
     if options.UseGPU
         x    = gpuArray(x);
         DFT  = gpuArray(DFT);
