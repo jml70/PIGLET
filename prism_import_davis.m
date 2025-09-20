@@ -3,7 +3,7 @@
 makepath;
 addpath([pwd '/../readimx-v2.1.9-win64/']);   
 %% input parameters
-src_dir         = 'L:\ptvdata\Project_FlowMaster_250729_081330 John STB tracks\ds10_dt2\';
+src_dir         = 'L:\ptvdata\SquarePrism\ds90_tstep18\';
 src_pat         = '%s/t%05d.mat';
 vc7_pat         = '%s/t%05d/VIC+/B00001.vc7';
 dst_pat         = '%s/t%05d/VIC+/B00001.mat';
@@ -34,6 +34,7 @@ for s = sample_range
     ds.ui_recon     = cat(4, V.U, -V.V, -V.W)*1e3;% m/s to mm/s
     ds.ui_recon     = ds.ui_recon(r1,r2,r3,:);% permute ordering to match
     ds.ui_uncertainty=nan(size(ds.ui_recon));
+    ds.noiseVariance= nan(3,1);
     
     %% interpolate field for cross-validation
     ds.x_cross      = ds.xp_ref{1};

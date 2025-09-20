@@ -10,21 +10,23 @@ makepath;
 %% input parameters
 
 % where to find the training data
-src_dir         = 'L:\ptvdata\SquarePrism\ds10_dt2\';
+src_dir         = 'L:\ptvdata\SquarePrism\';
 if isunix
-    src_dir     = '';
-    error('no sourec defined')
+    src_dir     = '/scratch/jml1g18/SquarePrism/';
 end
-dset            = '120';
+dset            = 'ds10/120robust';
 if ~isempty(getenv('DATASET'))
     dset        = getenv('DATASET');
 end
 
 % training dataset
-input_pat      = '%s/%s/epoch%d/GPModel-t%05d.mat';
+input_pat       = '%s/%s/epoch%d/GPModel-t%05d.mat';
 input_file_fun  = @(epoch,s) sprintf(input_pat, src_dir, dset, epoch, s);
 output_pat      = '%s/%s/epoch%d/GPModel.mat';
 output_file_fun = @(epoch) sprintf(output_pat, src_dir, dset, epoch);
+
+% skip the fitting, just do plot
+b_just_plot     = false & ispc;
 
 % range of data to process
 epoch           = -1;           % index of epoch, or -1 to use latest
@@ -35,15 +37,16 @@ b_noslip        = false;    % enforce no slip boundary condition?
 b_solenoidal    = true;     % enforce mass continuity?
 b_symmetry      = false;    % enforce symmetry in spanwise plane?
 b_regularise    = false;    % use energy regularisation to keep energy consistent with one point estimator
-n_max_iter      = 1000;     % number of iterations to enforce positive definite condition (0 to disable)
+n_max_iter      = 50;      % number of iterations to enforce positive definite condition (0 to disable)
 pgtol           = 1e-8;     % tolerance on objective function gradient
-b_save          = true;     % save to file after?
+b_save          = true;   % save to file after?
 b_isotropic_noise=false;    % use isotropic noise model?
-b_rho_square    = true;     % use squared weight term?
+
+b_rho_square    = false;     % use squared weight term? (this is a bad idea)
 
 % debug plot options
 font_size       = 20;
-fig_offset      = 0;
+fig_offset      = 100*(1+epoch) + 0;
 x1plot          = -50;
 
 %% get cluster options from environment variables
@@ -80,7 +83,7 @@ disp(sample_range);
 %% check for existence of training data
 % load batches of training data
 n_samples_expected = length(sample_range);
-b_used_for_training= false(1,n_samples_expected);
+sample_range_found = [];
 s0vec               = [];
 for n = 1 : length(sample_range)
     % index of first sample subdomain/timstep
@@ -89,18 +92,23 @@ for n = 1 : length(sample_range)
         % add training samples to list of samples used
         fs          = load(input_file, 'sample_range');
         s0vec       = [s0vec; fs.sample_range(1)];
-        b_used_for_training = b_used_for_training | ismember(fs.sample_range, sample_range);
+        sample_range_found = union(fs.sample_range, sample_range_found);
     end
 end
-n_samples_used      = nnz(b_used_for_training);
+sample_range_found  = sample_range_found(:)';
+n_samples_found     = length(sample_range_found);
+b_used_for_training = ismember(sample_range_found, sample_range);
 n_batches           = length(s0vec);
 fprintf('found training data in %d files\n', n_batches);
-fprintf('corresponding to %d samples (expected %d)\n', n_samples_used, n_samples_expected);
+fprintf('corresponding to %d samples (expected %d)\n', n_samples_found, n_samples_expected);
 if n_batches < 1
     error('no training data found');
 end
-if n_samples_used < n_samples_expected
-    warning('found fewer training data than expected');
+if n_samples_found < n_samples_expected
+    error('found fewer training data than expected');
+end
+if ~isempty(setdiff(sample_range_found(:), sample_range(:)))
+    warning('there were the same number of training data, but the samples were different')
 end
 
 %% accumulate training data from files
@@ -123,56 +131,62 @@ end
 
 % check
 fprintf('Combined model has data from %d samples\n', fs.correlation.n_train_hyper);
-if fs.correlation.n_train_hyper ~= n_samples_used
-    warning('expected %d samples', n_samples_used);
+if fs.correlation.n_train_hyper ~= n_samples_found
+    warning('expected %d samples', n_samples_found);
 end
 
 %% report
 fprintf('Updated model contains data from:\n');
 disp(fs.sample_range);
 
-%% fit two point velocity correlation
-Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
-    'NoSlip', b_noslip, ...
-    'MaxIter', n_max_iter, ...
-    'PGTol', pgtol, ...
-    'Regularise', b_regularise, ...
-    'RhoSquare', b_rho_square, ...
-    'Symmetry', b_symmetry, ...
-    'IsotropicNoise', b_isotropic_noise, ...
-    'UpdateMean', b_update_mean);
 
-%% save to file
-% create model corresponding to the next epoch
-correl_out      = output_file_fun(fs.correlation.modelEpoch);
-correl_dir      = fileparts(correl_out);
-if exist(correl_dir,'dir') == 0
-    mkdir(correl_dir);
-end
-fs.input_pat        = input_pat;
-fs.subdomain_range  = sample_range;
-% training options
-fs.training                 = struct();
-fs.training.n_max_iter      =n_max_iter;
-fs.training.sample_range    = sample_range;
-fs.training.b_used          = b_used_for_training;
-% details of model and its numerical solution
-fs.training.n_max_iter      = n_max_iter;
-fs.training.pgtol           = pgtol;
-fs.training.b_solenoidal    = b_solenoidal;
-fs.training.b_symmetry      = b_symmetry;
-fs.training.b_noslip        = b_noslip;
-fs.training.b_rho_square    = b_rho_square;
-fs.training.b_regularise    = b_regularise;
-fs.training.b_isotropic_noise=b_isotropic_noise;
-fs.training.b_update_mean   = b_update_mean;
-fprintf('saving to %s\n', correl_out);
-if b_save
-    save(correl_out, '-struct', 'fs', '-v7.3');
+%% skip
+if b_just_plot
+    warning('Skipping fitting. Plotting only.');
 else
-    warning('Save disabled. Result was not saved.');
+    %% fit two point velocity correlation
+    Rij_grid        = correlation.fit('Solenoidal', b_solenoidal, ...
+        'NoSlip', b_noslip, ...
+        'MaxIter', n_max_iter, ...
+        'PGTol', pgtol, ...
+        'Regularise', b_regularise, ...
+        'RhoSquare', b_rho_square, ...
+        'Symmetry', b_symmetry, ...
+        'IsotropicNoise', b_isotropic_noise, ...
+        'UpdateMean', b_update_mean);
+    
+    %% save to file
+    % create model corresponding to the next epoch
+    correl_out      = output_file_fun(fs.correlation.modelEpoch);
+    correl_dir      = fileparts(correl_out);
+    if exist(correl_dir,'dir') == 0
+        mkdir(correl_dir);
+    end
+    fs.input_pat        = input_pat;
+    fs.subdomain_range  = sample_range;
+    % training options
+    fs.training                 = struct();
+    fs.training.n_max_iter      = n_max_iter;
+    fs.training.sample_range    = sample_range;
+    fs.training.b_used          = b_used_for_training;
+    % details of model and its numerical solution
+    fs.training.n_max_iter      = n_max_iter;
+    fs.training.pgtol           = pgtol;
+    fs.training.b_solenoidal    = b_solenoidal;
+    fs.training.b_symmetry      = b_symmetry;
+    fs.training.b_noslip        = b_noslip;
+    fs.training.b_rho_square    = b_rho_square;
+    fs.training.b_regularise    = b_regularise;
+    fs.training.b_isotropic_noise=b_isotropic_noise;
+    fs.training.b_update_mean   = b_update_mean;
+    fprintf('saving to %s\n', correl_out);
+    if b_save
+        save(correl_out, '-struct', 'fs', '-v7.3');
+    else
+        warning('Save disabled. Result was not saved.');
+    end
+    fprintf('done\n');
 end
-fprintf('done\n');
 
 %% do not plot figures on cluster
 if isunix
@@ -207,8 +221,27 @@ uiuj_mean       = zeros(correlation.n_x(1), 3, 3);
 ir2_origin      = knnsearch(correlation.r2vec(:), 0, 'K', 1);
 ir3_origin      = knnsearch(correlation.r3vec(:), 0, 'K', 1);
 
+% single point variance from the training data
+uiuj_train      = correlation.uiuj_train/correlation.n_train_hyper;
+
 for ix1 = 1 : correlation.n_x(1)
     uiuj_mean(ix1,:,:) = squeeze(Rij_grid(ix1, ix1, ir2_origin, ir3_origin, :, :));
+end
+
+%% plot mean flow profile
+figure(fig_offset+1);
+clf;
+
+for c = 1 : 3
+    legstr = sprintf('Epoch %d', epoch);
+    Ui_profile = mean(Ui_mean(:,:,:,c), [2 3]);
+    plot(correlation.x1vec, Ui_profile, '.-', 'DisplayName', legstr);
+    hold on;
+    pbaspect([4/3 1 1]);
+    xlabel('$x$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
+    ylabel('$U$ [mm/s]', 'interpreter', 'latex', 'fontsize', font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(legend,'location','east');
 end
 
 %% plot updated mean flow
@@ -244,6 +277,7 @@ ylabel('$y$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 
 
+
 %% plot Reynolds stres
 figure(fig_offset+3);
 clf;
@@ -251,15 +285,21 @@ clf;
 x1vec=correlation.x1vec;
 flow=fs.flow;
 U0=fs.flow.U0;
-plot(x1vec, uiuj_mean(:,1,1)/U0^2, 'bx-', 'DisplayName', '$vv$');
+noise=correlation.noiseVariance;
+plot(x1vec, (noise(1)+uiuj_mean(:,1,1))/U0^2, 'bx-', 'DisplayName', '$vv$');
 hold on;
-plot(x1vec,  uiuj_ref(:,1,1)/U0^2, 'bo-', 'HandleVisibility', 'off')
+plot(x1vec,  uiuj_ref(:,1,1)/U0^2, 'bo-', 'DisplayName', '1pt-vv')
+%plot(x1vec, uiuj_train(:,1,1)/U0^2, 'bs-', 'DisplayName', '1pt-train')
 
-plot(x1vec, uiuj_mean(:,2,2)/U0^2, 'rx-', 'DisplayName', '$uu$');
+
+plot(x1vec, (noise(2)+uiuj_mean(:,2,2))/U0^2, 'rx-', 'DisplayName', '$uu$');
 plot(x1vec,  uiuj_ref(:,2,2)/U0^2, 'ro-', 'HandleVisibility', 'off')
+%plot(x1vec, uiuj_train(:,2,2)/U0^2, 'rs-', 'DisplayName', '1pt-train')
 
-plot(x1vec, uiuj_mean(:,3,3)/U0^2, 'gx-', 'DisplayName', '$ww$');
+plot(x1vec, (noise(3)+uiuj_mean(:,3,3))/U0^2, 'gx-', 'DisplayName', '$ww$');
 plot(x1vec,  uiuj_ref(:,3,3)/U0^2, 'go-', 'HandleVisibility', 'off')
+%plot(x1vec, uiuj_train(:,3,3)/U0^2, 'gs-', 'DisplayName', '1pt-train')
+
 
 % reynolds shear stress
 plot(x1vec, uiuj_mean(:,2,1)/U0^2, 'kx-', 'DisplayName', '$uv$');
@@ -286,8 +326,10 @@ layout=tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
 for i = 1 : 3
     for j = i : 3
         nexttile;
-        S=pcolor(x1vec, x1vec, Rij_grid(:,:,ir2_origin,ir3_origin,i,j) / flow.U0^2);
-        set(S,'FaceColor','interp','EdgeColor','none')
+        bg=Rij_grid(:,:,ir2_origin,ir3_origin,i,j) / flow.U0^2;
+        %S=pcolor(x1vec, x1vec, bg);
+        S=contourf(x1vec, x1vec,bg,11);
+        %set(S,'FaceColor','interp','EdgeColor','none')
         axis equal tight xy;
         titstr=sprintf('i=%d,j=%d',i,j);
         title(titstr,'interpreter','latex','fontsize',20);

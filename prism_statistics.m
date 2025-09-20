@@ -10,13 +10,22 @@ addpath([pwd '/../misc'])
 n_z_bins            = 200;
 z_score_max         = 10;
 
-src_dir             = 'L:\ptvdata\Project_FlowMaster_250729_081330 John STB tracks\ds10_dt2';
-dset                = 'test120/epoch4/';
+src_dir             = 'L:\ptvdata\SquarePrism\';
+
+%recon_pat           = '%s/%s/t%05d.mat';
+%dset                = 'ds50/120/epoch5/';
+%sample_range        = 1:480;
+
 recon_pat           = '%s/%s/t%05d.mat';
-recon_stat_pat      = '%s/%s/kriging_statistics.mat';
-recon_pat           = '%s/%s/../../t%05d/VIC+/B00001.mat';
-recon_stat_pat      = '%s/%s/../../vicplus_statistics.mat';
+dset                = 'ds90/120/epoch6/';
 sample_range        = 1:120;
+
+recon_stat_pat      = '%s/%s/kriging_statistics.mat';
+% recon_pat           = '%s/%s/../../t%05d/VIC+/B00001.mat';
+% recon_stat_pat      = '%s/%s/../../vicplus_statistics.mat';
+
+% maximum error, voxel
+u_max_error_vx      = inf; % 
 
 %% create flow object
 flow.U0             = 150; % freestream velocity, mm/s
@@ -42,6 +51,11 @@ dx1             = mean(diff(x1vec));
 dx2             = mean(diff(x2vec));
 dx3             = mean(diff(x3vec));
 [x1m,x2m,x3m]   = ndgrid(x1vec, x2vec, x3vec);
+
+% set error threshold
+mm_per_vx       = ds.domain(1) / ds.domain_vx(1);
+u_max_error     = u_max_error_vx * mm_per_vx / ds.dt;
+fprintf('maximum error threshold is %0.2f mm/s\n', u_max_error);
 
 %% check for existence
 n_samples       = length(sample_range);
@@ -69,6 +83,7 @@ Ui_mean         = zeros([n_grid 3]);   % mean velocity field, reconstruction
 uiuj_mean       = zeros([n_grid,3,3]); % Reynolds stress, reconstruction
 ui_uncertainty_mean=zeros([n_grid 3]); % mean uncertainty
 ui_mse_sample   = zeros(3,n_samples);  % mean square cross-validation error per sample 
+cv_uncertainty_sample=zeros(3,n_samples);% mean cross-validation uncertainty per sample
 
 % histogram bins for seeding concentration and cross-validation statistics
 e2b             = @(x)1/2*(x(1:end-1)+x(2:end));
@@ -100,9 +115,13 @@ z_score_bins    = 1/2*(z_score_edges(1:end-1) + z_score_edges(2:end));
 z_score_hist    = zeros(n_z_bins, 3);
 z_score_ms      = zeros(1,3);                % mean z-score variance
 
-for s = sample_range
+% big array of cross validation data
+u_cross_ref_ary = cell(1,n_samples);
+u_cross_recon_ary=cell(1,n_samples);
+
+for sidx = 1 : n_samples
     %% load reconstruction from file
-    recon_file  = sprintf(recon_pat, src_dir, dset, s);
+    recon_file  = sprintf(recon_pat, src_dir, dset, sample_range(sidx));
     fprintf('loading %s\n', recon_file);
     if exist(recon_file,'file') == 0
         warning('%s does not exist, skipping', recon_file);
@@ -112,13 +131,13 @@ for s = sample_range
     % input to reconstruction
     xp          = ds.xp{1};
     up          = ds.up{1};
-    n_p_recon(s==sample_range) = size(xp,2);
+    n_p_recon(sidx) = size(xp,2);
     % cross-validation
     n_cross     = size(ds.x_cross,2);
     x_cross     = ds.x_cross;
     u_cross_recon= ds.u_cross_recon;
     u_cross_ref  = ds.u_cross_ref;
-    n_p_cross(s==sample_range) = n_cross;
+    n_p_cross(sidx) = n_cross;
     % output of reconstruction
     ui_recon    = ds.ui_recon;
     ui_uncertainty=ds.ui_uncertainty;
@@ -127,6 +146,10 @@ for s = sample_range
         warning('uncertainty is missing');
         ds.u_cross_uncertainty = nan(size(u_cross_recon));
     end
+    if ~isfield(ds, 'noiseVariance')
+        ds.noiseVariance = nan(3,1);
+    end
+    noise_variance  = ds.noiseVariance;
 
     %% histogram of input data
     x1hist          = x1hist  + histcounts(xp(1,:), x1vec);
@@ -136,9 +159,28 @@ for s = sample_range
     x1x3hist        = x1x3hist+ histcounts2(xp(1,:), xp(3,:), x1vec, x3vec);
     x2x3hist        = x2x3hist+ histcounts2(xp(2,:), xp(3,:), x2vec, x3vec);
 
+    %% evaluate error
+    u_cross_error   = u_cross_recon - u_cross_ref;
+    b_cross_ghost   = sum(u_cross_error.^2, 1) > u_max_error^2;
+    %b_cross_ghost   = x_cross(2,:) < 150;
+    %b_cross_ghost = x_cross(3,:)<-50 | x_cross(3,:)>15;
+    %b_cross_ghost = x_cross(1,:)<-100 | x_cross(1,:)>80;
+    n_ghost         = nnz(b_cross_ghost);
+    
+    % reject particles which are probably ghosts due to very large error
+    x_cross         = x_cross(:, ~b_cross_ghost);
+    u_cross_ref     = u_cross_ref(:, ~b_cross_ghost);
+    u_cross_recon   = u_cross_recon(:, ~b_cross_ghost);
+    u_cross_error   = u_cross_recon - u_cross_ref;
+    u_cross_uncertainty= ds.u_cross_uncertainty(:, ~b_cross_ghost);
+    fprintf('   rejected %d ghost particles out of %d during cross-validation (%0.2f%%)\n', n_ghost, n_cross, n_ghost/n_cross*100);
+    
+    % store error
+    u_cross_ref_ary{sidx} = u_cross_ref;
+    u_cross_recon_ary{sidx} = u_cross_recon;
+
     %% evaluate cross-validation statistics
     % accumulate statistics of error in histogram bins
-    u_cross_error   = u_cross_recon - u_cross_ref;
     [~,~,ix1b]      = histcounts(x_cross(1,:), x1vec);
     [~,~,ix2b]      = histcounts(x_cross(2,:), x2vec);
     [~,~,ix3b]      = histcounts(x_cross(3,:), x3vec);
@@ -175,32 +217,40 @@ for s = sample_range
     end
 
     % average over all cross-validation points for this sample
-    ui_mse_sample(:,s)= mean(u_cross_error.^2,2);
+    ui_mse_sample(:,sidx)= mean(u_cross_error.^2,2);
     
-    %% normalised error score
+
+    %% normalised error score   
+    % uncertainty in cross-validation data
+    v_cross_uncertainty = u_cross_uncertainty + ds.noiseVariance;
     % evaluated on a per-component basis
     for c = 1 : 3
-        z_score             = u_cross_error(c,:) ./ sqrt(max(0,ds.u_cross_uncertainty(c,:)));
+        z_score             = u_cross_error(c,:) ./ sqrt(max(0,v_cross_uncertainty(c,:)));
         z_score_hist(:,c)   = z_score_hist(:,c) + histcounts(z_score, z_score_edges)';
         z_score_ms(c)       = z_score_ms(c)+ mean(z_score.^2) / n_samples;
     end
+    cv_uncertainty_sample(:,sidx) = mean(v_cross_uncertainty,2);
 
     %% mean flow statistics
     Ui_mean        = Ui_mean      + ui_recon / n_samples;
     uiuj_mean      = uiuj_mean    + ui_recon .* permute(ui_recon, [1 2 3 5 4]) / n_samples;
     ui_uncertainty_mean=ui_uncertainty_mean + ui_uncertainty/n_samples;
 end
+u_cross_ref     = cell2mat(u_cross_ref_ary);
+u_cross_recon   = cell2mat(u_cross_recon_ary);
+u_cross_error   = u_cross_recon-u_cross_ref;
 
 %% finish off averaging
 % number density of particles
 x1density       = (x1hist./diff(x1vec)) / n_samples;
 x2density       = (x2hist./diff(x2vec)) / n_samples;
 x3density       = (x3hist./diff(x3vec)) / n_samples;
-x1x2density     = x1x2hist ./ (diff(x1vec(:)) .* diff(x2vec)) / n_samples;
-x1x3density     = x1x3hist ./ (diff(x1vec(:)) .* diff(x3vec)) / n_samples;
-x2x3density     = x2x3hist ./ (diff(x2vec(:)) .* diff(x3vec)) / n_samples;
+x1x2density     = (x1x2_error_hist + x1x2hist) ./ (diff(x1vec(:)) .* diff(x2vec)) / n_samples;
+x1x3density     = (x1x3_error_hist + x1x3hist) ./ (diff(x1vec(:)) .* diff(x3vec)) / n_samples;
+x2x3density     = (x2x3_error_hist + x2x3hist) ./ (diff(x2vec(:)) .* diff(x3vec)) / n_samples;
 % average cross-validation error
 ui_mse          = mean(ui_mse_sample,2);
+cv_uncertainty_mean=mean(cv_uncertainty_sample,2);
 ui_rmse         = sqrt(ui_mse);
 ui_uncertainty_vav=squeeze(mean(ui_uncertainty_mean, [1 2 3]));
 % histograms of cross-validation error
@@ -212,9 +262,11 @@ uiuj_error_x1x3 = uiuj_error_x1x3h ./ x1x3_error_hist;
 uiuj_error_x2x3 = uiuj_error_x2x3h ./ x2x3_error_hist;
 
 % number density of particles in reconstruction
+n_p_mean        = mean(n_p_recon);
+n_p_total       = n_p_recon + n_p_cross;
 rho_p_recon     = n_p_recon / prod(domain);
 rho_p_mean      = mean(rho_p_recon);
-n_p_mean        = mean(n_p_recon);
+rho_p_total     = mean(n_p_total) / prod(domain);
 
 % PDF of z-score
 z_score_pdf     = z_score_hist ./ midpoint(z_score_edges, z_score_hist, 1);
@@ -222,27 +274,34 @@ z_score_pdf     = z_score_hist ./ midpoint(z_score_edges, z_score_hist, 1);
 uiuj_mean       = uiuj_mean    - Ui_mean .* reshape(Ui_mean, [n_grid 1 3]);
 
 %% report
+mm_per_vx = ds.domain(1)/ds.domain_vx(1);
+
 fprintf('rms error in reconstruction:\n');
 fprintf('   %6.3f %6.3f %6.3f\n', ui_rmse);
-fprintf('mean square error:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', ui_mse, sum(ui_mse));
+fprintf('   %6.3f %6.3f %6.3f vx\n', ui_rmse / mm_per_vx * ds.dt);
+fprintf('mean square error:\t\t');
+fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ui_mse, sum(ui_mse));
+fprintf('predicted uncertainty:\t\t');
+fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', cv_uncertainty_mean, sum(cv_uncertainty_mean));
+fprintf('model noise:\t\t\t');
+fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.noiseVariance, sum(ds.noiseVariance));
 
-fprintf('standard uncertainty:\n');
+fprintf('standard uncertainty:\t\t');
 fprintf('   %6.3f %6.3f %6.3f\n', sqrt(ui_uncertainty_vav));
-fprintf('mean square uncertainty:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', ui_uncertainty_vav, sum(ui_uncertainty_vav));
+fprintf('mean square uncertainty:\t');
+fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ui_uncertainty_vav, sum(ui_uncertainty_vav));
 
 %% save 
 fprintf('saving to %s\n', stat_file);
 save(stat_file, ...
-    'src_dir', 'recon_pat', 'n_samples', 'dset', ...
-    'domain_lim', 'domain', 'flow', ...
+    'src_dir', 'recon_pat', 'n_samples', 'sample_range', 'dset', ...
+    'domain_lim', 'domain', 'flow', 'ds', ...
     'x1vec', 'x2vec', 'x3vec', 'x1m', 'x2m', 'x3m', 'n_grid', ...
     'xp', 'up', 'x_cross', 'u_cross_ref', 'u_cross_recon', ...
-    'ui_recon', 'ui_uncertainty', ...
-    'Ui_mean', 'uiuj_mean', 'ui_uncertainty_mean', ...
-    'n_p_recon', 'n_p_mean', 'n_p_cross', 'rho_p_recon', 'rho_p_mean', ...
-    'ui_mse', 'ui_rmse', 'ui_uncertainty_vav', ...
+    'ui_recon', 'ui_uncertainty', 'cv_uncertainty_mean', ...
+    'Ui_mean', 'uiuj_mean', 'ui_uncertainty_mean', 'noise_variance', ...
+    'n_p_recon', 'n_p_mean', 'n_p_cross', 'n_p_total', 'rho_p_recon', 'rho_p_mean', 'rho_p_total', ...
+    'ui_mse', 'ui_rmse', 'ui_uncertainty_vav', 'ui_mse_sample', ...
     'x1hist', 'x2hist', 'x3hist', ...
     'x1density', 'x2density', 'x3density', ...
     'x1x2hist', 'x1x3hist', 'x2x3hist', ...

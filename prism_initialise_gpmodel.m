@@ -6,14 +6,19 @@ addpath([pwd '/../misc']);
 makepath;
 
 %% input parameters
-src_dir         = 'L:\ptvdata\SquarePrism\ds10_dt2\';
+src_dir         = 'L:\ptvdata\SquarePrism\ds10\';
 correl_pat      = '%s/120/epoch0/GPModel.mat';
 input_pat       = '%s/t%05d.mat';
 sample_range    = 1 : 120;
-u_noise_var     = (150*0.02)^2*[1; 1; 2];  % estimated noise variance, mm^2/s^2
+u_noise_var     = .25*[100; 100; 400];%(150*0.02)^2*[1; 1; 2];  % estimated noise variance, mm^2/s^2
 H               = 50; % prism height, mm
-sigma_rbf       = [5 5 5];   % characteristic width of Gaussian blob model
-model_resolution= [38 32 8]; % number of wavenumber modes / splines
+sigma_rbf       = [10 10 10];   % characteristic width of Gaussian blob model
+%model_resolution= [36 32 8]; % number of wavenumber modes / splines
+model_resolution= [25 17 5]; % for ds10 case, kmax l ~= 2.41
+
+b_solenoidal    = true;
+b_noslip        = false;
+b_mask_inducing_points=false; % mask inducing points?
 
 %% create flow object
 flow.U0         = 150; % freestream velocity, mm/s
@@ -53,11 +58,8 @@ x2model         = linspace(domain_lim(1,2), domain_lim(2,2), model_resolution(2)
 x3model         = linspace(domain_lim(1,3), domain_lim(2,3), model_resolution(3));
 % reconstruction grid
 % specify the reconstruction grid here to match VIC+ grid
-% x1vec           = linspace(-107.8908, 87.1045, 38);
-% x2vec           = linspace(-172.6249, 143.5837, 61);
-% x3vec           = linspace(-57.9715, 21.0807, 16);
 x1vec           = (0:32:ds.domain_vx(1)) /ds.domain_vx(1) * ds.domain(1) + ds.domain_lim(1,1);
-x2vec           = (0:32:ds.domain_vx(2)) /ds.domain_vx(2) * ds.domain(2) + ds.domain_lim(1,2);
+x2vec           = (16:32:ds.domain_vx(2)) /ds.domain_vx(2) * ds.domain(2) + ds.domain_lim(1,2);
 x3vec           = (0:32:ds.domain_vx(3)) /ds.domain_vx(3) * ds.domain(3) + ds.domain_lim(1,3);
 recon_resolution= [length(x1vec) length(x2vec) length(x3vec)];
 
@@ -80,7 +82,8 @@ correlation.nufft_tolerance= 1e-7;
 fprintf('------------------------------------------------------------------\n');
 fprintf('reconstruction:\n')
 fprintf('   domain        %6.1f x %6.1f x %6.1f mm\n', ds.domain);
-fprintf('                 %6.1f   %6.1f   %6.1f mm\n', ds.domain_lim);
+fprintf('            from %6.1f   %6.1f   %6.1f mm\n', ds.domain_lim(1,:));
+fprintf('             to  %6.1f   %6.1f   %6.1f mm\n', ds.domain_lim(2,:));
 fprintf('   resolution    %6d x %6d x %6d vectors\n', recon_resolution);
 fprintf('   spacing       %6.2f x %6.2f x %6.2f mm\n', dx);
 fprintf('model:\n');
@@ -89,7 +92,7 @@ fprintf('                 %.3f x %.3f x %.3f input domain size\n', ...
     correlation.domain./ds.domain);
 fprintf('   %d splines in x1 direction\n', correlation.n_basis);
 fprintf('   %2d modes in x2, k2max ell_p = %0.2f\n', correlation.n_k2, max(correlation.k2vec) * ell_p);
-fprintf('   %2d modes in x3, k3max ell_p = %0.2f\n', correlation.n_k3, max(correlation.k2vec) * ell_p);
+fprintf('   %2d modes in x3, k3max ell_p = %0.2f\n', correlation.n_k3, max(correlation.k3vec) * ell_p);
 
 if ds.domain(2) < correlation.domain(2)/2 || ds.domain(3) < correlation.domain(3)/2
     warning('domain size is smaller than correlation periodicity. unexpected results may occur');
@@ -117,6 +120,10 @@ for s = sample_range
     input_file      = sprintf(input_pat, src_dir, s);
     ds              = load(input_file);
     
+    %% check input data is within bounds
+    for c = 1 : 3
+        assert(all(ds.xp{1}(c,:) >= ds.domain_lim(1,c) & ds.xp{1}(c,:) <= ds.domain_lim(2,c)));
+    end
     %% add to mean flow correlation
     correlation.addMeanTrainingData(ds.xp, ds.up);
     fprintf(' added %d particles in %0.3fs\n', length(ds.xp{1}), toc(t_add));
@@ -248,7 +255,7 @@ pbaspect([4/3 1 1]);
 %% create initial guess
 fprintf('creating initial guess for covariance model:\n');
 fprintf('sigma = %g\n', sigma_rbf);
-Rij_grid    = correlation.initialiseCovariance(sigma_rbf);
+Rij_grid    = correlation.initialiseCovariance(sigma_rbf, 'Solenoidal', b_solenoidal, 'NoSlip', b_noslip);
 r2origin    = correlation.r2vec==0;
 r3origin    = correlation.r3vec==0;
 

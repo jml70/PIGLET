@@ -1,5 +1,6 @@
 %prism_update;
-for epoch = 1:5
+for epoch = 0:5
     prism_kriging;
-    prism_update;
+    %prism_update;
+    drawnow;
 end
