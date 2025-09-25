@@ -1,22 +1,19 @@
-function [J, Yhat] = lsqrdft2(Y, C, rho, options)
-    % J = lsqrdft2(Y, C, rho)
+function [CL, Yhat] = lsqrdft2(Y, C, rho, options)
+    % [L, Yhat] = lsqrdft2(Y, C, rho)
     %
     % minimise the sum of squares residual based on the Frobenius norm of
     %          P   Q
     %   res = sum sum ||F_ij||^2 * rho_ij
     %         i=1 j=1
-    % where the matrices F_ij are defined by
+    % where the real-valued matrices F_ij are defined by
     %   F   = ifft(ifft(G, P, 3), Q, 4, 'symmetric') 
     % with
-    %   G(:,:,i,j) = C(:,:,i,j)*J_ij*C(:,:,i,j)' - Y(:,:,i,j)
+    %   CL(:,:,i,j) = C(:,:,i,j)*L(:,:,i,j)
+    %   G(:,:,i,j)  = CL(:,:,i,j)*CL(:,:,i,j)' - Y(:,:,i,j)
     %
-    % for the optimisation variable J_{ij}, which is a set of Hermitian
-    % matrices
-    %
-    % if options.n_max_iter flag is set, then the optimisation enforces the condition
-    % that J_ij is positive definite
-    %
-    % the matrices F_i are real-valued. 
+    % the optimisation is performed over the lower-triangular matrices
+    %   L(:,:,i,j)
+    % which are the Cholesky factors the solution Yhat_ij = CL(:,:,i,j)*CL(:,:,i,j)'
     %
     % Inputs:
     %   Y       (n_basis,n_modes,P,Q)   objective in Fourier space
@@ -24,6 +21,10 @@ function [J, Yhat] = lsqrdft2(Y, C, rho, options)
     %   rho     (P,Q)                   weight for residual in physical space
     %   options.n_max_iter  logical     maximum iterations for L-BFGS
     %   pgtol   (1,1)                   tolerance on objective gradient for convergence, default = 1e-5
+    %
+    % Outputs:
+    %   CL      (n_basis,n_modes,P,Q)   solution of the Cholesky factor
+    %   Yhat    (n_basis,n_modes,P,Q)   nearest positive definite solution
     arguments
         Y       (:,:,:,:) 
         C       (:,:,:,:) 
@@ -47,7 +48,7 @@ function [J, Yhat] = lsqrdft2(Y, C, rho, options)
     assert(size(C,4) == Q, 'expected size(Y,4) to match size(rho,4)');
     assert(size(Y,4) == Q, 'expected size(Y,4) to match size(rho,4)');
 
-    %% impose conditions on Y and C
+    %% impose conditions on Y
     % the matrices Y_ij must be Hermitian
     Y       = 1/2*(Y + pagectranspose(Y));
     if ~isempty(options.Y0)
@@ -57,20 +58,13 @@ function [J, Yhat] = lsqrdft2(Y, C, rho, options)
     end
 
     %% pre-solve unconstrained minimisation problem
+    % 
     J0      = zeros(n_modes, n_modes, P, Q);
     for pq = 1 : P*Q
         Cinv       = pinv(C(:,:,pq));
         J0(:,:,pq)  = Cinv * Y0(:,:,pq) * Cinv';
     end
     J0      = 1/2*(J0 + pagectranspose(J0));% ensure Hermitian
-
-    % return unconstrained solution if not required
-    if options.n_max_iter < 1
-        if nargout > 1
-            Yhat=pagemtimes(C, pagemtimes(J0, 'none', C, 'ctranspose'));
-        end
-        return
-    end
 
     %% reduce model to list of independent mode pairs
     [~,pqpairs] = idftmtx2(ones(P,Q));
@@ -101,6 +95,7 @@ function [J, Yhat] = lsqrdft2(Y, C, rho, options)
         X0(:,:,m)   = real(L) + imag(L).';
     end
     clear J0;
+
     %% solve minimisation problem with Lagrange multiplier constraint
     % lower bound: diagonal entries of X must be positive
     lb              = -inf(n_modes, n_modes, n_indep);
@@ -125,23 +120,22 @@ function [J, Yhat] = lsqrdft2(Y, C, rho, options)
     fprintf('final residual:  %10.3g\n', res1);
     disp(info);
 
-    %% evaluate solution for J
+    %% evaluate solution for CL
     % unflatten
     X               = reshape(X, [n_modes n_modes n_indep]);
-    J               = zeros(n_modes, n_modes, P, Q);
+    CL              = zeros(n_basis, n_modes, P, Q);
     for m = 1 : n_indep
+        % Lower triangular Cholesky factor
         L           = tril(X(:,:,m), 0) + 1i*triu(X(:,:,m), 1).';
-        LL          = L*L';
-        J(:,:,pqpairs(m,1)) = LL;
-        J(:,:,pqpairs(m,2)) = conj(LL);
+        % solution for CL
+        CL(:,:,pqpairs(m,1)) = C(:,:,pqpairs(m,1)) * L;
+        CL(:,:,pqpairs(m,2)) = conj(LL);
     end
 
     %% evaluate solution for Y if requested
     if nargout < 2
         return;
     end
-    Yhat                = zeros(n_basis, n_basis, P, Q);
-    Yhat(:,:,:,1:Qhalf) = pagemtimes(C, pagemtimes(J(:,:,:,1:Qhalf), 'none', C, 'ctranspose'));
-    Yhat(:,:,pqpairs(:,2)) = conj(Yhat(:,:,pqpairs(:,1)));
+    Yhat            = pagemtimes(CL, 'none', CL, 'ctranspose');
 end
     

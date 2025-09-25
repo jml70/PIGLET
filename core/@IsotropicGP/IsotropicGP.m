@@ -1,7 +1,7 @@
-classdef IsotropicGP < TwoPointTwoTimeCorrelation
+classdef IsotropicGP < BaseGP
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % IsotropicGP
-    % extends TwoPointTwoTimeCorrelation
+    % extends BaseGP
     % 
     % a class to construct a two point, two time correlation
     % function from scattered data, for a homogeneous and isotropic flow
@@ -11,14 +11,12 @@ classdef IsotropicGP < TwoPointTwoTimeCorrelation
         n_kappa     (1,:)   double = 0; % number of wavenumber coordinates
         theta_U     (:,:)   double = 0; % hyperparameters for transverse correlation function of velocity
 
-        % discrete fourier transform version of power spectral density
-        n_DFT       (1,1)   double = 0; % size of DFT grid
-        x1vec       (1,:)   double = [];% grid points for discrete fourier transform basis
+        % grid for mean flow
+        x1vec       (1,:)   double = [];% grid points for x1 direction
         x2vec       (1,:)   double = [];% 
         x3vec       (1,:)   double = [];
-        k1vec       (1,:)   double = [];
-        k2vec       (1,:)   double = [];
-        k3vec       (1,:)   double = [];
+        n_x         (1,3)   double = [0 0 0]; % number of grid points in (x1,x2,x3) directions
+        U_mean      (:,:,:,3) double = []; % mean velocity field on grid points
         domain      (1,3)   double = [1 1 1]; % extent of reconstructed domain
         domain_lim  (2,3)   double = [0 0 0; 1 1 1];% limits of reconstructed domain
 
@@ -38,11 +36,7 @@ classdef IsotropicGP < TwoPointTwoTimeCorrelation
 
         % sampling of single point variance
         u_var       (1,1)   double = 0; % estimate of velocity variance
-        a_var       (1,1)   double = 0; % estimate of acceleration variance
-        au_var      (1,1)   double = 0; % estimate of velocity-acceleration covariance
         u_var_sum   (1,1)   double = 0; % accumulator for velocity variance
-        a_var_sum   (1,1)   double = 0; % accumulator for acceleration variance
-        au_var_sum  (1,1)   double = 0; % accumulator for velocity-acceleration covariance
         n_var_sum   (1,1)   double = 0; % accumulator for number of samples
     end
 
@@ -58,13 +52,13 @@ classdef IsotropicGP < TwoPointTwoTimeCorrelation
             % default arguments
             arguments
                 r_edges     (1,:)   double {mustBeNonnegative,issorted(r_edges,'strictascend')}   
-                tau         (1,:)   double = 1
+                tau         (1,:)   double = 0; % time coordinates for input data
                 kappa       (1,:)   double = []
             end
 
-            assert(length(tau)==1,'only single time correlation is supported')
+            assert(isscalar(tau), 'only single time correlation is supported')
             % base class constructor
-            obj         = obj@TwoPointTwoTimeCorrelation(tau);
+            obj         = obj@BaseGP(tau, 3);
 
             % specify radial coordinate system for bins 
             assert(r_edges(1) == 0, 'first radial bin must be zero')
@@ -76,25 +70,5 @@ classdef IsotropicGP < TwoPointTwoTimeCorrelation
             obj.kappa   = kappa;
             obj.n_kappa = length(kappa);
         end
-
-        %% sinc basis
-        %% cosine basis
-        %% Reynolds stress
-        %% addTrainingData
-        %% accumulate training data
-        %% apply stationarity constraint
-        function makeStationary(obj)
-            error('not implemented')
-        end
-        %% assign correlation function from reference data
-        %% fit correlation function to training data
-        %% variance
-        %% correlation
-        %% covariance tensor
-        %% build DFT spectrum
-        %% interpolate using DFT approximation
-        %% evaluate covariance tensor from DFT
-        %% evaluate weights at specified points 
-        %% reduce feature dimension
     end
 end

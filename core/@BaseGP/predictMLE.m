@@ -1,9 +1,12 @@
-function out = interpolateDFT(obj, query, pos, vel, acc, options)
+function out = predictMLE(obj, query, pos, vel, acc, options)
     % interpolate data (pos,vel) at query points query
     % using Gaussian process regression
     %
     % we use an approximate method to generate the maximum likelihood
     % estimate via gradient descent
+    %
+    % BaseGP does not define the dataObjective, evaluateWeightsAt or 
+    % weightVector methods, so this method must be implemented in a subclass
     %
     % Input:
     %   query       (3,Q)   spatial coordinates of Q query points
@@ -20,18 +23,17 @@ function out = interpolateDFT(obj, query, pos, vel, acc, options)
     %   a structure containing the following fields
     %   velocity    (3,Q)   ML estimate of velocity field at Q query points
     arguments
-        obj         (1,1)   IsotropicGP
+        obj         (1,1)   BaseGP
         query       (3,:)   double
         pos         (3,:)   double
         vel         (3,:)   double
         acc         (3,:)   double = zeros(3,0)
         options.Pmax    (1,1) double {mustBePositive,mustBeInteger} = 5000 % 
-        options.max_iter(1,1) double {mustBePositive,mustBeInteger} = 100
+        options.max_iter(1,1) double {mustBePositive,mustBeInteger} = 50
         options.n_sigma (1,1) double {mustBePositive} = 4
         options.pgtol   (1,1) double {mustBePositive} = 1e-6
         options.m       (1,1) double {mustBePositive,mustBeInteger} = 10 % number of vectors for LBFGS-B
     end
-    N                   = obj.n_DFT;
     P                   = size(pos,2);
     Q                   = size(query,2);
     assert(size(query,1)==3,'query must be a 3 x Q array');
@@ -55,7 +57,7 @@ function out = interpolateDFT(obj, query, pos, vel, acc, options)
     fprintf('   constructing %d x %d covariance kernel from %d/%d data points\n', ksize*[1 1], P0, P);
     yvec        = vel0(:);  % flatten with component as fastest increasing
     
-    Kyy         = obj.covarianceTensorDFT(pos0,pos0);   % 3 P0 3 P0
+    Kyy         = obj.covarianceTensor(pos0,pos0,'Exact',true);   % 3 P0 3 P0
     Kyy         = reshape(Kyy, [ksize ksize]);
     % add noise
     Knoise      = speye(ksize)* obj.noiseVariance;
@@ -141,6 +143,7 @@ function out = interpolateDFT(obj, query, pos, vel, acc, options)
     y_norm          = mean(y_interp.^2);
     noise_norm      = mean(y_noise.^2);
     SNR             = y_norm/noise_norm;
+    out.vel_noise   = reshape(y_noise, [3 P0]);
     out.vel_noise_var= noise_norm;
     fprintf('      mean square signal: %g\n', y_norm);
     fprintf('      mean square noise:  %g\n', noise_norm);
@@ -150,21 +153,21 @@ function out = interpolateDFT(obj, query, pos, vel, acc, options)
     %% get weights for solution
     fprintf('   solving for initial weights...\n');
     tic;
-    normweights = obj.weightVector(pos0, reshape(ywhite, [3 P0]), 'Normalised', true);
-    n_weights   = numel(normweights);
+    weights         = obj.weightVector(pos0, reshape(ywhite, [3 P0]));
+    n_weights       = numel(weights);
+    weightsize      = size(weights);
+    
+    %% normalise weights
+    normweights     = obj.normaliseWeights(weights);
+
     fprintf('      # weights : %d\n', n_weights);
-    fprintf('      rms weight: %g\n', norm(normweights,'fro')/n_weights);
-    fprintf('      max weight: %g\n', max(abs(normweights(:))));
+    fprintf('      rms weight: %g\n', rms(normweights));
+    fprintf('      max weight: %g\n', max(abs(normweights)));
     fprintf('      took %0.2f s\n', toc);
 
     %% refine solution using gradient descent
     fprintf('   solving iteratively with BFGS\n');
-    % convert to real-valued format
-    iconj           = [1 obj.n_DFT:-1:2];
-    normweights     = normweights + conj(normweights(:,iconj,iconj,iconj));
-    normweights     = real(normweights);
     
-    %{
     % solve with BFGS
     BFGSopts        = struct();
     BFGSopts.x0     = normweights(:);% initial condition
@@ -181,12 +184,9 @@ function out = interpolateDFT(obj, query, pos, vel, acc, options)
     [normweights,res1,info]= lbfgsb(objective, lb, ub, BFGSopts);
     fprintf('final residual:  %10.3g\n', res1);
     disp(info);
-    %}
 
-    % convert back from real valued format
-    normweights     = reshape(normweights, [3 N N N]);
-    normweights = 1/2*(normweights + normweights(:,iconj,iconj,iconj)) ...
-                +1i/2*(normweights - normweights(:,iconj,iconj,iconj));
+    %% convert back from normalised, real-valued format
+    weights             = obj.unNormaliseWeights(normweights);
     
     %% evaluate solution on query points
     fprintf('   evaluating solution at %d query points ...', Q);
@@ -194,9 +194,7 @@ function out = interpolateDFT(obj, query, pos, vel, acc, options)
     % get mean velocity field on query points
     [~,U_query]         = obj.reynolds(query, zeros(size(query)));
     % convert from normalised weight vector to known distribution
-    normweights         = reshape(normweights, [3 1 N N N]);
-    %normweights         = normweights / sqrt(obj.n_DFT^3);% remaining fourier normalisation
-    u_query             = obj.evaluateWeightsAt(normweights, query, 'Normalised',true);
+    u_query             = obj.evaluateWeightsAt(weights, query);
     u_query             = u_query + U_query;
     out.velocity        = u_query;
     out.uncertainty     = nan([3 Q]);
