@@ -2,6 +2,11 @@ function [weight_paths, weight_mean] = generateConditionalPaths(obj, pos, uprime
     % generateConditionalPaths
     % 
     % generate realisations of the velocity fluctuation conditioned on input data
+    %
+    % we use the Matheron update rule from Wilson (2021) to generate a set
+    % of realisations of the flow field which are consistent with the
+    % observations, drawn from a Gaussian distribution following the prior
+    %
     % Input:
     %   pos         (3,P)       spatial coordinates of P points
     %   uprime      (3,P)       velocity fluctuation at these points
