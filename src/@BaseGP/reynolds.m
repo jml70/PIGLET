@@ -11,7 +11,7 @@ function [uprime, ubar] = reynolds(obj, x, u)
     %   u'      (3,n_x) velocity fluctuation
     %   Ubar    (3,n_x) mean velocity at positoin x
     arguments
-        obj     (1,1)   TwoPointCorrelation
+        obj     (1,1)   BaseGP
         x       (3,:)   double
         u       (3,:)   double
     end

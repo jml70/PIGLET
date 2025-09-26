@@ -14,8 +14,6 @@ function fit(obj, rcut, initialGuess)
 
     %% fit variance
     obj.u_var       = obj.u_var_sum / obj.n_var_sum;
-    obj.a_var       = obj.a_var_sum / obj.n_var_sum;
-    obj.au_var      = obj.au_var_sum/ obj.n_var_sum;
 
     %% solve optimisation
     % solver options

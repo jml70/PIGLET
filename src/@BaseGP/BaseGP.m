@@ -22,7 +22,7 @@ classdef BaseGP < handle
 
         % flow properties
         nu                  (1,1)   double = 0; % kinematic viscosity
-        flow                (1,1)   struct = struct([]); % optional structure containing flow properties 
+        flow                (1,1)  = struct(); % optional structure containing flow properties 
         
         % epoch counter
         trainingEpoch       (1,1)   double =-1; % epoch for which training data was loaded

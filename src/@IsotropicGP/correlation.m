@@ -32,7 +32,7 @@ function [RLL, RNN, RSS] = correlation(obj, ri, lag, options)
     % at required derivative order
     if options.Approximate
         % use interpolation to approximate solution
-        assert(derivative==0);
+        assert(options.Derivative==0, 'derivative is not supported for approximate method');
         RLL     = interp1(obj.r_edges, obj.RLL, ri(:), 'spline', nan);
         RNN     = interp1(obj.r_edges, obj.RNN, ri(:), 'spline', nan);
         RSS     = zeros(P,1);
@@ -47,6 +47,8 @@ function [RLL, RNN, RSS] = correlation(obj, ri, lag, options)
         parfor it = 1 : obj.n_kappa
             kr      = kappa(it)*ri(:);
             % choice of basis function depends on derivative
+            KLL     = 0;
+            KNN     = 0;
             switch(options.Derivative)
             case 0
                 KLL = sinc(kr/pi);

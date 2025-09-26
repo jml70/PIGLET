@@ -260,7 +260,10 @@ function out = predict(obj, query, pos, vel, acc, options)
     fprintf('   reconstructing turbulent fluctuation ... ');
     tic;
     % evaluate in ordinary GPR case
-    uquery          = obj.covarianceInnerProduct(query, pos, input_white, 'Approximate', true);
+    uquery          = obj.covarianceInnerProduct(...
+        query, ...
+        pos, reshape(input_white, 3, []), ...
+        'Approximate', true);
     uquery          = reshape(uquery, [3 Q]);
     % add mean flow
     uquery          = uquery + uq_bar;

@@ -8,26 +8,29 @@ function K_y = covarianceInnerProduct(obj, query, input, target, options)
     % Input:
     %   query       (:,Q)   spatial(&temporal) coordinates of Q query points
     %   input       (:,P)   spatial(&temporal) coordinates of P input points 
-    %   target      (:,P)   target value at each of P input points
+    %   target      (:,P,T) target value at each of P input points
+    %                       (optionally, T different realisations)
     %
     % Optional input arguments:
     %   Approximate   (1,1) logical = false
     %                       if true, use approximate method for evaluating
     % Output:
-    %   K_y          (3,Q)   inner product between kernel and input features
+    %   K_y          (3,Q,T)inner product between kernel and input features
     arguments
         obj         (1,1)   BaseGP
         query       (:,:)   
         input       (:,:)
-        target      (:,:) 
+        target      (:,:,:) 
         options.Approximate (1,1) = false
     end
     % input and query points must be inputDimension
-    assert(size(query,1) == obj.inputDimension, 'query must be %d x Q', obj.inputDimension);
-    assert(size(input,1) == obj.inputDimension, 'input must be %d x P', obj.inputDimension);
+    D   = obj.inputDimension;
+    assert(size(query,1) == D, 'query must be %d x Q', D);
+    assert(size(input,1) == D, 'input must be %d x P', D);
     % sizes of inputs and query points
     P   = size(input,2);
     Q   = size(query,2);
+    T   = size(target,3);
     % velocity must be 3 x P
     assert(size(target,2) == P, 'target must be %d x P', obj.spatialDimension);
     assert(size(target,1) == obj.spatialDimension, 'target must be %d x P', obj.spatialDimension);
@@ -40,16 +43,20 @@ function K_y = covarianceInnerProduct(obj, query, input, target, options)
     maxKernelSize   = 1e7; % maximum size of kernel to evaluate at any one time
     chunkSize       = floor(maxKernelSize / P);
     nChunks         = ceil(Q / chunkSize);
-    K_y_ary         = cell(nChunks,1);
+    K_y_ary         = cell(1,nChunks);
     chunk           = 1;
+    % flatten target values into D*PxT array
+    target          = reshape(target, [D*P T]);
+
     for q_start = 1:chunkSize:Q
         % evaluate kernel for smaller chunk of query points
         q_end       = min(q_start+chunkSize-1, Q);
         query_chunk = query(:,q_start:q_end);
         K_query_input= obj.covarianceTensor(query_chunk, input, ...
-            'Approximate', options.Approximate);
+            'Approximate', options.Approximate, ...
+            'Matrix', true);
         % inner product with target
-        K_y_ary{chunk,1}= sum(K_query_input .* reshape(target, [1 1 3 P]), 4);
+        K_y_ary{1,chunk}= reshape(K_query_input * target, D, size(query_chunk,2), T);
         chunk       = chunk + 1;
     end
     K_y             = cell2mat(K_y_ary);

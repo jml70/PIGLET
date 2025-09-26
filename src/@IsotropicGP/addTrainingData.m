@@ -57,7 +57,7 @@ function addTrainingData(obj, pos, vel, ind)
     chunksize(end)  = P - sum(chunksize(1:end-1));
     prange          = mat2cell(prange, 1, chunksize);
     
-    parfor chunk = 1 : n_chunks
+    for chunk = 1 : n_chunks
         %% exhaustively index all particle pairs
         [pp,qq]     = ndgrid(prange{chunk}, 1:P);
         pp          = pp(:);
@@ -77,7 +77,7 @@ function addTrainingData(obj, pos, vel, ind)
 
         %% evaluate pairwise displacement
         % unit vector of displacement
-        delta_pq    = pos{n}(:,qq) - pos{m}(:,pp);
+        delta_pq    = pos(1:3,qq) - pos(1:3,pp);
         r2          = dot(delta_pq, delta_pq, 1);
         r           = sqrt(r2);
         rhat        = delta_pq ./ r;

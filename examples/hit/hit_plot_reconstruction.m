@@ -1,0 +1,173 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Example script to plot velocity field reconstructions of Homogeneous
+% Isotropic Turbulence
+
+addpath([pwd '/../../']);
+makepath;
+%% input parameters
+src_dir             = 'L:\turtle\p512';
+src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-refactor.mat';
+downsample          = 32;
+timestep            = 16352;
+sampleid            = 1;
+
+font_size           = 28;
+fig_offset          = 200;
+b_plot_uncertainty  = 0;
+
+%% load reconstruction
+src_file            = sprintf(src_pat, src_dir, downsample, timestep, sampleid);
+fprintf('------------------------------------------------------------------\n');
+fprintf('loading reconstruction from %s\n', src_file);
+fs                  = load(src_file);
+
+%% load grid
+% details of the grid for reference velocity field
+x1ref               = fs.x1ref;
+x2ref               = fs.x2ref;
+x3ref               = fs.x3ref;
+domain_lim          = fs.domain_lim;
+
+% details of the grid for reconstructed velocity field
+x1vec               = fs.x1vec;
+x2vec               = fs.x2vec;
+x3vec               = fs.x3vec;
+n_grid              = [length(x1vec) length(x2vec) length(x3vec)];
+[x1m,x2m,x3m]       = ndgrid(x1vec,x2vec,x3vec);
+
+%% load velocity field
+% velocity field sampled on particle tracks
+xp                  = fs.xp{1};
+up                  = fs.up{1};
+n_p_recon           = size(xp,2);
+% flow reconstruction on grid
+ui_recon            = fs.ui_recon;
+ui_uncertainty      = fs.ui_uncertainty;
+% interpolate reference
+ui_ref              = zeros([n_grid 3]);
+for component = 1 : 3
+    ui_ref(:,:,:,component) = interpn(x1ref, x2ref, x3ref, fs.ui_ref(:,:,:,component), x1m, x2m, x3m, 'spline');
+end
+
+%% load metadata about the flow
+flow                = fs.flow;
+flow.u_prime        = sqrt(2/3*flow.moments.tke(end));
+flow.tau_eta        = flow.moments.enstrophy(end).^-0.5;
+flow.eta            = sqrt(flow.parameters.nu*flow.tau_eta);
+
+%% calculate statistics of error
+ui_error            = ui_recon-ui_ref;
+ui_mse_profile      = squeeze(mean(ui_error.^2,[2 3]));
+ui_uncertainty_profile=squeeze(mean(fs.ui_uncertainty,[2 3]));
+% volume averages of error and uncertainty
+ui_mse_vav          = squeeze(mean(ui_error.^2, [1 2 3]));
+ui_uncert_vav       = squeeze(mean(fs.ui_uncertainty,[1 2 3]));
+% total kinetic energy
+ui_tke_vav          = 0.5 * squeeze(mean(ui_recon.^2, [1 2 3]));
+
+%% report statistics of error
+fprintf('Error statistics:\n');
+fprintf('Total Kinetic Energy:    u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_tke_vav, sum(ui_tke_vav));
+fprintf('Mean Square Error:       u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_mse_vav, sum(ui_mse_vav));
+fprintf('Mean Square Uncertainty: u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_uncert_vav, sum(ui_uncert_vav));
+
+%% display reconstruction in 3D
+figure(fig_offset+1);
+clf;
+% select which field to plot
+ui_plot     = ui_recon; 
+
+% options for velocity field visualisation
+scale       = 2; % scale factor for vectors
+rng         = 1:n_p_recon; % subset of particles to plot
+showvec     = false; % show vector field
+showpart    = true; % show particle cloud 
+showpartvec = true;% show particle vectors
+showslice   = true; % show slice through velocity field
+component   = 1;    % velocity component to show on slices
+r1slice     = floor(n_grid(1)/2);
+r2slice     = floor(n_grid(2)/2);
+r3slice     = floor(n_grid(3)/2);
+
+xp_hat      = xp/flow.eta;
+x1m_hat     = x1m/flow.eta;
+x2m_hat     = x2m/flow.eta;
+x3m_hat     = x3m/flow.eta;
+
+c_lim       = [-1 1];
+cmap        = parula(64);
+
+hold on;
+
+% show particles with velocity vectors
+if showpart
+    mcolor=[0 0 0]*.8;
+    h_scat = plot3(xp_hat(1,rng), xp_hat(2,rng), xp_hat(3,rng), 'o', 'color', mcolor, 'markerfacecolor', mcolor, 'markersize', 2);
+    h_quiv = quiver3(xp_hat(1,rng), xp_hat(2,rng), xp_hat(3,rng), ...
+        scale*up(1,rng), scale*up(2,rng), scale*up(3,rng), 0, 'k-');
+    set(h_quiv, 'linewidth', 1);
+end
+
+% show velocity vectors on coarsened grid
+if showvec
+    r1=1:4:n_grid(1);
+    r2=1:4:n_grid(2);
+    r3=1:4:n_grid(3);
+    quiver3sc(x1m_hat(r1,r2,r3),x2m_hat(r1,r2,r3),x3m_hat(r1,r2,r3), ...
+        ui_plot(r1,r2,r3,1), ui_plot(r1,r2,r3,2), ui_plot(r1,r2,r3,3), scale, 'k');
+end
+
+% show slices through (a single component) of the velocity field
+if showslice
+    % draw a slice through velocity field
+    hslice = slicen(...
+        x1m_hat, x2m_hat, x3m_hat, ...
+        ui_plot(:,:,:,component), ...
+        x1vec(r1slice)/flow.eta, ...
+        x2vec(r2slice)/flow.eta,...
+        x3vec(r3slice)/flow.eta);
+    set(hslice, 'edgecolor', 'none', 'facecolor', 'interp');
+    % set up colorbar
+    clim([-1 1]);
+    colormap(cmap);
+    cb=colorbar;
+    title(cb, sprintf('$u_%d$', component), 'interpreter', 'latex', 'fontsize', font_size);
+    set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+end
+
+axis equal xy;
+view(135,30);
+box on;
+xlabel('$y/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$x/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+zlabel('$z/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+set(gcf,'color','w');
+
+camlight headlight;
+lighting gouraud;
+axis tight;
+
+%% plot error profile
+figure(fig_offset+3);
+clf;
+cmap= colororder;
+for c = 1 : 3
+    legstr = sprintf('$\\langle \\Delta u_%d^2\\rangle^{1/2}$', c);
+    plot(x1vec/flow.eta, ui_mse_profile(:,c).^0.5, '-', 'color', cmap(c,:), 'DisplayName', legstr);
+    hold on;
+    legstr = sprintf('$\\sigma_%d$', c);
+    plot(x1vec/flow.eta, ui_uncertainty_profile(:,c).^0.5, '--', 'color', cmap(c,:), 'DisplayName', legstr);
+end
+set(legend, ...
+    'Location','North',...
+    'interpreter','latex', ...
+    'fontsize',font_size, ...
+    'Orientation','Horizontal', ...
+    'NumColumns',2);
+set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
+xlabel('$x_1/\eta$','interpreter','latex','fontsize',font_size);
+ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fontsize',font_size);
+xlim(x1vec([1 end])/flow.eta);
+pbaspect([4/3 1 1]);
+ylim([0 1].*ylim);
