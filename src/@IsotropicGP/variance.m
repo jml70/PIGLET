@@ -12,5 +12,5 @@ function u_var = variance(obj, x)
         x       (3,:) double
     end
     P           = size(x, 2);       
-    u_var       = ones(3,P) * sum(obj.theta_U);
+    u_var       = ones(3,P) * sum(obj.theta_U); % all kernels are defined such that KLL(0)=1 and KNN(0)=1
 end

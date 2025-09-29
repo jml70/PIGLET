@@ -10,6 +10,7 @@ classdef IsotropicGP < BaseGP
         kappa       (1,:)   double = [];% wavenumber coordinate for basis functions
         n_kappa     (1,:)   double = 0; % number of wavenumber coordinates
         theta_U     (:,:)   double = 0; % hyperparameters for transverse correlation function of velocity
+        kernelType  (1,:)   char = 'gaussian'; % type of basis function for kernel
 
         % grid for mean flow
         x1vec       (1,:)   double = [];% grid points for x1 direction
@@ -48,12 +49,13 @@ classdef IsotropicGP < BaseGP
 
     methods
         %% constructor
-        function obj = IsotropicGP(r_edges, tau, kappa)
+        function obj = IsotropicGP(r_edges, tau, kappa, kernelType)
             % default arguments
             arguments
                 r_edges     (1,:)   double {mustBeNonnegative,issorted(r_edges,'strictascend')}   
                 tau         (1,:)   double = 0; % time coordinates for input data
                 kappa       (1,:)   double = []
+                kernelType  (1,:)   char = 'gaussian'; % type of basis function for kernel
             end
 
             assert(isscalar(tau), 'only single time correlation is supported')
@@ -69,6 +71,12 @@ classdef IsotropicGP < BaseGP
             % define wavenumber coordinate
             obj.kappa   = kappa;
             obj.n_kappa = length(kappa);
+
+            % specify kernel type
+            if ~ismember(kernelType, {'sinc', 'gaussian'})
+                error('kernel type %s not recognised', kernelType);
+            end
+            obj.kernelType = kernelType;
         end
     end
 end

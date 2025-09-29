@@ -37,33 +37,22 @@ function [RLL, RNN, RSS] = correlation(obj, ri, lag, options)
         RNN     = interp1(obj.r_edges, obj.RNN, ri(:), 'spline', nan);
         RSS     = zeros(P,1);
     else
+        %% start pool
         % evaluate solution exactly using memory-efficient
-        % parallel procedure
+        % parallel procedure. this code can run on threaded pool.
+        pool    = gcp('nocreate');
+        if isempty(pool)
+            pool= parpool('Threads');
+        end
+        %% evaluate in parfor-friendly way
         RLL     = zeros(P,1);
         RNN     = zeros(P,1);
         RSS     = zeros(P,1);
         kappa   = obj.kappa;
         theta_U = obj.theta_U;
         parfor it = 1 : obj.n_kappa
-            kr      = kappa(it)*ri(:);
-            % choice of basis function depends on derivative
-            KLL     = 0;
-            KNN     = 0;
-            switch(options.Derivative)
-            case 0
-                KLL = sinc(kr/pi);
-                KNN = 1/2*(KLL + cos(kr));
-            case 1
-                KLL = (cos(kr) - sinc(kr/pi))./ri(:);
-                KLL(ri==0)=0;% avoid NaN at origin
-                KNN = -kappa(it)*sin(kr);
-            case 2
-                KLL = (-2*cos(kr) + (2-kr.^2).*sinc(kr/pi)) ./ ri(:).^2;
-                KLL(ri==0)=-kappa(it).^2/3;% avoid NaN at origin
-                KNN = -kappa(it)^2*cos(kr);
-            otherwise
-                error('derivative order %d not supported', options.Derivative);
-            end
+            % evaluate basis function at required derivative
+            [KLL, KNN] = obj.kernelBasis(ri, options.Derivative, kappa(it));
             % accumulate
             RLL = RLL + theta_U(it,:)*KLL;
             RNN = RNN + theta_U(it,:)*KNN;
