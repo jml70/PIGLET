@@ -14,7 +14,7 @@ sim_pat             = '%s/%s.h5';
 input_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 model_pat           = '%s/downsample%dx/noise3/IsotropicGP.mat';
 
-n_downsample        = 32;
+n_downsample        = 2;
 sample_range        = 1:512;
 iter0               = 16352;             % iteration to begin with
 iter1               = 16352;

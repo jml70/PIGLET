@@ -7,7 +7,7 @@ makepath;
 %% input parameters
 src_dir             = 'L:\turtle\p512';
 src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-refactor.mat';
-downsample          = 32;
+downsample          = 8;
 timestep            = 16352;
 sampleid            = 1;
 

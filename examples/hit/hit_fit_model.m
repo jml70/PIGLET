@@ -7,7 +7,7 @@ makepath;
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat          = '%s/downsample32x/noise3/IsotropicGP.mat';
+model_pat          = '%s/downsample8x/noise3/IsotropicGP.mat';
 
 font_size           = 24;
 

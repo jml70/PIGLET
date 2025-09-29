@@ -17,13 +17,13 @@ input_pat       = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 
 correl_pat      = '%s/downsample%dx/noise3/IsotropicGP.mat';
 recon_pat       = '%s/downsample%dx/t%06d/noise3/s%04d-refactor.mat';
-n_downsample    = 32;       % factor by which to downsample particles
+n_downsample    = 8;       % factor by which to downsample particles
 
 font_size       = 20;
 
 n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
 checkoutput     = false;    % check output exists before processing
-uncertainty     = true;    % evaluate GPR uncertainty
+uncertainty     = false;    % evaluate GPR uncertainty
 t_range         = 16352;    % timesteps to perform reconstructions for
 sample_range    = 1;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
@@ -121,6 +121,7 @@ if isunix
 end
 
 %% interpolate reference on reconstruction grid
+ui_recon=ds.ui_recon;
 xp_sel=ds.xp{1};
 up_sel=ds.up{1};
 x1vec=ds.x1vec;
