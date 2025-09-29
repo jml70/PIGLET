@@ -18,7 +18,7 @@ function Rpq = covarianceTensorApproximate(obj, xp, xq, options)
     %  or, if Matrix=true
     %   R       (3P,3Q)   covariance between velocity vectors
     arguments
-        obj     (1,1) GPChannelFlowCorrelation
+        obj     (1,1) ChannelGP
         xp      (3,:) double
         xq      (3,:) double
         options.Matrix      (1,1) logical = false   % return covariance as a (3P,3Q) matrix?
@@ -53,10 +53,10 @@ function Rpq = covarianceTensorApproximate(obj, xp, xq, options)
     [Phi2_p_ind, Phi2_p_val, Phi3_p_ind, Phi3_p_val] = obj.psplinebasis(xp(2,:) - obj.x2vec(1), xp(3,:) - obj.x3vec(1));
     [Phi2_q_ind, Phi2_q_val, Phi3_q_ind, Phi3_q_val] = obj.psplinebasis(xq(2,:) - obj.x2vec(1), xq(3,:) - obj.x3vec(1));
     % convert to sparse matrices
-    Phi2_p      = sparse([1;1;1;1]*(1:P), Phi2_p_ind, Phi2_p_val, P, obj.n_k2);
-    Phi3_p      = sparse([1;1;1;1]*(1:P), Phi3_p_ind, Phi3_p_val, P, obj.n_k3);
-    Phi2_q      = sparse([1;1;1;1]*(1:Q), Phi2_q_ind, Phi2_q_val, Q, obj.n_k2);
-    Phi3_q      = sparse([1;1;1;1]*(1:Q), Phi3_q_ind, Phi3_q_val, Q, obj.n_k3);
+    Phi2_p      = sparse((1:P)'*[1 1 1 1], Phi2_p_ind, Phi2_p_val, P, obj.n_k2);
+    Phi3_p      = sparse((1:P)'*[1 1 1 1], Phi3_p_ind, Phi3_p_val, P, obj.n_k3);
+    Phi2_q      = sparse((1:Q)'*[1 1 1 1], Phi2_q_ind, Phi2_q_val, Q, obj.n_k2);
+    Phi3_q      = sparse((1:Q)'*[1 1 1 1], Phi3_q_ind, Phi3_q_val, Q, obj.n_k3);
 
     %% get indices of non-zero spline coefficients in x1 direction
     % obtain the non-zero spline coefficients in vals
@@ -73,7 +73,7 @@ function Rpq = covarianceTensorApproximate(obj, xp, xq, options)
     %% inverse transform
     % reconstruct kernel from its factorisation
     % kernel is size (3*n_spline,3*n_spline,n_k2,n_k3)
-    kernel  = pagemtimes(obj.kernelFactor, 'none', obj.kernelFactor, 'ctranspose');
+    kernel      = obj.kernel();
     % transform back to physical space from Fourier space
     % R_spl_phys mixed Spline/Physical space
     R_spl_phys  = ifft(ifft(kernel,[],4),[],3,'symmetric');
@@ -92,11 +92,13 @@ function Rpq = covarianceTensorApproximate(obj, xp, xq, options)
         %% extract non-zero entries of structured kernel interpolation matrices
         % given that there are only 4 non-zero entries in each row of Phi2 and Phi3
         % there should be only 7 non-zero entries in each row of SKIx2 and SKIx3
+        assert(all(sum(SKIx2~=0,2)<=7), 'Expected no more than 7 elements in structured kernel interpolation matrix SKIx2')
+        assert(all(sum(SKIx3~=0,2)<=7), 'Expected no more than 7 elements in structured kernel interpolation matrix SKIx3')
         [r2coef, r2ind] = maxk(SKIx2, 7, 2, 'ComparisonMethod', 'abs');% P x 7
         [r3coef, r3ind] = maxk(SKIx3, 7, 2, 'ComparisonMethod', 'abs');% P x 7
         % reshape to correspond to dimensions of R_spl_phys
-        r2coef  = reshape(r2coef, [P 1 1 7 1]);
-        r3coef  = reshape(r3coef, [P 1 1 1 7]);
+        r2coef  = reshape(full(r2coef), [P 1 1 7 1]);
+        r3coef  = reshape(full(r3coef), [P 1 1 1 7]);
         r2ind   = reshape(r2ind , [P 1 1 7 1]);
         r3ind   = reshape(r3ind , [P 1 1 1 7]);
 

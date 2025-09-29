@@ -12,7 +12,7 @@ function H_dot_PhiW = weightVector(obj, X, W, options)
     % Output:
     %   weights (obj.n_basis,3,obj.n_k2,obj.n_k3,T) weights for evaluateWeightsAt 
     arguments
-        obj     (1,1)   GPChannelFlowCorrelation
+        obj     (1,1)   ChannelGP
         X       (3,:)   double
         W       (3,:,:) double
         options.Normalised (1,1) logical = false
@@ -64,18 +64,16 @@ function H_dot_PhiW = weightVector(obj, X, W, options)
     % reorder to (3*n_spline,T,n_k2,n_k3)
     PhiW_ft     = permute(PhiW_ft, [4 3 1 2]);
     % multiply by the covariance if spline weights in Fourier space
-    kernel      = pagemtimes(obj.kernelFactor, 'none', obj.kernelFactor, 'ctranspose');
     if options.Normalised
         % returns a normalised output
         H_dot_PhiW  = pagemtimes(obj.kernelFactor, PhiW_ft);
         % account for DFT normalisation in definition of obj.Rij_four_sqrt
         H_dot_PhiW  = H_dot_PhiW / (obj.n_k2*obj.n_k3);
     else
-        % reshape from (n_spline,3,n_spline,3,n_k2,n_k3)
-        % to           (3*n_spline,3*n_spline,n_k2,n_k3)
-        H_k         = reshape(obj.Rij_four, [3*n_spline 3*n_spline obj.n_k2 obj.n_k3]);
-        H_dot_PhiW  = pagemtimes(H_k, PhiW_ft);
-        clear H_k;
+        % evaluate H_k * Phi_k(x1) * W_k
+        kernel      = obj.kernel();
+        H_dot_PhiW  = pagemtimes(kernel, PhiW_ft);
+        clear kernel;
     end
     % reshape to n_spline,3,n_k2,n_k3,T feature tensor
     H_dot_PhiW  = reshape(H_dot_PhiW, n_spline, 3, T, obj.n_k2, obj.n_k3);

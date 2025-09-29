@@ -10,7 +10,7 @@ function makeGrid(obj, x1, x2, x3, x1wall)
     %   x3      (1,:)   uniform grid collocation points in x3
     %   x1wall  (1,:)   locations of non-slip boundary
     arguments
-        obj     (1,1)   GPChannelFlowCorrelation
+        obj     (1,1)   ChannelGP
         x1      (1,:)   double
         x2      (1,:)   double {issorted(x2,'strictascend')}
         x3      (1,:)   double {issorted(x3,'strictascend')}
@@ -32,10 +32,9 @@ function makeGrid(obj, x1, x2, x3, x1wall)
 
     %% define knots for splines in x1 dimension
     k           = obj.splineorder+1;
-    obj.knots   = {augknt(x1brk,k)};
-    obj.n_knots = length(obj.knots{1});
+    obj.knots   = augknt(x1brk,k);
+    obj.n_knots = length(obj.knots);
     obj.n_basis = obj.n_knots - k; 
-    obj.basisDimension=1;
     
     %% initialise coordinate vectors for two-point correlation
     dx2         = mean(diff(x2));
@@ -55,10 +54,10 @@ function makeGrid(obj, x1, x2, x3, x1wall)
 
     %% define domain size
     % size of domain
-    obj.domain  = [max(obj.knots{1})-min(obj.knots{1}), L2, L3];
+    obj.domain  = [max(obj.knots)-min(obj.knots), L2, L3];
     % limits of domain
-    obj.domain_lim=[min(obj.knots{1}), -L2/2, -L3/2;
-                    max(obj.knots{1}), +L2/2, +L3/2];
+    obj.domain_lim=[min(obj.knots), -L2/2, -L3/2;
+                    max(obj.knots), +L2/2, +L3/2];
 
     % %% find weights which bias training data
     % weight_x2           = ones(1, obj.n_x(2));

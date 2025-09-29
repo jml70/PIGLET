@@ -2,11 +2,15 @@ function weights = unNormaliseWeights(obj, normweights)
     % undo normalisation of weights 
     % 
     % Input:
-    %   obj         (1,1)   GPChannelFlowCorrelation
+    %   obj         (1,1)   ChannelGP object
     %   normweights (N,1)   real-valued and normalised weight vector
     % Output:
     %   weights     (n_spline,3,n_k2,n_k3) weights suitable for evaluation
     %               using evaluateWeightsAt
+    arguments
+        obj         (1,1)       ChannelGP
+        normweights (:,:,:,:)   double
+    end
 
     n_spline        = obj.n_basis;
     n_k2            = obj.n_k2;
@@ -22,6 +26,6 @@ function weights = unNormaliseWeights(obj, normweights)
     normweights     =  1/2*(normweights + normweights(:,:,iconj2,iconj3)) ...
                     + 1i/2*(normweights - normweights(:,:,iconj2,iconj3));
     % account for normalisation
-    weights         = pagemtimes(obj.Rij_four_sqrt, normweights);
+    weights         = pagemtimes(obj.kernelFactor, normweights);
     % reshape
     weights         = reshape(weights, [n_spline 3 n_k2 n_k3]);

@@ -28,33 +28,32 @@ function Rpq = covarianceTensor(obj, xp, xq, options)
 
     %% exact method: evaluate feature vector for each position q
     n_spline    = obj.n_basis(1);
-    B0_q        = obj.splinebasis(xq(1,:),0);
-    Phi         = blkdiag(B0_q, B0_q, B0_q); % (3Q, 3*n_spline)
-    Phi         = full(Phi); % convert to full matrix for pagemtimes
+    Phi_q       = obj.splinebasis(xq(1,:),0);
     maxchunk    = feature('numcores')*16;
     n_chunks    = ceil(Q/maxchunk);
     Rpq         = cell(1,1,1,n_chunks);
 
     % reconstruct kernel from its factorisation
     % kernel is (3*n_spline,3*n_spline,n_k2,n_k3)
-    kernel      = pagemtimes(obj.kernelFactor, 'none', obj.kernelFactor, 'ctranspose');
+    kernel      = obj.kernel();
 
     for q0 = 1 : maxchunk : Q
         q           = q0 : min(q0+maxchunk-1, Q);
         chunk       = ceil(q0/maxchunk);
         chunklen    = length(q);
         % evaluate inner product with spline basis
-        H_dot_Phi   = pagemtimes(kernel, Phi(q,:)'); %(3*n_spline,3*chunklen,n_k2,n_k3)
+        Phi_q_block = blkdiag(Phi_q(q,:), Phi_q(q,:), Phi_q(q,:));
+        K_dot_Phi   = pagemtimes(kernel, full(Phi_q_block')); %(3*n_spline,3*chunklen,n_k2,n_k3)
         % reshape to (n_spline,3,n_k2,n_k3,3,chunklen)
-        H_dot_Phi   = reshape(H_dot_Phi, n_spline, 3, chunklen, 3, obj.n_k2, obj.n_k3);
-        H_dot_Phi   = permute(H_dot_Phi, [1 2 5 6 4 3]);
+        K_dot_Phi   = reshape(K_dot_Phi, n_spline, 3, chunklen, 3, obj.n_k2, obj.n_k3);
+        K_dot_Phi   = permute(K_dot_Phi, [1 2 5 6 4 3]);
         % evaluate complex exponential term directly
         phase_x2    = exp(+1i*obj.k2vec(:)*xq(2,q));
         phase_x3    = exp(+1i*obj.k3vec(:)*xq(3,q));
         phase_x2    = reshape(phase_x2, [1 1 obj.n_k2 1 1 chunklen]);
         phase_x3    = reshape(phase_x3, [1 1 1 obj.n_k3 1 chunklen]);
         % evaluate feature vector for each velocity component
-        feature123  = H_dot_Phi .* phase_x2 .* phase_x3;
+        feature123  = K_dot_Phi .* phase_x2 .* phase_x3;
         feature123  = reshape(feature123, n_spline, 3, obj.n_k2, obj.n_k3, []);
         Rpi_at_q    = obj.evaluateWeightsAt(feature123, xp);
         Rpi_at_q    = reshape(Rpi_at_q, 3, P, 3, chunklen);

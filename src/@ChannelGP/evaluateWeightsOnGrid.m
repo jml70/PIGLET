@@ -10,7 +10,7 @@ function u_query = evaluateWeightsOnGrid(obj, weights, xquery)
     % Output:
     %   u_at_X      (3,P,T) array of velocity at query coordinates for each repeat
     arguments
-        obj     (1,1)       GPChannelFlowCorrelation
+        obj     (1,1)       ChannelGP
         weights (:,3,:,:,:)   % n_spline,3,k2,n_k3 matrix of weightss
         xquery  (3,:)
     end

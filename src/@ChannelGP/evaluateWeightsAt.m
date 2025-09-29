@@ -9,7 +9,7 @@ function u_at_X = evaluateWeightsAt(obj, weights, X)
     % Output:
     %   u_at_X      (3,P,T) array of velocity at query coordinates for each repeat
     arguments
-        obj     (1,1)       GPChannelFlowCorrelation
+        obj     (1,1)       ChannelGP
         weights (:,3,:,:,:) % n_spline,3,k2,n_k3,T array of weights
         X       (3,:)       % (3,P) matrix of query coordinates
     end

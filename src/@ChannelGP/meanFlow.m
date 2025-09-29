@@ -9,7 +9,7 @@ function Ubar = meanFlow(obj, pos)
     % Output:
     %   Ubar    (3,n_pos) mean velocity at specified positions
     arguments
-        obj     (1,1)   BaseGP
+        obj     (1,1)   ChannelGP
         pos     (:,:)   double
     end
 

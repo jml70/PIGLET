@@ -13,7 +13,7 @@ function [f,grad] = dataObjective(obj, pos, vel, normweights)
     %   f       (1,1)       negative log likelihood of these weights given the data
     %   grad    (N,1)       gradient in negative log likelihood
     arguments
-        obj             (1,1) GPChannelFlowCorrelation
+        obj             (1,1) ChannelGP
         pos             (3,:) double
         vel             (3,:) double
         normweights     (:,1) double

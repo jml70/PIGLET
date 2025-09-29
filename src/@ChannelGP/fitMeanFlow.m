@@ -13,14 +13,15 @@ function [U_mean] = fitMeanFlow(obj, lambdaU)
     %% construct derivative penalty on knots
     % note: this weights all knots equally, so curvature penalty is strongest
     % near wall
-    fprintf('fitting mean flow:\n');
+    
     % define second order gradient penalty
-    D2_x1           = obj.splinebasis(unique(obj.knots{1}), 2);
+    D2_x1           = obj.splinebasis(unique(obj.knots), 2);
     DtD             = D2_x1.' * D2_x1;
     % evaluate spline fit
     Sigma           = obj.CtC_U + lambdaU * DtD;
-    fprintf('    rcond(Sigma) = %g\n', rcond(full(Sigma)));
-    fprintf('    rcond(C''C) = %g\n', rcond(full(obj.CtC_U)));
+    %fprintf('fitting mean flow:\n');
+    %fprintf('    rcond(Sigma) = %g\n', rcond(full(Sigma)));
+    %fprintf('    rcond(C''C) = %g\n', rcond(full(obj.CtC_U)));
     
     %% define wall boundary condition
     % add symmetry condition for wall
@@ -44,7 +45,7 @@ function [U_mean] = fitMeanFlow(obj, lambdaU)
         'SpecifyObjectiveGradient', true, ...
         'EnableFeasibilityMode', false,...
         'ConstraintTolerance', 1e-6, ...
-        'Display', 'final-detailed');
+        'Display', 'off');%'final-detailed');
     opts.HessianFcn = @(x,lam) (Sigma+Sigma');
     % boundary conditions
     

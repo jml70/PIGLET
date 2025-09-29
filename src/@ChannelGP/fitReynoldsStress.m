@@ -23,7 +23,7 @@ function uiuj_mean = fitReynoldsStress(obj, lambdaU, options)
     % near wall
     fprintf('fitting reynolds stress:\n');
     % define second order gradient penalty
-    D2_x1           = obj.splinebasis(unique(obj.knots{1}), 2);
+    D2_x1           = obj.splinebasis(unique(obj.knots), 2);
     DtD             = D2_x1.' * D2_x1;
     % evaluate spline fit
     Sigma           = obj.CtC_UU + lambdaU * DtD;

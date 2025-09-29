@@ -17,7 +17,7 @@ function R_phys = fit(obj, options)
     %                       the sample mean of the weights
     %   IsotropicNoise (1,1)if true, uses isotropic noise model
     arguments
-        obj                 (1,1)   GPChannelFlowCorrelation
+        obj                 (1,1)   ChannelGP
         options.Solenoidal  (1,1)   logical = true % flag to apply solenoidal constraint
         options.Symmetry    (1,1)   logical = true % flag to apply mirror symmetry constraint
         options.NoSlip      (1,1)   logical = true % flag to apply wall boundary constraint

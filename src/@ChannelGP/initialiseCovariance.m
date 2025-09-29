@@ -17,7 +17,7 @@ function R_phys = initialiseCovariance(obj, sigma, options)
     %  R_phys       (n_x1,3,n_x1,3,n_k2,n_k3) covariance model evaluated in physical space
 
     arguments
-        obj         (1,1) GPChannelFlowCorrelation
+        obj         (1,1) ChannelGP
         sigma       (3,1) % width of Gaussian kernel
         options.Solenoidal  (1,1) logical = true % apply solenoidal constraint
         options.NoSlip      (1,1) logical = false % apply no slip constraint
@@ -109,7 +109,9 @@ function R_phys = initialiseCovariance(obj, sigma, options)
     % R_spline_four = Q_proj * L * L' * Q_proj'
     % note that Q_proj is orthogonal, so
     % Q_proj' * R_spline_four * Q_proj = L * L'
-    LL_spline_four= pagemtimes(Q_proj, 'ctranspose', pagemtimes(R_spline_four, Q_proj));
+    LL_spline_four  = pagemtimes(Q_proj, 'ctranspose', pagemtimes(R_spline_four, Q_proj), 'none');
+    kernelRank      = size(Q_proj,2); % rank of resulting kernel matrices
+    kernelFactor    = zeros(3*n_spline, kernelRank, obj.n_k2, obj.n_k3);
     % now, we compute the Cholesky factorisation of LL_spline_four
     for ik2 = 1: obj.n_k2
         for ik3 = 1 : obj.n_k3
@@ -123,15 +125,23 @@ function R_phys = initialiseCovariance(obj, sigma, options)
                 H       = H + lambda*eye(size(H));
                 [L_k,p] = chol(H, 'lower');
             end
-            % save in-place
-            LL_spline_four(:,:,ik2,ik3) = Q_proj(:,:,ik2,ik3)*L_k;
+            % save in array
+            kernelFactor(:,:,ik2,ik3) = Q_proj(:,:,ik2,ik3)*L_k;
         end
     end
     % store factor in object
-    obj.kernelFactor = LL_spline_four;
+    obj.kernelFactor = kernelFactor;
 
     %% convert back to physical space
+    % evaluate kernel from its factorisation
+    R_spline_four = pagemtimes(obj.kernelFactor, 'none', obj.kernelFactor, 'ctranspose');
+    % convert to physical space in x1-x1' plane
+    Phi1_block  = full(Phi1_block);
+    R_phys_four = pagemtimes(Phi1_block, pagemtimes(R_spline_four, Phi1_block'));
+    % convert to physical space in x2-x3 plane
     R_phys      = ifft(ifft(R_phys_four,[],3),[],4,'symmetric');
+    % shift r2=0 and r3=0 to centre of array
     R_phys      = fftshift(fftshift(R_phys,4),3);
+    % reshape to (n_x1,3,n_x1,3,n_k2,n_k3)
     R_phys      = reshape(R_phys, n_x1, 3, n_x1, 3, obj.n_k2, obj.n_k3);
 end
