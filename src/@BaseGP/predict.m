@@ -30,7 +30,7 @@ function out = predict(obj, query, pos, vel, acc, options)
         options.UpdateTraining      (1,1) = false;  % update training data
         options.Robust              (1,1) = false;  % use robust estimation using leave-one-out cross-validation
         options.RobustThreshold     (1,1) = 4;      % z-score threshold for outlier detection using LOO-CV
-        options.KernelThreshold     (1,1) = 4;      % threshold for maximum z-score of whitened input
+        options.KernelThreshold     (1,1) = inf;    % threshold for maximum z-score of whitened input
     end
     P                   = size(pos,2);
     Q                   = size(query,2);
