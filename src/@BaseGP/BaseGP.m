@@ -1,4 +1,4 @@
-classdef BaseGP < handle
+classdef BaseGP < matlab.mixin.Copyable
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % BaseGP class
     % 
