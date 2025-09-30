@@ -24,12 +24,13 @@ function addTrainingData(obj, pos, uprime, K_inv)
 
     %% define input vector
     input           = uprime(:);
+    input_size      = numel(input);
 
     %% generate realisations of process on conditional paths
     % we use the Matheron update rule from Wilson (2021) to generate a set
     % of realisations of the flow field which are consistent with the
     % observations, drawn from a Gaussian distribution following the prior
-    n_paths         = obj.n_paths; % number of realisations to draw
+    n_paths         = obj.n_train_paths; % number of realisations to draw
     t_draw          = tic;
     fprintf('      sampling from %d conditional realisations ...\n', n_paths);
     if n_paths <= 1
@@ -101,12 +102,12 @@ function addTrainingData(obj, pos, uprime, K_inv)
         clf;
         font_size=28;
         c       = 2;
-        scale   = 0.1;
+        scale   = .4;
         ix3     = floor(length(obj.x3vec)/2);
-        u_field = ui_phys_paths(:,:,mask_x2(:),mask_x3(:),p);
+        u_field = ui_phys_paths(:,:,:,:,p);
         u_field = permute(u_field, [1 3 4 2]);
         x1      = obj.x1vec;
-        x2      = obj.r2vec(mask_x2(:))-obj.r2vec(1);
+        x2      = (0:obj.n_k2-1)*mean(diff(obj.x2vec));
         [x1m,x2m]=ndgrid(x1,x2);
         bg      = u_field(:,:,ix3,c);
 
@@ -118,18 +119,18 @@ function addTrainingData(obj, pos, uprime, K_inv)
         hvec = quiversc(x2m, x1m, u_field(:,:,ix3,2), u_field(:,:,ix3,1), scale, 'k');
         % data points
         rng = pos(3,:)>obj.x3vec(ix3-1) & pos(3,:) < obj.x3vec(ix3+1);
-        plot(pos(2,rng), pos(1,rng), 'ko', 'markerfacecolor', 'k', 'markersize', 8);
+        plot(pos(2,rng), pos(1,rng), 'ro', 'markerfacecolor', 'r', 'markersize', 4);
         % quiver
-        hdata = quiversc(pos(2,rng), pos(1,rng), uprime(2,rng), uprime(1,rng), scale, 'k');
+        hdata = quiversc(pos(2,rng), pos(1,rng), uprime(2,rng), uprime(1,rng), scale, 'r');
         set([hdata hvec],'linewidth',1.5)
         
         axis equal tight xy;
         cb=colorbar;
         cmap=flip(brewermap(64,'RdBu'));
-        caxis([-1 1]*150)
+        caxis([-1 1]*1)
         colormap(cmap);
-        %ylim(obj.x1vec([1 end]));
-        %xlim(obj.x2vec([1 end]));
+        ylim(obj.x1vec([1 end]));
+        xlim(obj.x2vec([1 end]));
         title(cb,'$u/U_b$', 'interpreter', 'latex', 'fontsize', font_size);
         set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
     
@@ -139,7 +140,7 @@ function addTrainingData(obj, pos, uprime, K_inv)
         set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
         set(gcf,'color','w');
         drawnow;
-        figstr=sprintf('efdc/path%03d.png', p);
+        %figstr=sprintf('efdc/path%03d.png', p);
         %exportgraphics(gcf, figstr, 'ContentType', 'image', 'Resolution', 300);
-        %pause(1)
+        pause(1)
     end

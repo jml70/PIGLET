@@ -18,9 +18,9 @@ function R_phys = fit(obj, options)
     %   IsotropicNoise (1,1)if true, uses isotropic noise model
     arguments
         obj                 (1,1)   ChannelGP
-        options.Solenoidal  (1,1)   logical = true % flag to apply solenoidal constraint
+        options.Solenoidal  (1,1)   logical = obj.Solenoidal % flag to apply solenoidal constraint
         options.Symmetry    (1,1)   logical = true % flag to apply mirror symmetry constraint
-        options.NoSlip      (1,1)   logical = true % flag to apply wall boundary constraint
+        options.NoSlipBC    (1,1)   logical = obj.NoSlipBC % flag to apply wall boundary constraint
         options.MaxIter     (1,1)   {mustBeInteger,mustBeNonnegative} = 100 % maximum iterations for positive definite least squares minimisation
         options.PGTol       (1,1)   double = 1e-6 % tolerance for objective gradient convergence
         options.RhoSquare   (1,1)   logical = false % use square of weight parameter?
@@ -60,7 +60,7 @@ function R_phys = fit(obj, options)
     R_phys_four     = R_phys_four ./ reshape(obj.rho_train_x2, [1 1 1 1 obj.n_k2 1]);
     R_phys_four     = R_phys_four ./ reshape(obj.rho_train_x3, [1 1 1 1 1 obj.n_k3]);
     % extract variance at x2=0,x3=0 of each velocity component
-    R00_train       = R_phys_four(:,:,:,:,1);
+    R00_train       = R_phys_four(:,:,:,:,1,1);
     R00_train       = reshape(R00_train, [3*n_spline 3*n_spline]);
     R00_train_var   = diag(R00_train);
     % Fourier transform back
@@ -99,7 +99,7 @@ function R_phys = fit(obj, options)
     % where L_k is the unconstrained Cholesky factor of the kernel
     % and Q_k is the projection matrix enforcing the constraints
     fprintf('formulating constraints...\n');
-    Q_proj          = obj.constrainedKernel(options.Solenoidal, options.NoSlip);
+    Q_proj          = obj.constrainedKernel(options.Solenoidal, options.NoSlipBC);
     % transform constraints to physical space
     Q_proj          = pagemtimes(full(Phi), Q_proj); 
 
@@ -135,12 +135,11 @@ function R_phys = fit(obj, options)
     % normalise weight
     rho_xxyz = rho_xxyz / norm(rho_xxyz,'fro');
     
-    if obj.MaskInducingPoints == true
+    StartPoint=[];% solve using default initial guess
+    if obj.MaskInducingPoints
         % solve, with initial guess from previous solution
-        StartPoint = obj.kernelCholesky;
-    else
-        % solve using default initial guess
-        StartPoint = [];
+        StartPoint = obj.kernel(); % Spline/Fourier coefficients
+        StartPoint = pagemtimes(full(Phi), pagemtimes(StartPoint, full(Phi')));% Phys/Fourier coefficients
     end
         
     [kernelFactorPhys, R_four] = lsqrdft2(R_phys_four, Q_proj, rho_xxyz, ...

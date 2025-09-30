@@ -1,4 +1,4 @@
-function R_dot_w = covarianceInnerProduct(obj, xP, xQ, wQ)
+function R_dot_w = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     % covarianceInnerProduct(xP, xQ, wQ)
     %
     % Evaluate the inner product of the covariance tensor 
@@ -15,6 +15,7 @@ function R_dot_w = covarianceInnerProduct(obj, xP, xQ, wQ)
         xP      (:,:)   double
         xQ      (:,:)   double
         wQ      (3,:,:)   double
+        options.Approximate (1,1) logical = false % optional argument for consistency with superclass, ignored
     end
     %% check input dimensions
     D   = obj.inputDimension; % input dimension

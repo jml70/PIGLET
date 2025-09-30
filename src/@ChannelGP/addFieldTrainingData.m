@@ -55,9 +55,6 @@ function addFieldTrainingData(obj, u_field)
     obj.rho_train_x3    = ifft(abs(rho_x3_four).^2, 'symmetric');
 
     %% evaluate outer product of training data 
-    % permute to (n_paths,n_x1*3,n_x2,n_x3) order
-    u_fourier           = reshape(u_fourier, 3*n_spline, n_k2, n_k3, n_paths);
-    u_fourier           = permute(u_fourier, [4 1 2 3]);
     % evaluate average outer product under Fourier shift
     R_train             = pagemtimes(u_fourier, 'ctranspose', u_fourier, 'none') / n_paths;
     % reshape back to (n_x1,3,n_x1,3,n_x2,n_x3)

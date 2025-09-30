@@ -1,21 +1,21 @@
-function Q_proj = constrainedKernel(obj, Solenoidal, NoSlip)
-    % constrainedKernel(Solenoidal, NoSlip)
+function Q_proj = constrainedKernel(obj, Solenoidal, NoSlipBC)
+    % constrainedKernel(Solenoidal, NoSlipBC)
     %
     % construct a set of projection matrices Q_k such that
     %   R_k     = Q_k * L_k * L_k' * Q_k'
     % describes the constrained Fourier/spline kernel coefficients
-    % satisfying the Solenoidal and/or NoSlip constraints,
+    % satisfying the solenoidal and/or no slip constraints,
     % where L_k is the unconstrained Cholesky factor of the kernel
     %
     % Input:
     %   Solenoidal  (1,1)   flag whether to apply solenoidal constraint
-    %   NoSlip      (1,1)   flag whether to apply no slip constraint at obj.xwall
+    %   NoSlipBC    (1,1)   flag whether to apply no slip constraint at obj.xwall
     % Output:
     %   Q_proj      (3*n_spline,N,n_k2,n_k3) array of 
     arguments
         obj         (1,1)   ChannelGP
-        Solenoidal  (1,1)   logical = true
-        NoSlip      (1,1)   logical = false
+        Solenoidal  (1,1)   logical = obj.Solenoidal
+        NoSlipBC    (1,1)   logical = obj.NoSlipBC
     end
 
     %% evaluate spline basis at grid collocation points
@@ -51,7 +51,7 @@ function Q_proj = constrainedKernel(obj, Solenoidal, NoSlip)
             
             % collect boundary conditions
             P_linear        = [];
-            if NoSlip
+            if NoSlipBC
                 P_linear    = P_wall;
             end
             if Solenoidal

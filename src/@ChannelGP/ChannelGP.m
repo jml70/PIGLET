@@ -63,6 +63,8 @@ classdef ChannelGP < BaseGP
         kernelFactor   (:,:,:,:) = 0;       % factorisation of the kernel H_k = L_k*L_k' in Fourier/Spline space
         R_phys_four   (:,3,:,3,:,:,:) double=0; % Physical/Fourier space representation of masked training data
         MaskInducingPoints (1,1)    logical = true;% flag to mask inducing points during training
+        Solenoidal      (1,1)       logical = true; % flag to use solenoidal constraint during training
+        NoSlipBC        (1,1)       logical = true; % apply no-slip boundary condition
         
         uiuj_train      (:,3,3)     double = 0; % Reynolds stress profile from training data
         rho_train_x2    (1,:)       double = 1; % spatial bias of Fourier training data in x2 direction
@@ -73,7 +75,7 @@ classdef ChannelGP < BaseGP
 
     methods
         %% constructor
-        function obj = ChannelGP(x1, x2, x3, xwall, tau)
+        function obj = ChannelGP(x1, x2, x3, xwall, tau, options)
             % default arguments
             arguments
                 x1          (1,:)   double
@@ -81,10 +83,16 @@ classdef ChannelGP < BaseGP
                 x3          (1,:)   double
                 xwall       (1,:)   double = []
                 tau         (1,:)   double = 0
+                options.Solenoidal = true; % flag to use solenoidal constraint during training
+                options.NoSlipBC   = true; % apply no-slip boundary condition
             end
 
             %% base class constructor
             obj         = obj@BaseGP(tau);
+
+            %% constraints on kernel
+            obj.Solenoidal=options.Solenoidal;
+            obj.NoSlipBC = options.NoSlipBC;
 
             %% create coordinate system
             obj.makeGrid(x1, x2, x3, xwall);
