@@ -70,7 +70,6 @@ classdef ChannelGP < BaseGP
         rho_train_x2    (1,:)       double = 1; % spatial bias of Fourier training data in x2 direction
         rho_train_x3    (1,:)       double = 1; % spatial bias of Fourier training data in x3 direction
         n_train_hyper   (1,1)       double = 0; % number of training examples provided
-        n_train_paths   (1,1)       double = 1; % number of conditional realisations to draw when training
     end
 
     methods
@@ -96,7 +95,7 @@ classdef ChannelGP < BaseGP
 
             %% create coordinate system
             obj.makeGrid(x1, x2, x3, xwall);
-            obj.n_train_paths = 3*obj.n_basis; % default number of conditional paths
+            obj.ensembleSize = 3*obj.n_basis; % default number of conditional paths
 
             %% initialise memory
             obj.resetMeanTrainingData();

@@ -35,8 +35,7 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
         'meanWeights must have size (%d,3,%d,%d)', n_spline, n_k2, n_k3);
 
         
-    fprintf('   adding %d realisations to sample... ', n_paths);
-    t_add      = tic;
+    fprintf('   adding %d realisations to sample...\n', n_paths);
     %% evaluate noise on conditional paths
     % this takes a sample of the realisations of the Gaussian process
     % and compares their values to the observations to infer the noise
@@ -56,7 +55,11 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
 
     fprintf('      mean square signal: %g\n', input_energy);
     fprintf('      mean square noise:  %g %g %g\n', input_noise_var);
-    fprintf('      model noise:        %g %g %g\n', obj.noiseVariance);
+    if isscalar(obj.noiseVariance)
+        fprintf('      model noise:        %g\n', obj.noiseVariance);
+    else
+        fprintf('      model noise:        %g %g %g\n', obj.noiseVariance);
+    end
     fprintf('      estimated SNR:      %.1f dB\n', 10*log10(input_SNR));
 
     %% evaluate velocity fluctuation on uniform grid in x2 and x3 direction
@@ -125,10 +128,9 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
     obj.meanWeightSum   = obj.meanWeightSum + meanWeights;
     obj.nWeightSum      = obj.nWeightSum    + 1;
 
-    fprintf('   took %.1f s\n', toc(t_add));
-
     %% debug: plot conditional realisations
     return;
+    [u_input, U_input] = obj.reynolds(pos, vel);
     for p = 1 : n_paths
         %%
         figure(100);
@@ -137,30 +139,30 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
         c       = 2;
         scale   = .4;
         ix3     = floor(length(obj.x3vec)/2);
-        u_prime = ui_phys_paths(:,:,:,:,p);
-        u_prime = permute(u_prime, [1 3 4 2]);
+        u_field = u_prime(:,:,:,:,p);
+        u_field = permute(u_field, [1 3 4 2]);
         x1      = obj.x1vec;
         x2      = (0:obj.n_k2-1)*mean(diff(obj.x2vec));
         [x1m,x2m]=ndgrid(x1,x2);
-        bg      = u_prime(:,:,ix3,c);
+        bg      = u_field(:,:,ix3,c);
 
         % background
         h = pcolor(x2, x1, bg);
         set(h,'edgecolor', 'none', 'FaceColor', 'interp');
         hold on;
         % reconstructed vectors
-        hvec = quiversc(x2m, x1m, u_prime(:,:,ix3,2), u_prime(:,:,ix3,1), scale, 'k');
+        hvec = quiversc(x2m, x1m, u_field(:,:,ix3,2), u_field(:,:,ix3,1), scale, 'k');
         % data points
         rng = pos(3,:)>obj.x3vec(ix3-1) & pos(3,:) < obj.x3vec(ix3+1);
         plot(pos(2,rng), pos(1,rng), 'ro', 'markerfacecolor', 'r', 'markersize', 4);
         % quiver
-        hdata = quiversc(pos(2,rng), pos(1,rng), vel(2,rng), vel(1,rng), scale, 'r');
+        hdata = quiversc(pos(2,rng), pos(1,rng), u_input(2,rng), u_input(1,rng), scale, 'r');
         set([hdata hvec],'linewidth',1.5)
         
         axis equal tight xy;
         cb=colorbar;
         cmap=flip(brewermap(64,'RdBu'));
-        caxis([-1 1]*1)
+        caxis([-1 1]*0.3)
         colormap(cmap);
         ylim(obj.x1vec([1 end]));
         xlim(obj.x2vec([1 end]));

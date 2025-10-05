@@ -1,5 +1,5 @@
-function u_at_X = evaluateWeightsAt(obj, weights, X)
-    % evaluateWeightsAt(obj, weights, X)
+function u_at_X = designMatrixProduct(obj, weights, X)
+    % designMatrixProduct(obj, weights, X)
     %
     % evaluate the weights tensor at specified query points
     %

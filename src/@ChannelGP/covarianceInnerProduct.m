@@ -37,7 +37,7 @@ function [R_dot_w, weights] = covarianceInnerProduct(obj, xP, xQ, wQ, options)
         t1          = min(T, t0 + chunksize-1);
         chunk       = ceil(t0/chunksize);
         chunkWeights= obj.weightVector(xQ, wQ(:,:,t0:t1)); %(n_spline,3,n_k2,n_k3,t1-t0+1)
-        R_dot_w{1,1,chunk} = obj.evaluateWeightsAt(chunkWeights, xP);
+        R_dot_w{1,1,chunk} = obj.designMatrixProduct(chunkWeights, xP);
 
         if nargout > 1
             % store weights if requested for output
