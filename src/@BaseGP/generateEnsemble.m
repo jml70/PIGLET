@@ -73,7 +73,7 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     input_size          = length(input);
 
     %% get conditional mean realisation
-    [~, weight_mean]    = obj.covarianceInnerProduct(pos, [], reshape(input_white, [3 P]));
+    [~, weight_mean]    = obj.covarianceInnerProduct(pos, zeros(3,0), reshape(input_white, [3 P]));
 
     %% handle case of zero paths
     if n_paths < 1
@@ -85,20 +85,20 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     % get rank of kernel
     kernelRank          = size(obj.kernelFactor, 2);
     % generate random weights with Gaussian white noise distribution
-    weight_paths        = randn(kernelRank, n_paths, n_k2, n_k3);
-    ik2_conj            = [1 n_k2 : -1 : 2]; % index of conjugate pair for k2
-    ik3_conj            = [1 n_k3 : -1 : 2]; % index of conjugate pair for k3
+    weight_paths        = randn(kernelRank, n_paths, obj.n_k2, obj.n_k3);
+    ik2_conj            = [1 obj.n_k2 : -1 : 2]; % index of conjugate pair for k2
+    ik3_conj            = [1 obj.n_k3 : -1 : 2]; % index of conjugate pair for k3
     weight_paths        = 1/2 * (weight_paths + weight_paths(:, :, ik2_conj, ik3_conj)) ...
                         +1i/2 * (weight_paths - weight_paths(:, :, ik2_conj, ik3_conj));
     % weight distribution to match prior
-    % kernelFactor is (3*n_spline,kernelRank,n_k2,n_k3)
+    % kernelFactor is (3*n_basis,kernelRank,n_k2,n_k3)
     weight_paths        = pagemtimes(obj.kernelFactor, weight_paths);
     % reshape to n_spline,3,k2,n_k3,n_paths array of weights
     weight_paths        = permute(weight_paths, [1 3 4 2]);% n_spline*3,n_k2,n_k3,n_paths
-    weight_paths        = reshape(weight_paths, n_spline, 3, n_k2, n_k3, n_paths);
+    weight_paths        = reshape(weight_paths, obj.n_basis, 3, obj.n_k2, obj.n_k3, n_paths);
 
     % generate a random sample of observations based on these weights
-    input_paths         = obj.evaluateWeightsAt(weight_paths, pos); % 3 x P
+    input_paths         = obj.designMatrixProduct(weight_paths, pos); % 3 x P
     input_paths         = reshape(input_paths, input_size, n_paths);
     % add noise to observations
     % allow for anisotropic noise model

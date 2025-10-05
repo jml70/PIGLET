@@ -25,11 +25,9 @@ function assign(obj, rvec, RLL, RNN, m, n)
     ip          = obj.pairmap(m,n);
 
     %% evaluate longitudinal and transverse basis
-    KLL         = obj.sincbasis(rvec, 0); % n_r x n_theta
-    KNN         = 1/2*(KLL + obj.cosinebasis(rvec,0)); % n_r x n_theta
-    
+    [KLL, KNN]  = obj.kernelBasis(rvec);
     %% solve for the hyperparameters with least squares optimisation
-    % subject to the condition that theta>0
+    % we solve the non-negative least squares problem    
     % residual  = (RLL - KLL*theta)^2 + 2*(RNN + KNN*theta)^2
     assert(obj.n_covar==1,'only single time correlation supported')
     % solve

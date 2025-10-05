@@ -11,7 +11,9 @@ function out = predict(obj, query, pos, vel, acc, options)
     %   Robust          (1,1)   flag whether to use outlier rejection for robust regression
     %   RobustThreshold (1,1)   sigma-threshold at which to clip POD coefficients
     %   Uncertainty     (1,1)   flag to compute uncertainy
-    %   UpdateTraining  (1,1)   flag to update training data
+    %   EnsembleTraining(1,1)   flag to update training data
+    %   EnsembleSize    (1,1)   number of realisations to generate if requested
+    %   GenerateEnsemble (1,1)  flag to generate ensemble of realisations of the process weights
     % Output:
     %   a structure containing the following fields
     %   velocity    (3,Q)   GPR prediction of feature data at Q query points
@@ -19,6 +21,8 @@ function out = predict(obj, query, pos, vel, acc, options)
     %   vel_noise   (1,P)   array with estimate of noise on each measured velocity input
     %   vel_noise_var (1,1) mean square noise estimate in velocity input
     %   outlier     (1,P)   array with flag indicating outliers
+    %   options     (1,1)   structure containing summary of optional input arguments
+    %   ensemble   (1,1)    structure containing ensemble of realisations of the process weights, if requested
     arguments
         obj         (1,1)   BaseGP
         query       (:,:)   double
@@ -27,7 +31,10 @@ function out = predict(obj, query, pos, vel, acc, options)
         acc         (:,:)   double = [] % optional acceleration input
         options.ApproximateKernel   (1,1) = false;  % use approximate method to evaluate input kernel
         options.Uncertainty         (1,1) = false;  % compute uncertainty
-        options.UpdateTraining      (1,1) = false;  % update training data
+        options.GenerateEnsemble    (1,1) = false;  % generate ensemble of realisations of the process weights
+        options.EnsembleSize        (1,1) = obj.ensembleSize; % number of realisations to generate
+        options.EnsembleTraining    (1,1) = false;  % update training data with conditional ensemble
+        options.EnsembleUncertainty (1,1) = false;  % compute uncertainty from ensemble
         options.Robust              (1,1) = false;  % use robust estimation using leave-one-out cross-validation
         options.RobustThreshold     (1,1) = 4;      % z-score threshold for outlier detection using LOO-CV
         options.KernelThreshold     (1,1) = inf;    % threshold for maximum z-score of whitened input
@@ -40,10 +47,30 @@ function out = predict(obj, query, pos, vel, acc, options)
     % particle cloud data must be right size
     assert(size(vel,1) == obj.spatialDimension, 'vel must be %d x P', obj.spatialDimension);
     assert(size(vel,2) == P, 'vel must contain the same number of inputs as pos');
-    if ~isempty(acc)
+    % check whether acceleration data should be used for regression
+    options.UseAcceleration = ~isempty(acc);
+    if options.UseAcceleration
         assert(size(acc,1) == obj.spatialDimension, 'acc must be %d x P', obj.spatialDimension);
         assert(size(acc,2) == P, 'acc must contain the same number of inputs as pos');
     end
+    % check whether uncertainty is duplicated
+    if(options.EnsembleUncertainty && options.Uncertainty)
+        warning('EnsembleUncertainty is redundant when Uncertainty is also requested');
+        options.EnsembleUncertainty = false;
+    end
+
+    %% determine whether ensemble will be needed
+    % We need to generate an ensemble of realisations of the process weights if:
+    % if the user has requested it
+    % 1) for output
+    % 2) to update the training data
+    % 3) to compute uncertainty from the ensemble
+    % 4) to use acceleration data for regression via ensemble Kalman update
+    options.GenerateEnsemble = ...
+            options.GenerateEnsemble ...
+        ||  options.EnsembleTraining ...
+        || options.EnsembleUncertainty ...
+        || options.UseAcceleration;
     
     %% initialise output structure
     out                 = struct();
@@ -54,6 +81,7 @@ function out = predict(obj, query, pos, vel, acc, options)
     out.vel_noise       = zeros(size(vel)); % estimated noise in input
     out.vel_noise_var   = 0;  % variance of error in input
     out.outlier         = false(1,P); % flag indicating outliers
+    out.ensemble        = struct(); % empty struct for now
 
     %% sort input
     % this accelerates calculations for channel flow model
@@ -62,7 +90,7 @@ function out = predict(obj, query, pos, vel, acc, options)
     vel                 = vel(:,order);
 
     %% evaluate velocity fluctuation relative to mean
-    uprime              = obj.reynolds(pos, vel);
+    [uprime,vel_mean]   = obj.reynolds(pos, vel);
     % save as input vector
     input_vec           = uprime(:);
     inputsize           = numel(input_vec);
@@ -239,10 +267,16 @@ function out = predict(obj, query, pos, vel, acc, options)
         b_keep          = ~b_outlier;
         if any(b_outlier)
             fprintf('   rejected %d inputs, performing regression to remaining %d inputs\n', nnz(b_outlier), nnz(b_keep));
-            out         = obj.predict(query, pos(:,b_keep), vel(:,b_keep), ...
+            % reject outliers and re-run regression
+            pos         = pos(:,b_keep);
+            vel         = vel(:,b_keep);
+            if options.UseAcceleration
+                acc     = acc(:,b_keep);
+            end
+            out         = obj.predict(query, pos, vel, acc, ...
                 'ApproximateKernel', options.ApproximateKernel, ...
                 'Uncertainty', options.Uncertainty, ...
-                'UpdateTraining', options.UpdateTraining, ...
+                'GenerateEnsemble', options.GenerateEnsemble, 'EnsembleTraining', options.EnsembleTraining, 'EnsembleSize', options.EnsembleSize, ...
                 'Robust', false, 'RobustThreshold', options.RobustThreshold, ...
                 'KernelThreshold', options.KernelThreshold);
             out.outlier  = b_outlier;
@@ -250,32 +284,49 @@ function out = predict(obj, query, pos, vel, acc, options)
         end
     end
 
-    %% add mean flow field
-    fprintf('   reconstructing mean flow ... ');
-    tic;
-    uq_bar         = obj.meanFlow(query);
-    fprintf('took %0.1f s\n', toc);
-
-    %% reconstruct features at query points xq from whitened event
-    fprintf('   reconstructing turbulent fluctuation ... ');
-    tic;
-    % evaluate in ordinary GPR case
-    uquery          = obj.covarianceInnerProduct(...
-        query, ...
-        pos, reshape(input_white, 3, []), ...
-        'Approximate', true);
-    uquery          = reshape(uquery, [3 Q]);
-    % add mean flow
-    uquery          = uquery + uq_bar;
-    fprintf('took %0.1f s\n', toc);
-    out.velocity    = uquery;
+    %% optionally, generate ensemble of realisations of the process weights
+    if options.GenerateEnsemble
+        fprintf('   generating %d realisations of process weights...\n', options.EnsembleSize);
+        t_ens       = tic;
+        ensemble    = obj.generateEnsemble(pos, vel, options.EnsembleSize, vel_mean, K_inv);
+        fprintf('   took %0.1f s\n', toc(t_ens));
+        out.ensemble= ensemble;
+    end
 
     %% optionally, add training data for Expectation-Maximisation routine
-    if options.UpdateTraining
+    if options.EnsembleTraining
         fprintf('   updating training data...\n');
         tic;
-        obj.addTrainingData(pos, input_vec, input_white, K_inv);
+        obj.addEnsembleTrainingData(pos, vel, ensemble.weights, ensemble.meanWeights);
         fprintf('   took %0.1f s\n', toc);
+    end
+
+    %% reconstruct flow at query points
+    if options.GenerateEnsemble
+        tic;
+        fprintf('   reconstructing flow at %d query points ... ', Q);
+        % use ensemble mean to reconstruct mean from weights
+        out.velocity  = obj.evaluateWeightsAt(ensemble.meanWeights, query);
+        fprintf('took %0.1f s\n', toc);
+    else
+        %% add mean flow field
+        fprintf('   reconstructing mean flow ... ');
+        tic;
+        uq_bar         = obj.meanFlow(query);
+        fprintf('took %0.1f s\n', toc);
+
+        %% reconstruct features at query points xq from whitened event
+        fprintf('   reconstructing turbulent fluctuation ... ');
+        tic;
+        % evaluate in ordinary GPR case
+        uquery          = obj.covarianceInnerProduct(...
+            query, ...
+            pos, reshape(input_white, 3, []), ...
+            'Approximate', true);
+        uquery          = reshape(uquery, [3 Q]);
+        % add mean flow
+        out.velocity    = uquery + uq_bar;
+        fprintf('took %0.1f s\n', toc);
     end
 
     %% optionally, evaluate uncertainty
@@ -285,5 +336,11 @@ function out = predict(obj, query, pos, vel, acc, options)
         u_var       = obj.predictUncertainty(query, pos, L_K_inv);
         fprintf('took %0.1f s\n', toc(t_uncert));
         out.uncertainty = u_var;
+    elseif options.EnsembleUncertainty
+        fprintf('   evaluating uncertainty from %d process realisations... ', options.EnsembleSize);
+        t_uncert    = tic;
+        % evaluate velocity at query points from each realisation of the weights
+        u_prime     = obj.evaluateWeightsAt(ensemble.weights - ensemble.meanWeights, query);% 3,Q,n_paths
+        out.uncertainty = mean(u_prime.^2, 3);
+        fprintf('took %0.1f s\n', toc(t_uncert));
     end
-end

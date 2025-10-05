@@ -25,6 +25,7 @@ classdef BaseGP < matlab.mixin.Copyable
         flow                (1,1)  = struct(); % optional structure containing flow properties 
         
         % epoch counter
+        ensembleSize        (1,1)   double = 1; % default number of ensemble members to generate
         trainingEpoch       (1,1)   double =-1; % epoch for which training data was loaded
         modelEpoch          (1,1)   double =-1; % epoch upon which current model was trained
     end
@@ -58,17 +59,17 @@ classdef BaseGP < matlab.mixin.Copyable
     methods (Abstract)
         % covarianceTensor - evaluate covariance tensor between two sets of points
         K = covarianceTensor(obj, x1, x2, options)
+                
+        % designMatrixProduct - evaluate velocity field at given points from weights
+        %u = designMatrixProduct(obj, w, x)
 
-        % weightVector - evaluate feature weights at given points
-        w = weightVector(obj, x, u)
-
-        % evaluateWeightsAt - evaluate velocity field at given points from weights
-        u = evaluateWeightsAt(obj, w, x)
+        % addEnsembleTrainingData - add ensemble of realisations to training data
+        %addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
 
         % dataObjective - objective function for training data
-        [f, g] = dataObjective(obj, w, pos, vel, acc, options)
+        %[f, g] = dataObjective(obj, w, pos, vel, acc, options)
 
         % accumulate - accumulate training data across many realisations of class
-        accumulate(obj, other)
+        %accumulate(obj, other)
     end
 end
