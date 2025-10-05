@@ -1,5 +1,5 @@
 function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
-    % generateEnsemble(pos, uprime, K_inv, n_paths)
+    % generateEnsemble(pos, vel, n_paths, vel_mean, K_inv)
     % 
     % generate realisations of the process weights conditioned on input data
     %
@@ -18,16 +18,16 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     %
     % Output:
     % ensemble, a structure containing the following fields
-    %   weights    (n_spline,3,n_k2,n_k3,n_paths) 
+    %   weights    (3,n_paths,obj.n_x(1),obj.n_x(2),obj.n_x(3)) 
     %               conditional realisations of process weights
     %               given the input data
-    %   meanWeights (n_spline,3,n_k2,n_k3)
+    %   meanWeights (3,1,obj.n_x(1),obj.n_x(2),obj.n_x(3))
     %              mean of the conditional distribution
     arguments
-        obj         (1,1)   ChannelGP
+        obj         (1,1)   BaseGP
         pos         (3,:)   double
         vel         (3,:)   double
-        n_paths     (1,1)   double {mustBeInteger,mustBePositive} = 1
+        n_paths     (1,1)   double {mustBeInteger,mustBePositive} = obj.ensembleSize
         vel_mean    (3,:)   double = []
         K_inv       (:,:)   double = []
     end
@@ -42,9 +42,6 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     if ~isempty(K_inv)
         assert(size(K_inv,1) == 3*P && size(K_inv,2) == 3*P, 'K_inv must have size (%d,%d)', 3*P, 3*P);
     end
-    n_spline            = obj.n_basis(1);
-    n_k2                = obj.n_k2;
-    n_k3                = obj.n_k3;
     input_size          = 3 * P;
 
     %% optionally compute mean velocity at these points
@@ -76,7 +73,7 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     input_size          = length(input);
 
     %% get conditional mean realisation
-    weight_mean         = obj.weightVector(pos, reshape(input_white, [3 P]));
+    [~, weight_mean]    = obj.covarianceInnerProduct(pos, [], reshape(input_white, [3 P]));
 
     %% handle case of zero paths
     if n_paths < 1

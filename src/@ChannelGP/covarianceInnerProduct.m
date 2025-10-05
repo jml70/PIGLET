@@ -1,4 +1,4 @@
-function R_dot_w = covarianceInnerProduct(obj, xP, xQ, wQ, options)
+function [R_dot_w, weights] = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     % covarianceInnerProduct(xP, xQ, wQ)
     %
     % Evaluate the inner product of the covariance tensor 
@@ -10,6 +10,8 @@ function R_dot_w = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     %   wQ  (3,Q,T) targets sampled at each of Q points
     % Output:
     %   RQ  (3,P,T) inner product between R(xP,xQ) and wQ
+    %   weights (n_spline,3,n_k2,n_k3,T)
+    %           weights of the process used to evaluate R(xP,xQ)*wQ
     arguments
         obj     (1,1)   ChannelGP
         xP      (:,:)   double
@@ -30,10 +32,20 @@ function R_dot_w = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     chunksize   = feature('numcores')*16; % maximum size for chunks
     n_chunks    = ceil(T/chunksize);
     R_dot_w     = cell(1,1,n_chunks);
+    weights     = cell(1,1,1,1,n_chunks); % preallocate
     for t0 = 1 : chunksize : T
         t1          = min(T, t0 + chunksize-1);
         chunk       = ceil(t0/chunksize);
-        weights     = obj.weightVector(xQ, wQ(:,:,t0:t1));
-        R_dot_w{1,1,chunk} = obj.evaluateWeightsAt(weights, xP);
+        chunkWeights= obj.weightVector(xQ, wQ(:,:,t0:t1)); %(n_spline,3,n_k2,n_k3,t1-t0+1)
+        R_dot_w{1,1,chunk} = obj.evaluateWeightsAt(chunkWeights, xP);
+
+        if nargout > 1
+            % store weights if requested for output
+            weights{1,1,1,1,chunk} = chunkWeights; % store weights
+        end
     end
     R_dot_w     = cell2mat(R_dot_w);
+
+    if nargout > 1
+        weights = cell2mat(weights);
+    end
