@@ -19,7 +19,7 @@ function u_at_X = designMatrixProduct(obj, weights, query)
     %   u_at_X      (3,Q,T) array of velocity at query coordinates for each repeat
     arguments
         obj         (1,1)       HomogeneousGP
-        weights     (3,1,:,:,:,:)   double {mustBeReal,mustBeNonempty}
+        weights     (3,:,:,:,:) double 
         query       (3,:)       double {mustBeReal}
     end
 
@@ -35,7 +35,7 @@ function u_at_X = designMatrixProduct(obj, weights, query)
     weights = reshape(weights, obj.n_x(1), obj.n_x(2), obj.n_x(3), 3*T); % n_x(1),n_x(2),n_x(3),3*T
     u_at_X  = finuift3grid(obj.k1vec, obj.k2vec, obj.k3vec, ...
                 weights, ...
-                -query', ...
+                query', ...
                 obj.nufft_tolerance); % Q x 3*T
     u_at_X  = reshape(u_at_X, Q, 3, T); % Q x 3 x T
     u_at_X  = permute(u_at_X, [2 1 3]); % 3 x Q x T

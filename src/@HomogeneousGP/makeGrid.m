@@ -32,7 +32,5 @@ function makeGrid(obj, x1vec, x2vec, x3vec)
     obj.domain       = [min(x1vec), min(x2vec), min(x3vec)] + [0;1]*obj.domainSize;
 
     %% set grid in wavenumber space
-    obj.k1vec        = [0 : floor(obj.n_x(1)/2), -floor((obj.n_x(1)-1)/2):-1] * (2*pi/obj.domainSize(1));
-    obj.k2vec        = [0 : floor(obj.n_x(2)/2), -floor((obj.n_x(2)-1)/2):-1] * (2*pi/obj.domainSize(2));
-    obj.k3vec        = [0 : floor(obj.n_x(3)/2), -floor((obj.n_x(3)-1)/2):-1] * (2*pi/obj.domainSize(3));
+    [~,obj.k1vec,obj.k2vec,obj.k3vec] = finufft3grid(1, [0 0 0], obj.n_x, obj.domainSize);
 end

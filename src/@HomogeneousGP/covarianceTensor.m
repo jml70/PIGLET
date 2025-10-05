@@ -38,13 +38,16 @@ function K = covarianceTensor(obj, xP, xQ, options)
     
     %chunksize = feature('numCores')*4; % process in chunks to save memory
     [k1m,k2m,k3m] = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    k1m       = shiftdim(k1m, -2); % 1,1,n1,n2,n3
+    k2m       = shiftdim(k2m, -2);
+    k3m       = shiftdim(k3m, -2);
     kernel    = obj.kernel(); % (3,3,M1,M2,M3)
     K = zeros(3,P,3,Q); % preallocate covariance tensor
     for q = 1 : Q
         % compute covariance between all points in xP and xQ(:,q)
-        Phi_q    = exp(1i * (k1m * xQ(1,q) + k2m * xQ(2,q) + k3m * xQ(3,q))); % (M1,M2,M3)
-        kernelPhi= kernel .* shiftdim(Phi_q, -2); % (3,3,M1,M2,M3)
-        K_q      = obj.designMatrixProduct(xP, kernelPhi); % (3,P,3)
+        Phi_q    = exp(-1i * (k1m .* xQ(1,q) + k2m .* xQ(2,q) + k3m .* xQ(3,q))); % (1,1,M1,M2,M3)
+        kernelPhi= kernel .* Phi_q; % (3,3,M1,M2,M3)
+        K_q      = obj.designMatrixProduct(kernelPhi, xP); % (3,P,3)
         K(:,:,:,q) = K_q; % assign to tensor
     end
 
