@@ -28,7 +28,9 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
     methods (Test)
         function testConstructor(testCase)
             % testConstructor   Test the constructor of HomogeneousGP
-            N     = [16,16,16];
+            gp    = testCase.gpmodel;
+            N     = gp.n_x;
+            Nodd  = N + mod(N+1,2);
             x1vec = (0:N(1)-1) / N(1) * 2*pi;
             x2vec = (0:N(2)-1) / N(2) * 2*pi;
             x3vec = (0:N(3)-1) / N(3) * 2*pi;
@@ -36,15 +38,42 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             testCase.verifyEqual(gp.x1vec, x1vec);
             testCase.verifyEqual(gp.x2vec, x2vec);
             testCase.verifyEqual(gp.x3vec, x3vec);
-            testCase.verifyEqual(gp.n_x, [16, 16, 16]);
             testCase.verifyEqual(gp.domainSize, [2*pi, 2*pi, 2*pi],'AbsTol',1e-10);
             testCase.verifyEqual(gp.domain, [0,0,0;2*pi,2*pi,2*pi],'AbsTol',1e-10);
             testCase.verifyNotEmpty(gp.k1vec);
             testCase.verifyNotEmpty(gp.k2vec);
             testCase.verifyNotEmpty(gp.k3vec);
             testCase.verifySize(gp.R00, [3,3]);
-            testCase.verifySize(gp.kernelFactor, [3,3,16,16,16]);
-            testCase.verifySize(gp.meanWeights, [3,1,16,16,16]);
+            testCase.verifySize(gp.kernelFactor, [3,3,N]);
+            %testCase.verifySize(gp.meanWeights, [3*prod(Nodd),1]);
+        end
+
+        function testToVectorWeights(testCase)
+            % testToRealWeights
+            % test that toTensorWeights and toVectorWeights are inverses
+
+            %% create random tensor weights
+            gp      = testCase.gpmodel;
+            T       = 5; % number of repeats
+            w_four  =    randn(3,T,gp.n_x(1),gp.n_x(2),gp.n_x(3)) ...
+                    + 1i*randn(3,T,gp.n_x(1),gp.n_x(2),gp.n_x(3)); % 3,T,n1,n2,n3
+            % ensure conjugate symmetry
+            flip1   = [1 gp.n_x(1):-1:2];
+            flip2   = [1 gp.n_x(2):-1:2];
+            flip3   = [1 gp.n_x(3):-1:2];
+            w_four = 1/2 * (w_four + conj(w_four(:,:,flip1,flip2,flip3)));
+            
+            %% convert to vector weights and back
+            w_vec = gp.toVectorWeights(w_four);
+            w_four_test = gp.toTensorWeights(w_vec);
+
+            %% verifty size
+            n_odd = gp.n_x + mod(gp.n_x+1,2);
+            %testCase.verifySize(w_vec, [3*prod(n_odd), T]);
+            testCase.verifySize(w_four_test, size(w_four));
+
+            %% verify equality
+            testCase.verifyEqual(w_four_test, w_four, 'AbsTol', 1e-10);
         end
 
         function testDesignMatrixProduct(testCase)

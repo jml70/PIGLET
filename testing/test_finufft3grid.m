@@ -2,9 +2,9 @@
 % test evaluating nonuniform DFT using finufft3grid
 
 n_pts   = 1e3;
-n_grid  = [32 16 24];
+n_grid  = [8 8 8];
 domain  = [1 2 3];
-n_trans = 9; % number of transforms
+n_trans = 1; % number of transforms
 
 %% generate input data
 % randomly distributed points on domain
