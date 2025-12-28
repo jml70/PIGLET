@@ -58,7 +58,8 @@ classdef HomogeneousGP < BaseGP
             obj.makeGrid(x1vec, x2vec, x3vec);
 
             %% initialise zero mean flow and HIT incompressible kernel with unit variance
-            obj.meanWeights = zeros([3,1,obj.n_x]);
+            U_mean = zeros([obj.n_x, 3]); % n1,n2,n3,3
+            obj.setMeanFlow(U_mean);
             [k1m,k2m,k3m] = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
             kmat = cat(4, k1m, k2m, k3m); % obj.n_x(1), obj.n_x(2), obj.n_x(3), 3
             k2   = shiftdim(sum(kmat.^2, 4),-2); % 1,1,obj.n_x(1), obj.n_x(2), obj.n_x(3)

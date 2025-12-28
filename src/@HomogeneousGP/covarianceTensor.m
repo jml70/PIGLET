@@ -36,21 +36,33 @@ function K = covarianceTensor(obj, xP, xQ, options)
     % weights with covariance defined by the kernel factorisation
     % E(k,k') = < w(k) w(k')^* > = delta(k-k') * kernelFactor(k) * kernelFactor(k)'
     
-    %chunksize = feature('numCores')*4; % process in chunks to save memory
-    [k1m,k2m,k3m] = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    k1m       = shiftdim(k1m, -2); % 1,1,n1,n2,n3
-    k2m       = shiftdim(k2m, -2);
-    k3m       = shiftdim(k3m, -2);
-    kernel    = obj.kernel(); % (3,3,M1,M2,M3)
-    K = zeros(3,P,3,Q); % preallocate covariance tensor
-    for q = 1 : Q
-        % compute covariance between all points in xP and xQ(:,q)
-        Phi_q    = exp(-1i * (k1m .* xQ(1,q) + k2m .* xQ(2,q) + k3m .* xQ(3,q))); % (1,1,M1,M2,M3)
-        kernelPhi= kernel .* Phi_q; % (3,3,M1,M2,M3)
-        K_q      = obj.designMatrixProduct(kernelPhi, xP); % (3,P,3)
-        K(:,:,:,q) = K_q; % assign to tensor
-    end
+    chunksize   = 1e6; % process in chunks to accelerate calculation
+    n_chunks    = ceil(P*Q / chunksize);
+    n_Q_chunk   = ceil(Q / n_chunks);
+    kernel      = obj.kernel(); % (3,3,n1,n2,n3)
+    K           = cell(1,1,1,n_Q_chunk); % preallocate covariance tensor
+    for q = 1 : n_Q_chunk : Q
+        % evaluate covariance using property that
+        %   R(x,x') = Phi(x) * kernelFactor * kernelFactor' * Phi(x')'
+        %           = Phi(x-x') * kernelFactor * kernelFactor' * Phi(0)'
+        % and Phi(0) is the identity matrix
+        
+        % determine range of points qq to process in this chunk
+        q_end   = min(q + n_Q_chunk - 1, Q);
+        qq      = q : q_end;
+        Q_chunk = length(qq);
+        % compute all pairs of points between xP and xQ(:,qq)
+        rPQ     = xP - reshape(xQ(:,qq), [3,1,Q_chunk]); % (3,P,Q_chunk)
+        % compute covariance for this chunk
+        K_chunk = obj.designMatrixProduct(kernel, rPQ(:,:)); % (3,P*Q_chunk,3)
+        K_chunk = reshape(K_chunk, [3, P, Q_chunk, 3]);
+        K_chunk = permute(K_chunk, [1 2 4 3]); % (3,P,3,Q_chunk)
 
+        chunk   = ceil(q/n_Q_chunk);
+        K{1,1,1,chunk} = K_chunk; % assign to cell array
+    end
+    K           = cell2mat(K); % (3,P,3,Q)
+    
     %% format output
     if options.Matrix
         K = reshape(K, 3*P, 3*Q); % (3*P, 3*Q)

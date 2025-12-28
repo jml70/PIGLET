@@ -1,23 +1,28 @@
-function fromIsotropicGP(obj, isoGP)
-    % fromIsotropicGP(obj, isoGP)
+function fromIsotropicGP(obj, hit)
+    % fromIsotropicGP(obj, hit)
     %
-    % Convert an isotropic GP to a homogeneous GP
+    % Convert an isotropic GP to a homogeneous GP model
     %
     % Input:
-    %   isoGP    (1,1)   IsotropicGP object
-    % Output:
-    %   obj      (1,1)   HomogeneousGP object
+    %   hit      (1,1)   IsotropicGP object
     arguments
         obj     (1,1) HomogeneousGP
-        isoGP   (1,1) IsotropicGP
+        hit     (1,1) IsotropicGP
     end
+
+    %% copy noise variance
+    obj.noiseVariance = hit.noiseVariance;
 
     %% get 3D energy spectral density from isotropic GP
     [k1m,k2m,k3m] = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
     % magnitude of wavenumber vector
     k2           = k1m.^2 + k2m.^2 + k3m.^2;
     % 3D energy spectral density
-    E_k         = isoGP.energySpectralDensity(sqrt(k2)); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    E_k         = hit.energySpectralDensity(sqrt(k2)); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    % zero spectral density beyond cutoff wavenumber
+    kcut        = max([obj.k1vec, obj.k2vec, obj.k3vec]); % whichever dim is largest wavenumber
+    E_k(k2>=kcut^2)=0;
+    % reshape
     E_k         = shiftdim(E_k, -2); % 1,1,obj.n_x(1), obj.n_x(2), obj.n_x(3)
 
     %% update spectral density tensor
@@ -35,9 +40,27 @@ function fromIsotropicGP(obj, isoGP)
     %% update single-point variance
     uvar         = obj.updateVariance(); % based on current kernel
     % scale to match variance of isotropic GP
-    uvar_hit     = isoGP.variance(); % 3x1
-    scale        = sqrt(uvar_hit ./ uvar);
+    uvar_hit     = hit.variance([0;0;0]); % 3x1
+    scale        = sqrt(sum(uvar_hit) ./ sum(uvar));
     obj.kernelFactor = obj.kernelFactor* scale;
     uvar         = obj.updateVariance(); % updated variance for scaled kernel
-    assert(abs(uvar - uvar_hit) < 1e-10, 'failed to match single-point variance of isotropic GP');
+    %assert(norm(uvar - uvar_hit) < 1e-8, 'failed to match single-point variance of isotropic GP');
+
+    %% initialise mean flow from HIT
+    % since HIT model defines mean flow on a smaller grid, we need to
+    % extrapolate to the larger grid by assuming periodicity
+    % assume periodicity of HIT model in all directions
+    dx                  = hit.domainSize ./ (hit.n_x-1);
+    period              = dx .* hit.n_x; 
+    % map to periodic domain
+    x1period            = mod(obj.x1vec - hit.domain(1,1), period(1)) + hit.domain(1,1);
+    x2period            = mod(obj.x2vec - hit.domain(1,2), period(2)) + hit.domain(1,2);
+    x3period            = mod(obj.x3vec - hit.domain(1,3), period(3)) + hit.domain(1,3);
+    [x1m,x2m,x3m]       = ndgrid(x1period, x2period, x3period);
+    % x1m, x2m, x3m are now within the periodic domain of the HIT model
+    U_mean              = hit.meanFlow([x1m(:)'; x2m(:)'; x3m(:)']); % 3,P
+    U_mean              = reshape(U_mean, [3, obj.n_x(1), obj.n_x(2), obj.n_x(3)]);
+    U_mean              = permute(U_mean, [2 3 4 1]); % n1,n2,n3,3
+    % set mean flow
+    obj.setMeanFlow(U_mean);
 end

@@ -6,17 +6,19 @@ function a_four = accelerationField(obj, u_four)
     % and Phi(x) is the design matrix (Fourier basis functions)
     %
     % Input:
-    %   weights     (3,T,n_x(1),n_x(2),n_x(3)) double
+    %   weights    (:,T) double
     %               process weights for each Fourier mode
     % Output:
-    %   aweights   (3,T,n_x(1),n_x(2),n_x(3)) double
+    %   aweights   (3,T,:,:,:) double
     %               acceleration weights for each Fourier mode
 
     arguments
         obj     (1,1)       HomogeneousGP
-        u_four  (3,:,:,:,:) double 
+        u_four  (3,:,:,:,:)  double 
     end
-    T = size(u_four,2); % number of realisations
+    T           = size(u_four,2); % number of realisations
+    assert(isequal(size(u_four), [3, T, obj.n_x]), ...
+        'size of u_four should be (3,%d,%d,%d,%d)', T, obj.n_x(1), obj.n_x(2), obj.n_x(3));
 
     %% compute convective acceleration in Fourier space
     % transform to physical space
@@ -54,5 +56,5 @@ function a_four = accelerationField(obj, u_four)
     lap_u_four  = reshape(-obj.k1vec.^2, [1,1,obj.n_x(1),1,1]) .* u_four + ...
                 + reshape(-obj.k2vec.^2, [1,1,1,obj.n_x(2),1]) .* u_four + ...
                 + reshape(-obj.k3vec.^2, [1,1,1,1,obj.n_x(3)]) .* u_four; % 3,T,n1,n2,n3
-    a_four      = a_four + obj.nu * lap_u_four; % 3,T,n1,n2,n3
-    
+    a_four      = a_four + obj.nu * lap_u_four; % 3,T,n1,n2,n
+end

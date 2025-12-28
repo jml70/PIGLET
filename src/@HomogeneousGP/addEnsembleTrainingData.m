@@ -7,31 +7,27 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
     % Input parameters:
     %   pos        (3,P)   spatial coordinates of input points used to generate ensemble
     %   vel        (3,P)   velocity at input points
-    %   weights    (3,n_paths,obj.n_x(1),obj.n_x(2),obj.n_x(3))
+    %   weights    (:,T)   
     %               conditional realisations of process weights
     %               given the input data
-    %   meanWeights(3,1,obj.n_x(1),obj.n_x(2),obj.n_x(3))
+    %   meanWeights(:,1)
     %              mean of the conditional distribution
     arguments
         obj         (1,1)       ChannelGP
         pos         (3,:)       double 
         vel         (3,:)       double
-        weights     (3,:,:,:,:) double
-        meanWeights (3,1,:,:)   double
+        weights     (3,:,:,:,:)       double
+        meanWeights (3,1,:,:,:)      double
     end
 
     %% validate inputs
     P               = size(pos,2);
     assert(obj.timeDimension == false, 'only single time correlation is supported')
     assert(size(vel,2) == P, 'vel must have size (3,%d)', P);
-    assert(size(weights,3) == obj.n_x(1) ...
-        && size(weights,4) == obj.n_x(2) ...
-        && size(weights,5) == obj.n_x(3), ...
-        'weights must have size (3,:,%d,%d,%d)', obj.n_x);
-    assert(size(meanWeights,3) == obj.n_x(1) ...
-        && size(meanWeights,4) == obj.n_x(2) ...
-        && size(meanWeights,5) == obj.n_x(3), ...
-        'meanWeights must have size (3,1,%d,%d,%d)', obj.n_x);
+    assert(isequal(size(weights,3,4,5), obj.n_x), ...
+        'weights must have size (3,%d,%d,%d,%d)', size(weights,2), obj.n_x(1), obj.n_x(2), obj.n_x(3));
+    assert(isequal(size(meanWeights,3,4,5), obj.n_x), ...
+        'meanWeights must have size (3,%d,%d,%d,%d)', size(meanWeights,2), obj.n_x(1), obj.n_x(2), obj.n_x(3));
 
     %% evaluate noise on conditional paths
     % this takes a sample of the realisations of the Gaussian process
@@ -64,6 +60,7 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
     obj.nWeightSum    = obj.nWeightSum + 1;
     % evaluate fluctuation
     weights           = weights - meanWeights; % zero-mean fluctuations
+    % convert to complex-valued weights for use with pagemtimes
     weightVar         = pagemtimes(weights, 'none', weights, 'ctranspose');
     obj.varWeightSum  = obj.varWeightSum + weightVar;
     obj.nWeightVarSum = obj.nWeightVarSum + size(weights,2);
