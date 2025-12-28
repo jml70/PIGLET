@@ -58,7 +58,10 @@ classdef BaseGP < matlab.mixin.Copyable
     %% abstract methods
     methods (Abstract)
         % covarianceTensor - evaluate covariance tensor between two sets of points
-        K = covarianceTensor(obj, x1, x2, options)
+        K = covarianceTensor(obj, x1, x2, options);
+
+        % generateEnsemble - generate ensemble of flow field realisations
+        ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv);
                 
         % designMatrixProduct - evaluate velocity field at given points from weights
         %u = designMatrixProduct(obj, w, x)

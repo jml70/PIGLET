@@ -288,25 +288,38 @@ function out = predict(obj, query, pos, vel, acc, options)
     if options.GenerateEnsemble
         fprintf('   generating %d realisations of process weights...\n', options.EnsembleSize);
         t_ens       = tic;
-        ensemble    = obj.generateEnsemble(pos, vel, options.EnsembleSize, vel_mean, K_inv);
+        out.ensemble= obj.generateEnsemble(pos, vel, options.EnsembleSize, vel_mean, K_inv);
         fprintf('   took %0.1f s\n', toc(t_ens));
-        out.ensemble= ensemble;
+    end
+
+    %% optionally, use acceleration data for regression via ensemble Kalman update
+    if options.UseAcceleration
+        fprintf('   updating prediction using acceleration data...\n');
+        t_acc       = tic;
+        % evaluate acceleration field weights from velocity field weights
+        ensemble.targetWeights = obj.accelerationField(out.ensemble.weights);
+        % update ensemble using acceleration data
+        out.ensemble = obj.predictEnsemble(...
+            pos, acc, obj.noiseVariance, ...
+            ensemble);
+        fprintf('   took %0.1f s\n', toc(t_acc));
     end
 
     %% optionally, add training data for Expectation-Maximisation routine
     if options.EnsembleTraining
         fprintf('   updating training data...\n');
         tic;
-        obj.addEnsembleTrainingData(pos, vel, ensemble.weights, ensemble.meanWeights);
+        obj.addEnsembleTrainingData(pos, vel, out.ensemble.weights, out.ensemble.meanWeights);
         fprintf('   took %0.1f s\n', toc);
     end
 
     %% reconstruct flow at query points
     if options.GenerateEnsemble
+        % if acceleration data was used, velocity is already evaluated
         tic;
         fprintf('   reconstructing flow at %d query points ... ', Q);
         % use ensemble mean to reconstruct mean from weights
-        out.velocity  = obj.evaluateWeightsAt(ensemble.meanWeights, query);
+        out.velocity  = obj.designMatrixProduct(ensemble.meanWeights, query);
         fprintf('took %0.1f s\n', toc);
     else
         %% add mean flow field
@@ -340,7 +353,7 @@ function out = predict(obj, query, pos, vel, acc, options)
         fprintf('   evaluating uncertainty from %d process realisations... ', options.EnsembleSize);
         t_uncert    = tic;
         % evaluate velocity at query points from each realisation of the weights
-        u_prime     = obj.evaluateWeightsAt(ensemble.weights - ensemble.meanWeights, query);% 3,Q,n_paths
+        u_prime     = obj.designMatrixProduct(ensemble.weights - ensemble.meanWeights, query);% 3,Q,n_paths
         out.uncertainty = mean(u_prime.^2, 3);
         fprintf('took %0.1f s\n', toc(t_uncert));
     end
