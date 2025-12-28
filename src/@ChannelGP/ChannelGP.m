@@ -64,7 +64,8 @@ classdef ChannelGP < BaseGP
         R_phys_four   (:,3,:,3,:,:,:) double=0; % Physical/Fourier space representation of masked training data
         MaskInducingPoints (1,1)    logical = true;% flag to mask inducing points during training
         Solenoidal      (1,1)       logical = true; % flag to use solenoidal constraint during training
-        NoSlipBC        (1,1)       logical = true; % apply no-slip boundary condition
+        NoSlipBC        (1,1)       logical = false; % apply no-slip boundary condition in x1
+        PeriodicBC      (1,1)       logical = false; % apply periodic boundary condition in x1
         
         uiuj_train      (:,3,3)     double = 0; % Reynolds stress profile from training data
         rho_train_x2    (1,:)       double = 1; % spatial bias of Fourier training data in x2 direction

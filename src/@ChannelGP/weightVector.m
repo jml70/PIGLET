@@ -10,7 +10,7 @@ function H_dot_PhiW = weightVector(obj, X, W, options)
     %   W       (3,P,T)     whitened observation vector
     %   Normalised (1,1)    normalised output
     % Output:
-    %   weights (obj.n_basis,3,obj.n_k2,obj.n_k3,T) weights for evaluateWeightsAt 
+    %   weights (obj.n_basis,3,obj.n_k2,obj.n_k3,T) weights for designMatrixProduct 
     arguments
         obj     (1,1)   ChannelGP
         X       (3,:)   double

@@ -14,5 +14,5 @@ function Ubar = meanFlow(obj, pos)
     end
 
     %% find mean velocity U(x) from weights
-    Ubar         = obj.evaluateWeightsAt(obj.meanWeight, pos);
+    Ubar         = obj.designMatrixProduct(obj.meanWeight, pos);
 end

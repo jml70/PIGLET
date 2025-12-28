@@ -23,8 +23,9 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     %               given the input data
     %   meanWeights (3,1,obj.n_x(1),obj.n_x(2),obj.n_x(3))
     %              mean of the conditional distribution
+    %   size       (1,1)       number of realisations in the ensemble
     arguments
-        obj         (1,1)   BaseGP
+        obj         (1,1)   ChannelGP
         pos         (3,:)   double
         vel         (3,:)   double
         n_paths     (1,1)   double {mustBeInteger,mustBePositive} = obj.ensembleSize
@@ -73,7 +74,7 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     input_size          = length(input);
 
     %% get conditional mean realisation
-    [~, weight_mean]    = obj.covarianceInnerProduct(pos, zeros(3,0), reshape(input_white, [3 P]));
+    [~, weight_mean]    = obj.covarianceInnerProduct(zeros(3,0), pos, reshape(input_white, [3 P]));
 
     %% handle case of zero paths
     if n_paths < 1
