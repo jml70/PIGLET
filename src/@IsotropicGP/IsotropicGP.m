@@ -18,8 +18,8 @@ classdef IsotropicGP < BaseGP
         x3vec       (1,:)   double = [];
         n_x         (1,3)   double = [0 0 0]; % number of grid points in (x1,x2,x3) directions
         U_mean      (:,:,:,3) double = []; % mean velocity field on grid points
-        domain      (1,3)   double = [1 1 1]; % extent of reconstructed domain
-        domain_lim  (2,3)   double = [0 0 0; 1 1 1];% limits of reconstructed domain
+        domain      (2,3)   double = [0 0 0; 1 1 1]; % limits of reconstructed domain
+        domainSize  (1,3)   double = [1 1 1];% extent of reconstructed domain
 
         % sampling of histogram for two point velocity correlation
         r_edges     (1,:)   double = [];% radial coordinate (break points) at which correlation function is sampled with histogram
@@ -41,12 +41,6 @@ classdef IsotropicGP < BaseGP
         n_var_sum   (1,1)   double = 0; % accumulator for number of samples
     end
 
-    properties (Transient = true)
-        % temporary variable for storing energy spectrum Eij_four
-        Eij_four    (3,3,:,:,:) double = [];
-        Eij_sqrt    (3,3,:,:,:) double = [];% sqrt of Eij_four
-    end
-
     methods
         %% constructor
         function obj = IsotropicGP(r_edges, tau, kappa, kernelType)
@@ -54,7 +48,7 @@ classdef IsotropicGP < BaseGP
             arguments
                 r_edges     (1,:)   double {mustBeNonnegative,issorted(r_edges,'strictascend')}   
                 tau         (1,:)   double = 0; % time coordinates for input data
-                kappa       (1,:)   double = []
+                kappa       (1,:)   double {mustBePositive} = []
                 kernelType  (1,:)   char = 'gaussian'; % type of basis function for kernel
             end
 

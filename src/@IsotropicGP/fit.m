@@ -1,15 +1,21 @@
-function fit(obj, rcut, initialGuess)
+function fit(obj, rcut, options)
     % fit(solenoidal)
     %
     % fit correlation function to training data
     %
     % Input:
     %   rcut            cutoff lengthscale; do not fit to data beyond this scale
-    %   initialGuess    method for initial guess of algorithm, 'lsq' or 'uniform'
+    % Optional arguments:
+    %   InitialGuess    method for initial guess of algorithm, 'lsq' or 'uniform'
+    %   Algorithm       algorithm for minimisiation with fmincon
+    %                   'interior-point' (default),
+    %                   'trust-region-reflective', 'sqp', 'sqp-legacy',
+    %                   'active-set'
     arguments
         obj         (1,1)   IsotropicGP
         rcut        (1,1)   double = obj.rvec(end)
-        initialGuess = 'lsq' % lsq or uniform
+        options.InitialGuess = 'lsq' % lsq or uniform
+        options.Algorithm = 'interior-point'
     end
 
     %% fit variance
@@ -17,20 +23,20 @@ function fit(obj, rcut, initialGuess)
 
     %% solve optimisation
     % solver options
-    options     = optimoptions('fmincon',...
+    optim          = optimoptions('fmincon',...
         'MaxIterations', 1e4, ... 
         'MaxFunctionEvaluations', 1e6,...
-        'Algorithm', 'interior-point', ...
+        'Algorithm', options.Algorithm, ...
         'SpecifyObjectiveGradient', true, ...
         'EnableFeasibilityMode', false,...
         'ConstraintTolerance', 1e-6, ...
         'Display', 'final-detailed');
 
-    if strcmpi(initialGuess, 'lsq')
+    if strcmpi(options.InitialGuess, 'lsq')
         % initial guess: least squares estimate
         theta0star      = obj.fitLeastSquares(rcut);
         fprintf('using least squares initial guess\n');
-    elseif strcmpi(initialGuess, 'uniform')
+    elseif strcmpi(options.InitialGuess, 'uniform')
         % initial guess: uniform spectrum with small noise
         theta0          = obj.u_var/obj.n_kappa * ones(obj.n_kappa,1);
         sigma0          = obj.u_var*1e-3;
@@ -42,7 +48,7 @@ function fit(obj, rcut, initialGuess)
     sigma_lb        = obj.u_var*1e-6;% lower bound on noise
     % solve optimisaiton for non-negative theta*
     objective       = @(x) obj.hyperObjective(x, rcut);
-    thetastar       = fmincon(objective, theta0star, [], [], [], [], [sigma_lb; zeros(obj.n_kappa,1)], [], [], options);
+    thetastar       = fmincon(objective, theta0star, [], [], [], [], [sigma_lb; zeros(obj.n_kappa,1)], [], [], optim);
     noiseVariance   = thetastar(1);
     theta           = thetastar(2:end);
 

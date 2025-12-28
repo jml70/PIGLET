@@ -9,8 +9,7 @@ function theta = fitLeastSquares(obj, rcut)
     %   rcut    cutoff length-scale for evaluating fit
     %           ignores particle pairs beyond r > rcut
     %% evaluate kernel 
-    RLL_kernel  = obj.sincbasis(obj.rvec, 0); % basis for RLL(r), n_r x n_kappa
-    RNN_kernel  = 1/2*(RLL_kernel + obj.cosinebasis(obj.rvec,0));% basis for RNN(r), n_r x n_kappa
+    [RLL_kernel,RNN_kernel] = obj.kernelBasis(obj.rvec,0); % basis for RLL(r), n_r x n_kappa
     % add in kernel hyperparameter for noise at r==0
     % theta* = [sigmasq; theta]
     RLL_kernel  = [zeros(obj.n_r,1) RLL_kernel];

@@ -19,13 +19,18 @@ function E3D = energySpectralDensity(obj, kappa)
     % where 
     %  sigma = pi/kappa
     % the 3D energy spectral density is given by
-    %  E(k) = (2*pi)^(3/2) * sigma^3 * k^4 * exp(-k^2*sigma^2/2)
+    %  E(k) = 1/(8*pi^0.5) * sigma^5 * k^4 * exp(-k^2*sigma^2/4)
     % see equation 6.188 in Pope (2000) for the definition of E(k)
     % 
 
     E3D = zeros(size(kappa));
     for j = 1 : obj.n_kappa
-        sig2 = (pi/obj.kappa(j))^2;
-        E3D = E3D + obj.theta(j) * (2*pi*sig2)^(3/2) * kappa.^4 .* exp(-kappa.^2 * sig2 / 2);
+        if obj.kappa(j) <= 0
+            continue; % skip non-positive kappa
+        end
+        sig     = pi / obj.kappa(j); % sigma = pi/kappa
+        prefactor = obj.theta_U(j,1) * sig^5/(8*sqrt(pi));
+        E3D     = E3D + prefactor * kappa.^4 .* exp(-kappa.^2 * sig^2 / 4);
     end
+    E3D(kappa==0) = 0; % zero wavenumber has zero energy
 end

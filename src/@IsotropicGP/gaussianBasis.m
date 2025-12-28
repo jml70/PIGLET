@@ -1,6 +1,6 @@
 function [KLL, KNN] = gaussianBasis(obj, r, deriv, kappa)
     % compute basis functions of the form
-    %   K_LL(r) = (1 - r^2*kappa^2) * exp(-r^2*kappa^2)
+    %   K_LL(r) = exp(-r^2*kappa^2)
     % and
     %   K_NN(r) = K_LL(r) + 1/2 * r * dK_LL/dr
     % at derivative order deriv = 0,1,2
@@ -29,18 +29,21 @@ function [KLL, KNN] = gaussianBasis(obj, r, deriv, kappa)
     %% evaluate appropriate derivative
     switch(deriv)
     case 0
-        % let f(x) = (1 - x^2)*exp(-x^2) with x = kr
-        KLL = (1 - kr2) .* exp_kr2;
-        KNN = (kr2.^2 - 3*kr2 + 1) .* exp_kr2;
+        % let f(x) = exp(-x^2) with x = kr
+        KLL = exp_kr2;
+        KNN = (1-kr2) .* exp_kr2;
     case 1
-        % let f(x) = (1 - x^2)*exp(-x^2) with x = kr
+        % let f(x) =exp(-x^2) with x = kr
         % then df/dr = df/dx * dx/dr
-        % df/dx = 2x*exp(-x^2)*(x^2 - 2)
-        KLL = 2 * kappa .* kr .* exp_kr2 .* (kr2 - 2);
-        KNN =-2 * kappa .* kr .* exp_kr2 .* (kr2.^2 - 5*kr2 + 2);
+        % df/dx = -2x exp(-x^2)
+        % dx/dr = kappa
+        KLL =-2 * kappa .* kr .* exp_kr2;
+        KNN =+2 * kappa .* kr .* (kr2 - 2) .* exp_kr2;
     case 2
-        KLL = -2*kappa.^2 .* exp_kr2 .* (2*kr2.^2 - 7*kr2 + 2);
-        KNN = +2*kappa.^2 .* exp_kr2 .* (2*kr2.^3 - 15*kr2.^2 + 23*kr2 - 4);
+        % let f(x) =exp(-x^2) with x = kr
+        % then d2f/dr2 = d/dr (df/dx * dx/dr)
+        KLL = 2* kappa.^2 .* (2*kr2-1) .* exp_kr2;
+        KNN =-2* kappa.^2 .* (2*kr2.^2 - 7*kr2 + 2) .* exp_kr2;
     otherwise
         error('derivative %d not implemented', deriv);
     end
