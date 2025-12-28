@@ -5,11 +5,11 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 src_dir             = 'L:\turtle\p512';
 simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-r3.mat';
-%recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d-mle.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d-mle.mat';
 
-downsample          = 2;
+downsample          = 32;
 tstep               = 2^14-32;% 8160;
 sampleid            = 1;
 

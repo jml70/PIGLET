@@ -14,7 +14,7 @@ sim_pat             = '%s/%s.h5';
 input_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 model_pat           = '%s/downsample%dx/noise3/IsotropicGP.mat';
 
-n_downsample        = 2;
+n_downsample        = 32;
 sample_range        = 1:512;
 iter0               = 16352;             % iteration to begin with
 iter1               = 16352;
@@ -81,10 +81,13 @@ xvec                = -r_max : dx : r_max;
 n_x                 = length(xvec);
 
 %n_k                 = ceil(r_max/dx);%1 + N/n_box_per_side;
-kvec                = 0:2:256;%(0:n_k-1).'/(n_k-1) * kmax;
+kvec                = 2:2:256;%(0:n_k-1).'/(n_k-1) * kmax;
 
 %% define isotropic model
 gpmodel             = IsotropicGP(r_edges, tau, kvec);
+% zero mean flow
+U_mean              = zeros(length(x1vec),length(x2vec),length(x3vec),3);
+gpmodel.setMeanFlow(U_mean, x1vec, x2vec, x3vec);
 % store some statistics of the base flow in model
 gpmodel.flow        = flow;
 gpmodel.nu          = flow.nu;% Kinematic viscosity

@@ -15,15 +15,18 @@ else
 end
 input_pat       = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 
-correl_pat      = '%s/downsample%dx/noise3/IsotropicGP.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise3/s%04d-refactor.mat';
-n_downsample    = 8;       % factor by which to downsample particles
+correl_pat      = '%s/downsample%dx/noise3/HomogeneousGP.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise3/s%04d-homogeneous.mat';
+n_downsample    = 32;       % factor by which to downsample particles
 
 font_size       = 20;
 
 n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
 checkoutput     = false;    % check output exists before processing
-uncertainty     = false;    % evaluate GPR uncertainty
+uncertainty     = false;     % evaluate GPR uncertainty
+ensemble_uncertainty=true;         % evaluate uncertainty from ensemble
+ensemble_size   = 2;            % if empty, use model default
+
 t_range         = 16352;    % timesteps to perform reconstructions for
 sample_range    = 1;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
@@ -54,7 +57,6 @@ fprintf('loading twopoint correlation from %s\n', model_file);
 fs              = load(model_file);
 gpmodel         = fs.gpmodel;
 clear fs;
-
 %% iterate over timestep and subdomain
 for tstep = t_range
     %% iterate over subdomains
@@ -99,6 +101,8 @@ for tstep = t_range
         recon           = gpmodel.predict(...
             xquery, ...
             ds.xp{1}, ds.up{1}, ...
+            'EnsembleUncertainty', ensemble_uncertainty, ...
+            'EnsembleSize', ensemble_size, ...
             'Uncertainty', uncertainty);
         ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
         ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);

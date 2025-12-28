@@ -1,0 +1,96 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% hit_to_homogeneous.m
+% convert a HIT isotropic GP to a homogeneous GP model
+%
+addpath([pwd '/../../']);
+makepath;
+
+%% input parameters
+sim_dir             = 'L:\turtle\p512';
+sim_name            = 'p512';
+sim_pat             = '%s/%s.h5';
+hit_model_pat       = '%s/downsample32x/noise3/IsotropicGP.mat';
+hom_model_pat       = '%s/downsample32x/noise3/HomogeneousGP.mat';
+font_size           = 24;
+
+%% start parallel pool
+pool                = gcp('nocreate');
+if isempty(pool)    
+    pool            = parpool('Threads');
+end
+
+%% load HIT isotropic GP model
+hit_model_file     = sprintf(hit_model_pat, sim_dir);
+hom_model_file     = sprintf(hom_model_pat, sim_dir);
+fprintf('loading %s\n', hit_model_file);
+fs                  = load(hit_model_file);
+hit                 = fs.gpmodel;
+
+u_var               = mean(hit.variance([0;0;0]));
+u_prime             = sqrt(u_var);
+
+fprintf('done\n');
+
+%% create homogeneous GP model
+% quadruple resolution to account for periodicity of the homogeneous GP model
+n_grid              = 4*hit.n_x; 
+% spacing between grid elements
+dx                  = hit.domainSize ./ (hit.n_x-1);
+domainSize          = n_grid .* dx;
+domainSize0         = hit.n_x .* dx; % original periodic box size
+% create uniform grid 
+x1pad               = hit.x1vec(1) + (0 : (n_grid(1)-1)) / n_grid(1) * domainSize(1);
+x2pad               = hit.x2vec(1) + (0 : (n_grid(2)-1)) / n_grid(2) * domainSize(2);
+x3pad               = hit.x3vec(1) + (0 : (n_grid(3)-1)) / n_grid(3) * domainSize(3);
+fprintf('creating HomogeneousGP model on %dx%dx%d grid\n', n_grid(1), n_grid(2), n_grid(3));
+hom                 = HomogeneousGP(x1pad, x2pad, x3pad);
+% initialise with spectrum and mean flow from HIT
+hom.fromIsotropicGP(hit);
+
+fprintf('done\n');
+
+%% compare two-point correlation
+rvec                = [1;0;0]*hom.x1vec;
+R_hom               = hom.covarianceTensor(rvec, [0;0;0]); % 3,n1,3,1
+R_hom               = permute(R_hom, [2 1 3 4]); % n1,3,3
+R_hit               = hit.covarianceTensor(rvec, [0;0;0]); % 3,1,3,n1
+R_hit               = permute(R_hit, [2 1 3 4]); % n1,3,3
+
+%% save homogeneous GP model
+fprintf('saving %s\n', hom_model_file);
+fs.gpmodel          = hom;
+save(hom_model_file, '-struct', 'fs', '-v7.3');
+fprintf('done\n');
+
+%% report Reynolds stress tensor
+Rij                 = hom.R00;
+fprintf('Rij/u''^2 = \n');
+disp(Rij/u_var);
+
+%% plot comparison of models
+figure(10);
+clf;
+layout = tiledlayout(2,3,'TileSpacing','Compact','Padding','Compact');
+
+for i = 1 : 3
+    for j = i : 3
+        if i == j
+            nexttile(i, [1 1]);
+        else
+            nexttile(3+i, [1 1]);
+            disp([i j])
+        end
+        plot(rvec(1,:), R_hom(:,i,j)/u_var, 'o-', 'DisplayName', 'Hom');
+        hold on;
+        plot(rvec(1,:), R_hit(:,i,j)/u_var, 'x-', 'DisplayName', 'HIT');
+    
+        plot([1 1]*domainSize0(1), [-1 1], 'k--', 'HandleVisibility','off')
+    
+        pbaspect([4/3 1 1]);
+        box on;
+        xlabel('$r$','Interpreter','latex','FontSize',font_size);
+        ylabel(sprintf('$R_{%d%d}(r)/{u''}^2$',i,j),'Interpreter','latex','FontSize',font_size);
+        set(gca,'FontSize',font_size,'TickLabelInterpreter','latex');
+        ylim([-0.2 1]);
+    end
+end

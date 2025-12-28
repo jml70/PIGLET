@@ -6,13 +6,13 @@ addpath([pwd '/../../']);
 makepath;
 %% input parameters
 src_dir             = 'L:\turtle\p512';
-src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-refactor.mat';
-downsample          = 8;
+src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-homogeneous.mat';
+downsample          = 32;
 timestep            = 16352;
 sampleid            = 1;
 
 font_size           = 28;
-fig_offset          = 200;
+fig_offset          = 300;
 b_plot_uncertainty  = 0;
 
 %% load reconstruction

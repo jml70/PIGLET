@@ -7,7 +7,7 @@ makepath;
 sim_dir             = 'L:\turtle\p512';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat          = '%s/downsample8x/noise3/IsotropicGP.mat';
+model_pat           = '%s/downsample32x/noise3/IsotropicGP.mat';
 
 font_size           = 24;
 
@@ -36,9 +36,14 @@ eta_ref             = sqrt(nu*tau_eta_ref);
 
 fprintf('done\n');
 
+%% override wavenumber axis
+warning('override wavenumber axis')
+gpmodel.kappa       = 2:2:256;
+gpmodel.n_kappa     = length(gpmodel.kappa);
+
 %% fit using log likelihood model
 fprintf('fitting maximum likelihood estimate\n')
-gpmodel.fit(rvec(end), 'uniform');
+gpmodel.fit(rvec(end), 'InitialGuess', 'lsq', 'Algorithm', 'interior-point');
 
 %% fit structure functions using histogram
 rvec                = gpmodel.rvec;
@@ -63,7 +68,8 @@ DNN                 = 2*(RNN0 - RNN);
 SLL                 = 2*(RLL0 + RLL);
 SNN                 = 2*(RNN0 + RNN);
 
-E11                 = sum(gpmodel.theta_U) - cumsum(gpmodel.theta_U);
+kfine               = logspace(-4, 0, 1e4) * max(gpmodel.kappa) * 2;
+E3D                 = gpmodel.energySpectralDensity(kfine);
 
 %% evaluate dissipation from fit
 % evaluate mean square gradient from correlation function
@@ -90,17 +96,19 @@ save(model_file, '-v7.3', '-struct', 'fs');
 %% plot the energy spectrum
 figure(2);
 clf;
-loglog(kappa * eta_ref, E11, 'kx', 'DisplayName', 'ML Fit')
+loglog(kfine * eta_ref, E3D, 'k-', 'DisplayName', 'ML Fit')
 hold on;
-loglog(kappa * eta_ref, kappa.^(-5/3), 'k--', 'DisplayName', '$\kappa^{-5/3}$')
+E_k41 = 1.5 * epsilon^(2/3)*kappa.^(-5/3); % Equation 6.239 from Pope(2000) with C=1.5
+loglog(kappa * eta_ref, E_k41, 'k--', 'DisplayName', '$1.5 \epsilon^{2/3}\kappa^{-5/3}$')
 xlabel('$\kappa \eta$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$E_{11}$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$E(\kappa)$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
-ylim([1e-6 1]);
+%ylim([1e-6 1]);
 
 %% plot the correlation functions
 figure(1);
 clf;
+eta_ref=1;
 plot(rvec/eta_ref, RLL / RLL(1), 'r-', 'DisplayName', '$R_{LL}$ Fit', 'LineWidth', 2);
 hold on;
 plot(rvec/eta_ref, RLL_cond_r/ RLL(1), 'r.', 'DisplayName', '$R_{LL}$ Hist.');
@@ -160,3 +168,13 @@ xlabel('$r/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$S_{LL}/{u''}^2, S_{NN}/{u''}^2$', 'interpreter', 'latex', 'fontsize', font_size);
 set(legend,'interpreter','latex','fontsize',font_size,'location','southeast','numcolumns',2);
 set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');
+
+%% plot kernel hyperparameters
+figure(4);
+clf;
+loglog(gpmodel.kappa, gpmodel.theta_U, 'ko');
+xlabel('$\kappa$', 'interpreter','latex','fontsize',font_size);
+ylabel('$\theta$', 'interpreter','latex','fontsize',font_size);
+pbaspect([4/3 1 1]);
+set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');
+title('Kernel Hyperparameters', 'interpreter','latex','fontsize',font_size);
