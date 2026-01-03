@@ -31,11 +31,22 @@ function u_at_X = designMatrixProduct(obj, weights, query)
 
     %% use NUFFT to evaluate at query points
     weights = permute(weights, [3 4 5 1 2]); % n_x(1),n_x(2),n_x(3),3,T
-    weights = reshape(weights, obj.n_x(1), obj.n_x(2), obj.n_x(3), 3*T); % n_x(1),n_x(2),n_x(3),3*T
-    u_at_X  = finuift3grid(obj.k1vec, obj.k2vec, obj.k3vec, ...
-                weights, ...
-                query', ...
-                obj.nufft_tolerance); % Q x 3*T
-    u_at_X  = reshape(u_at_X, Q, 3, T); % Q x 3 x T
-    u_at_X  = permute(u_at_X, [2 1 3]); % 3 x Q x T
+    % avoid out-of-memory errors
+    maxT    = 1;%feature('numcores')*(isunix+1);
+    t0      = 1 : maxT : T;
+    n_chunk = length(t0);
+    u_at_X  = cell(1,1,n_chunk);
+    for c = 1 : n_chunk
+        %weights = reshape(weights, obj.n_x(1), obj.n_x(2), obj.n_x(3), 3*T); % n_x(1),n_x(2),n_x(3),3*T
+        tt  = t0(c):min(T, t0(c)+maxT-1);
+        wchunk   = reshape(weights(:,:,:,:,tt), obj.n_x(1), obj.n_x(2), obj.n_x(3), []);
+
+        u_at_X{c} = finuift3grid(obj.k1vec, obj.k2vec, obj.k3vec, ...
+                    wchunk, ...
+                    query', ...
+                    obj.nufft_tolerance); % Q x 3*T
+        u_at_X{c} = reshape(u_at_X{c}, Q, 3, length(tt)); % Q x 3 x T
+        u_at_X{c} = permute(u_at_X{c}, [2 1 3]); % 3 x Q x T
+    end
+    u_at_X   = cell2mat(u_at_X);
 end

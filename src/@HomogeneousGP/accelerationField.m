@@ -20,9 +20,11 @@ function a_four = accelerationField(obj, u_four)
     assert(isequal(size(u_four), [3, T, obj.n_x]), ...
         'size of u_four should be (3,%d,%d,%d,%d)', T, obj.n_x(1), obj.n_x(2), obj.n_x(3));
 
-    %% compute convective acceleration in Fourier space
-    % transform to physical space
+    %% transform to physical space
+    % inverse transform
     u_phys      = ifft(ifft(ifft(u_four,[],5),[],4),[],3,'symmetric'); % 3,T,n1,n2,n3
+    
+    %% compute convective acceleration in Fourier space
     % compute convective acceleration
     % a_i = d/dx_j (u_j u_i)
     % see Pope (2000) Turbulent Flows, Equation 6.138

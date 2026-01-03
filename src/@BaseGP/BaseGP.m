@@ -13,6 +13,7 @@ classdef BaseGP < matlab.mixin.Copyable
         
         % variance of measurement noise
         noiseVariance       (:,1)   double = 0; 
+        accNoiseVariance    (:,1)   double = 0;
 
         % timesteps at which velocity covariance is sampled
         tau                 (1,:)   double = []; % time instants at which data is available
@@ -61,7 +62,7 @@ classdef BaseGP < matlab.mixin.Copyable
         K = covarianceTensor(obj, x1, x2, options);
 
         % generateEnsemble - generate ensemble of flow field realisations
-        ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv);
+        %ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv);
                 
         % designMatrixProduct - evaluate velocity field at given points from weights
         %u = designMatrixProduct(obj, w, x)

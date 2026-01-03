@@ -88,7 +88,9 @@ function out = predict(obj, query, pos, vel, acc, options)
     [~,order]           = sort(pos(1,:));
     pos                 = pos(:,order);
     vel                 = vel(:,order);
-
+    if options.UseAcceleration
+        acc             = acc(:,order);
+    end
     %% evaluate velocity fluctuation relative to mean
     [uprime,vel_mean]   = obj.reynolds(pos, vel);
     % save as input vector
@@ -297,11 +299,12 @@ function out = predict(obj, query, pos, vel, acc, options)
         fprintf('   updating prediction using acceleration data...\n');
         t_acc       = tic;
         % evaluate acceleration field weights from velocity field weights
-        ensemble.targetWeights = obj.accelerationField(out.ensemble.weights);
+        %out.ensemble.targetWeights = obj.accelerationField(out.ensemble.weights);
+        out.ensemble.targets = obj.acceleration(pos, out.ensemble.weights);
         % update ensemble using acceleration data
         out.ensemble = obj.predictEnsemble(...
-            pos, acc, obj.noiseVariance, ...
-            ensemble);
+            pos, acc, obj.accNoiseVariance, ...
+            out.ensemble);
         fprintf('   took %0.1f s\n', toc(t_acc));
     end
 
@@ -319,7 +322,7 @@ function out = predict(obj, query, pos, vel, acc, options)
         tic;
         fprintf('   reconstructing flow at %d query points ... ', Q);
         % use ensemble mean to reconstruct mean from weights
-        out.velocity  = obj.designMatrixProduct(ensemble.meanWeights, query);
+        out.velocity  = obj.designMatrixProduct(out.ensemble.meanWeights, query);
         fprintf('took %0.1f s\n', toc);
     else
         %% add mean flow field
@@ -353,7 +356,10 @@ function out = predict(obj, query, pos, vel, acc, options)
         fprintf('   evaluating uncertainty from %d process realisations... ', options.EnsembleSize);
         t_uncert    = tic;
         % evaluate velocity at query points from each realisation of the weights
-        u_prime     = obj.designMatrixProduct(ensemble.weights - ensemble.meanWeights, query);% 3,Q,n_paths
+        U_mean      = obj.designMatrixProduct(out.ensemble.meanWeights, query);% 3,Q,1
+        u_field     = obj.designMatrixProduct(out.ensemble.weights, query);% 3,Q,n_paths
+        u_prime     = u_field - U_mean;
         out.uncertainty = mean(u_prime.^2, 3);
+        out.ensemble.output = u_field;
         fprintf('took %0.1f s\n', toc(t_uncert));
     end

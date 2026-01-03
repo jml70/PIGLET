@@ -37,28 +37,30 @@ function [R_dot_w, weights] = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     kernel = obj.kernel(); % (3,3,n_x(1),n_x(2),n_x(3))
     % we use a simple for loop over the different realisations here
     % because the memory requirement for finufft3grid can become obscene
-    R_dot_w= cell(1,1,T);
-    wmat   = cell(1,T);
-    for t = 1 : T
+    R_dot_w= zeros(3,P,T);
+    weights= zeros(3,T,obj.n_x(1),obj.n_x(2),obj.n_x(3));
+    chunksz= feature('numcores');
+    tchunks= arrayfun(@(i) i:min(i+chunksz-1, T), 1:chunksz:T, 'UniformOutput', false);
+    for c = 1 : length(tchunks)
+        t = tchunks{c};
         % evaluate nonuniform FFT at xQ with targets wQ to get weights
-        [dft,k1,k2,k3] = finufft3grid(wQ(:,:,t)', xQ', ...
+        wQ_chunk = permute(wQ(:,:,t), [2 1 3]); % Q,3,Nt
+        [dft,k1,k2,k3] = finufft3grid(wQ_chunk(:,:), xQ', ...
             obj.n_x, obj.domainSize, obj.nufft_tolerance);
         assert(isequal(k1, obj.k1vec) && isequal(k2, obj.k2vec) && isequal(k3, obj.k3vec), ...
             'wavenumbers returned by finufft3grid do not match obj.k1vec, k2vec, k3vec');
-        dft = reshape(dft, obj.n_x(1), obj.n_x(2), obj.n_x(3), 3);
-        dft = permute(dft, [4 5 1 2 3]); % 3,1,n_x(1),n_x(2),n_x(3)
+        dft = reshape(dft, obj.n_x(1), obj.n_x(2), obj.n_x(3), 3, length(t));
+        dft = permute(dft, [4 5 1 2 3]); % 3,Nt,n_x(1),n_x(2),n_x(3)
     
         % multiply by kernel factor in Fourier space
-        weights = pagemtimes(kernel, dft); % (3,3,n_x(1),n_x(2),n_x(3)) * (3,1,n_x(1),n_x(2),n_x(3)) -> (3,1,n_x(1),n_x(2),n_x(3))
+        weights_t = pagemtimes(kernel, dft); % (3,3,n_x(1),n_x(2),n_x(3)) * (3,Nt,n_x(1),n_x(2),n_x(3)) -> (3,Nt,n_x(1),n_x(2),n_x(3))
 
         % evaluate at xP using nonuniform FFT
-        R_dot_w{1,1,t} = obj.designMatrixProduct(weights, xP); % (3,P)
+        R_dot_w(:,:,t) = obj.designMatrixProduct(weights_t, xP); % (3,P)
 
         % store weights
         if nargout > 1
-            wmat{1,t} = weights; % (3*obj.n_x(1)*obj.n_x(2)*obj.n_x(3),1)
+            weights(:,t,:,:,:) = weights_t; % (3,Nt,obj.n_x(1),obj.n_x(2),obj.n_x(3))
         end
     end
-    R_dot_w = cell2mat(R_dot_w); % (3,P,T)
-    wmat = cell2mat(wmat); % (3*obj.n_x(1)*obj.n_x(2)*obj.n_x(3),T)
 end

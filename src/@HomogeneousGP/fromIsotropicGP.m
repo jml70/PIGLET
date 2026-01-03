@@ -1,13 +1,15 @@
-function fromIsotropicGP(obj, hit)
+function fromIsotropicGP(obj, hit, options)
     % fromIsotropicGP(obj, hit)
     %
     % Convert an isotropic GP to a homogeneous GP model
     %
     % Input:
     %   hit      (1,1)   IsotropicGP object
+    %   truncate (1,1)
     arguments
         obj     (1,1) HomogeneousGP
         hit     (1,1) IsotropicGP
+        options.Truncate (1,1) logical = false
     end
 
     %% copy noise variance
@@ -36,7 +38,16 @@ function fromIsotropicGP(obj, hit)
     % factorise spectral density tensor to get kernel factor
     obj.kernelFactor= sqrt(E_k ./ (4*pi*k2)) .* (eye(3) - kikj); % (3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3))
     obj.kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
-    
+
+    %% optionally, truncate high-frequency modes
+    % truncate the high wavenumber modes using the 2/3 rule
+    % this ensures that accelerations produced by high freuquency
+    % fluctuations are not aliased into other modes
+    if options.Truncate
+        kmax        = max([obj.k1vec,obj.k2vec,obj.k3vec]);
+        obj.kernelFactor(:,:,sqrt(k2) > 2/3*kmax) = 0;
+    end
+
     %% update single-point variance
     uvar         = obj.updateVariance(); % based on current kernel
     % scale to match variance of isotropic GP
