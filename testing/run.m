@@ -10,9 +10,9 @@ import matlab.unittest.plugins.TestReportPlugin
 %% Create test suite
 suite = [];
 % add more test classes as needed
-suite = [suite, TestSuite.fromClass(?ChannelGPTest)];
+%suite = [suite, TestSuite.fromClass(?ChannelGPTest)];
 %suite = [suite, TestSuite.fromClass(?IsotropicGPTest)];
-%suite = [suite, TestSuite.fromClass(?HomogeneousGPTest)];
+suite = [suite, TestSuite.fromClass(?HomogeneousGPTest)];
 
 %% Create test runner
 runner = TestRunner.withTextOutput;
