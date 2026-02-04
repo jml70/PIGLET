@@ -1,8 +1,8 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluating nonuniform DFT using nufft3grid
 addpath([pwd '/../cmcl-nufft/matlab']);
-n_pts   = 1e3;
-n_grid  = [128 65 33];
+n_pts   = 10e3;
+n_grid  = [128 128 128];
 domain  = [2 2*pi/6 2*pi/12];
 
 %% generate input data

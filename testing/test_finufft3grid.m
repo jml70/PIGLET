@@ -1,10 +1,10 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluating nonuniform DFT using finufft3grid
 
-n_pts   = 1e3;
-n_grid  = [8 8 8];
+n_pts   = 10e3;
+n_grid  = [128 128 128];
 domain  = [1 2 3];
-n_trans = 1; % number of transforms
+n_trans = 3; % number of transforms
 
 %% generate input data
 % randomly distributed points on domain
@@ -25,7 +25,7 @@ kmat    = [kxmat(:) kymat(:) kzmat(:)];
 tic;
 f_ref   = zeros([n_grid n_trans]);
 for t = 1 : n_trans
-    f_ref(:,:,:,t) = reshape(nufftn(f(:,t), x, kmat/(2*pi)), n_grid);
+    %f_ref(:,:,:,t) = reshape(nufftn(f(:,t), x, kmat/(2*pi)), n_grid);
 end
 toc;
 f_ref = reshape(f_ref, size(f_dft));

@@ -42,13 +42,14 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
     %     where -ms/2 <= k1 <= (ms-1)/2, -mt/2 <= k2 <= (mt-1)/2
     %
     %DFT     = fftshift(fftshift(fftshift(DFT,1),2),3);    % correct ordering
-    DFT     = DFT / prod(n_k);  % account for normalisation
+    %DFT     = DFT / prod(n_k);  % account for normalisation
     
     %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
     opts    = struct('modeord', 1, ...
         'nthreads', feature('numcores')*(1+ispc));
     f       = finufft3d2(x(:,1), x(:,2), x(:,3), +1, tol, DFT, opts);
-    
+    f       = f / prod(n_k); % account for DFT normalisation after
+
     %% ensure real output
     f       = real(f);
 end
