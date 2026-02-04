@@ -4,10 +4,10 @@ addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-sim_dir             = 'L:\turtle\p512';
+sim_dir             = 'L:\turtle\p512_decay';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat           = '%s/downsample32x/noise3/IsotropicGP.mat';
+model_pat           = '%s/downsample8x/noise1/IsotropicGP.mat';
 
 font_size           = 24;
 
@@ -94,9 +94,9 @@ save(model_file, '-v7.3', '-struct', 'fs');
 %warning('NOT SAVED')
 
 %% plot the energy spectrum
-figure(2);
+figure(5);
 clf;
-loglog(kfine * eta_ref, E3D, 'k-', 'DisplayName', 'ML Fit')
+loglog(kfine * eta_ref, E3D, 'k-', 'DisplayName', 'ML Fit', 'linewidth',2)
 hold on;
 E_k41 = 1.5 * epsilon^(2/3)*kappa.^(-5/3); % Equation 6.239 from Pope(2000) with C=1.5
 loglog(kappa * eta_ref, E_k41, 'k--', 'DisplayName', '$1.5 \epsilon^{2/3}\kappa^{-5/3}$')
@@ -104,6 +104,10 @@ xlabel('$\kappa \eta$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$E(\kappa)$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
 %ylim([1e-6 1]);
+set(legend,'interpreter','latex','location','south')
+pbaspect([4/3 1 1]);
+set(gca,'ytick',10.^(-12:2:0));
+set(gca,'xtick',10.^(-4:1));
 
 %% plot the correlation functions
 figure(1);
@@ -121,7 +125,7 @@ plot([1 1]*box_size/eta_ref, [-1 1], 'k--', 'HandleVisibility', 'off')
 pbaspect([4/3 1 1]);
 ylim([-0.2 1]);
 xlim([0 rvec(end)/eta_ref]);
-xlabel('$r/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$r$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$R_{LL}/{u''}^2, R_{NN}/{u''}^2$', 'interpreter', 'latex', 'fontsize', font_size);
 set(legend,'interpreter','latex','fontsize',font_size,'location','southeast','numcolumns',2);
 set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');

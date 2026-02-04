@@ -6,16 +6,17 @@ addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-sim_dir             = 'L:\turtle\p512';
+sim_dir             = 'L:\turtle\p512_decay\';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-hit_model_pat       = '%s/downsample32x/noise3/IsotropicGP.mat';
-hom_model_pat       = '%s/downsample32x/noise3/HomogeneousGP.mat';
+hit_model_pat       = '%s/downsample8x/noise1/IsotropicGP.mat';
+hom_model_pat       = '%s/downsample8x/noise1/TruncatedGP128.mat';
 font_size           = 24;
+truncate            = true; % flag to enable or disable trunctation of high wavenumber modes
 
 %% start parallel pool
 pool                = gcp('nocreate');
-if isempty(pool)    
+if isempty(pool)
     pool            = parpool('Threads');
 end
 
@@ -33,7 +34,7 @@ fprintf('done\n');
 
 %% create homogeneous GP model
 % quadruple resolution to account for periodicity of the homogeneous GP model
-n_grid              = 4*hit.n_x; 
+n_grid              = 2*hit.n_x; 
 % spacing between grid elements
 dx                  = hit.domainSize ./ (hit.n_x-1);
 domainSize          = n_grid .* dx;
@@ -45,7 +46,7 @@ x3pad               = hit.x3vec(1) + (0 : (n_grid(3)-1)) / n_grid(3) * domainSiz
 fprintf('creating HomogeneousGP model on %dx%dx%d grid\n', n_grid(1), n_grid(2), n_grid(3));
 hom                 = HomogeneousGP(x1pad, x2pad, x3pad);
 % initialise with spectrum and mean flow from HIT
-hom.fromIsotropicGP(hit);
+hom.fromIsotropicGP(hit, 'Truncate', truncate);
 
 fprintf('done\n');
 

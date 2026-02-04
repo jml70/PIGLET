@@ -9,15 +9,15 @@ makepath;
 
 %% input parameters
 if isunix
-    src_dir     = '/scratch/jml1g18/turtle/p512/';
+    src_dir     = '/scratch/jml1g18/turtle/p512_decay/';
 else
-    src_dir     = 'L:\turtle\p512';
+    src_dir     = 'L:\turtle\p512_decay';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 
-correl_pat      = '%s/downsample%dx/noise3/HomogeneousGP.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise3/s%04d-homogeneous.mat';
-n_downsample    = 32;       % factor by which to downsample particles
+correl_pat      = '%s/downsample%dx/noise1/TruncatedGP128.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-acc128-30.mat';
+n_downsample    = 8;       % factor by which to downsample particles
 
 font_size       = 20;
 
@@ -25,9 +25,10 @@ n_p_max         = 1e5;      % maximum number of particles to use in reconstructi
 checkoutput     = false;    % check output exists before processing
 uncertainty     = false;     % evaluate GPR uncertainty
 ensemble_uncertainty=true;         % evaluate uncertainty from ensemble
-ensemble_size   = 2;            % if empty, use model default
+ensemble_size   = 30;            % if empty, use model default
+b_use_acceleration=true;   % use acceleration informat?
 
-t_range         = 16352;    % timesteps to perform reconstructions for
+t_range         = 16416;    % timesteps to perform reconstructions for
 sample_range    = 1;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
@@ -56,7 +57,16 @@ model_file     = sprintf(correl_pat, src_dir, n_downsample);
 fprintf('loading twopoint correlation from %s\n', model_file);
 fs              = load(model_file);
 gpmodel         = fs.gpmodel;
+warning('fixing viscosity');
+gpmodel.nu      = 1.0480e-3;
+warning('fixing acceleration noise variance')
+gpmodel.accNoiseVariance = gpmodel.noiseVariance * 2.3666e+04;
+
 clear fs;
+if isa(gpmodel, 'HomogeneousGP')
+    fprintf('model size %d x %d x %d\n', gpmodel.n_x);
+end
+
 %% iterate over timestep and subdomain
 for tstep = t_range
     %% iterate over subdomains
@@ -76,14 +86,19 @@ for tstep = t_range
         n_t             = length(ds.t);
 
         %% differentiate trajectory
-        assert(length(ds.xp) == 2);
-        n_p0            = size(ds.xp{1}, 2);
-        ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
-        ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
-        ds.ap           = {};
-        ds.id           = {1:size(ds.xp{1},2)};
-        ds.t            = 1/2*(ds.t(1) + ds.t(2));
-        n_t             = 1;
+        if (length(ds.xp) == 2)
+            n_p0            = size(ds.xp{1}, 2);
+            ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
+            ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
+            ds.ap           = {};
+            ds.id           = {1:size(ds.xp{1},2)};
+            ds.t            = 1/2*(ds.t(1) + ds.t(2));
+            n_t             = 1;
+        end
+
+        if ~b_use_acceleration
+            ds.ap{1} = [];
+        end
 
         %% define grid for reconstruction
         % use grid defined by reference
@@ -96,19 +111,25 @@ for tstep = t_range
 
         %% reconstruct
         fprintf('   GPR reconstruction:\n');
+        ds.model_file   = model_file;
         ds.t_recon      = ds.t;
         t_interp        = tic;
         recon           = gpmodel.predict(...
             xquery, ...
-            ds.xp{1}, ds.up{1}, ...
+            ds.xp{1}, ds.up{1}, ds.ap{1}, ...
             'EnsembleUncertainty', ensemble_uncertainty, ...
             'EnsembleSize', ensemble_size, ...
             'Uncertainty', uncertainty);
         ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
         ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
+        if recon.options.EnsembleUncertainty
+            ds.ui_ensemble=reshape(recon.ensemble.output, 3, n_grid(1), n_grid(2), n_grid(3), []);
+            ds.ui_ensemble=permute(ds.ui_ensemble, [2 3 4 1 5]);% nx,ny,nz,3,T
+        else
+            ds.ui_ensemble=ds.ui_recon;
+        end
         fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
-        ds.model_file   = model_file;
-
+        
         %% save reconstruction to file
         fprintf('   saving reconstruction to %s\n', recon_file);
         recon_dir       = fileparts(recon_file);
@@ -117,11 +138,6 @@ for tstep = t_range
         end
         save(recon_file, '-struct', 'ds', '-v7.3');
     end
-end
-
-%% 
-if isunix
-    return;
 end
 
 %% interpolate reference on reconstruction grid
@@ -140,6 +156,11 @@ ui_error = ui_recon-ui_ref;
 ui_error_profile=squeeze(sqrt(var(ui_error,[],[2 3])));
 ui_error_rms = sqrt(squeeze(mean(ui_error.^2, [1 2 3])));
 fprintf('RMS error: %g %g %g\n', ui_error_rms);
+
+%% 
+if isunix
+    return;
+end
 
 %% display reconstruction in 3D
 figure(1);
@@ -176,34 +197,38 @@ figure(2);
 clf;
 c = 2;
 ix3=32;%find(x3vec==0);
-scale=.05;
-bg = ui_error(:,:,ix3,c);
+scale=3;
+eta_ref=ds.flow.eta;
+bg = ui_error(:,:,ix3,c)/ds.flow.u_prime;
 
 % background
-h = pcolor(x2vec, x1vec, bg);
+h = pcolor(x2vec/eta_ref, x1vec/eta_ref, bg);
 set(h,'edgecolor', 'none', 'FaceColor', 'interp');
 hold on;
 % reconstructed vectors
 rx=1:2:length(x1vec);
 ry=1:2:length(x2vec);
-quiversc(x2m(rx,ry,ix3), x1m(rx,ry,ix3), ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'r-');
 % reference vectors
-quiversc(x2m(rx,ry,ix3), x1m(rx,ry,ix3), ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-');
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-', 'color', [1 1 1]*.5);
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
 % data points
-%plot(xp_sel(2,:), xp_sel(1,:), 'ro', 'markerfacecolor', 'r', 'markersize', 4);
+dx3=mean(diff(x3vec));
+r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;
+plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko', 'markerfacecolor', 'k', 'markersize', 8);
 %quiversc(xp_sel(2,:), xp_sel(1,:), up_sel(2,:), up_sel(1,:), scale, 'r');
 
 axis equal tight xy;
 cb=colorbar;
-colormap(redblue);
-caxis([-1 1]*0.2);
-xlim(x2vec([1 end]));
-ylim(x1vec([1 end]));
-title(cb,'$\Delta u/U_b$', 'interpreter', 'latex', 'fontsize', font_size);
+cmap=flip(brewermap(64,'RdBu'));
+colormap(cmap);
+caxis([-1 1]*0.3);
+xlim(x2vec([1 end])/eta_ref);
+ylim(x1vec([1 end])/eta_ref);
+title(cb,'$\Delta u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
-
-ylabel('$y/h$', 'interpreter', 'latex', 'fontsize', font_size);
-xlabel('$x/h$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'xtick',0:20:100,'ytick',0:20:100);
+ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x_1/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 title('Reconstruction Error', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 

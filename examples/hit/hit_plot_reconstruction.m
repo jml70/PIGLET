@@ -4,53 +4,63 @@
 
 addpath([pwd '/../../']);
 makepath;
+
 %% input parameters
 src_dir             = 'L:\turtle\p512';
-src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-homogeneous.mat';
-downsample          = 32;
+src_pat             = '%s/downsample%dx/t%06d/noise1_212/s%04d-trunc128-30.mat';
+%src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
+%src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
+
+downsample          = 8;
 timestep            = 16352;
 sampleid            = 1;
 
 font_size           = 28;
-fig_offset          = 300;
+fig_offset          = 30;
 b_plot_uncertainty  = 0;
 
 %% load reconstruction
 src_file            = sprintf(src_pat, src_dir, downsample, timestep, sampleid);
 fprintf('------------------------------------------------------------------\n');
 fprintf('loading reconstruction from %s\n', src_file);
-fs                  = load(src_file);
+ds                  = load(src_file);
 
 %% load grid
 % details of the grid for reference velocity field
-x1ref               = fs.x1ref;
-x2ref               = fs.x2ref;
-x3ref               = fs.x3ref;
-domain_lim          = fs.domain_lim;
+x1ref               = ds.x1ref;
+x2ref               = ds.x2ref;
+x3ref               = ds.x3ref;
+domain_lim          = ds.domain_lim;
 
 % details of the grid for reconstructed velocity field
-x1vec               = fs.x1vec;
-x2vec               = fs.x2vec;
-x3vec               = fs.x3vec;
+x1vec               = ds.x1vec;
+x2vec               = ds.x2vec;
+x3vec               = ds.x3vec;
 n_grid              = [length(x1vec) length(x2vec) length(x3vec)];
 [x1m,x2m,x3m]       = ndgrid(x1vec,x2vec,x3vec);
 
 %% load velocity field
 % velocity field sampled on particle tracks
-xp                  = fs.xp{1};
-up                  = fs.up{1};
+xp                  = ds.xp{1};
+up                  = ds.up{1};
 n_p_recon           = size(xp,2);
 % flow reconstruction on grid
-ui_recon            = fs.ui_recon;
-ui_uncertainty      = fs.ui_uncertainty;
+ui_recon            = ds.ui_recon;
+%warning('using ensemble realisation')
+%ui_recon=permute(ds.ui_ensemble(:,:,:,:,1),[2 3 4 1]);
+if isfield(ds,'ui_uncertainty')
+    ui_uncertainty      = ds.ui_uncertainty;
+else
+    ui_uncertainty=nan(size(ui_recon));
+end
 % interpolate reference
 ui_ref              = zeros([n_grid 3]);
 for component = 1 : 3
-    ui_ref(:,:,:,component) = interpn(x1ref, x2ref, x3ref, fs.ui_ref(:,:,:,component), x1m, x2m, x3m, 'spline');
+    ui_ref(:,:,:,component) = interpn(x1ref, x2ref, x3ref, ds.ui_ref(:,:,:,component), x1m, x2m, x3m, 'spline');
 end
 
 %% load metadata about the flow
-flow                = fs.flow;
+flow                = ds.flow;
 flow.u_prime        = sqrt(2/3*flow.moments.tke(end));
 flow.tau_eta        = flow.moments.enstrophy(end).^-0.5;
 flow.eta            = sqrt(flow.parameters.nu*flow.tau_eta);
@@ -58,10 +68,10 @@ flow.eta            = sqrt(flow.parameters.nu*flow.tau_eta);
 %% calculate statistics of error
 ui_error            = ui_recon-ui_ref;
 ui_mse_profile      = squeeze(mean(ui_error.^2,[2 3]));
-ui_uncertainty_profile=squeeze(mean(fs.ui_uncertainty,[2 3]));
+ui_uncertainty_profile=squeeze(mean(ui_uncertainty,[2 3]));
 % volume averages of error and uncertainty
 ui_mse_vav          = squeeze(mean(ui_error.^2, [1 2 3]));
-ui_uncert_vav       = squeeze(mean(fs.ui_uncertainty,[1 2 3]));
+ui_uncert_vav       = squeeze(mean(ui_uncertainty,[1 2 3]));
 % total kinetic energy
 ui_tke_vav          = 0.5 * squeeze(mean(ui_recon.^2, [1 2 3]));
 
@@ -70,6 +80,70 @@ fprintf('Error statistics:\n');
 fprintf('Total Kinetic Energy:    u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_tke_vav, sum(ui_tke_vav));
 fprintf('Mean Square Error:       u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_mse_vav, sum(ui_mse_vav));
 fprintf('Mean Square Uncertainty: u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_uncert_vav, sum(ui_uncert_vav));
+
+%% display slice in 2D
+figure(fig_offset+2);
+clf;
+c = 2;
+ix3=32;%find(x3vec==0);
+scale=4;
+eta_ref=ds.flow.eta;
+bg = ui_error(:,:,ix3,c)/ds.flow.u_prime;
+xp_sel = ds.xp{1};
+up_sel = ds.up{1};
+
+% background
+h = pcolor(x2vec/eta_ref, x1vec/eta_ref, bg);
+set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+hold on;
+% reconstructed vectors
+rx=1:2:length(x1vec);
+ry=1:2:length(x2vec);
+% reference vectors
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'color', [1 1 1]*.5);
+% reconstructed
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
+% data points
+dx3=mean(diff(x3vec));
+r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;
+plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko', 'markerfacecolor', 'k', 'markersize', 8);
+%quiversc(xp_sel(2,:), xp_sel(1,:), up_sel(2,:), up_sel(1,:), scale, 'r');
+
+axis equal tight xy;
+cb=colorbar;
+cmap=flip(brewermap(64,'RdBu'));
+colormap(cmap);
+caxis([-1 1]*0.3);
+xlim(x2vec([1 end])/eta_ref);
+ylim(x1vec([1 end])/eta_ref);
+title(cb,'$\Delta u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+set(gca,'xtick',0:20:100,'ytick',0:20:100);
+ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x_1/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+[~,titstr]=fileparts(src_file);
+title(titstr, 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+
+%% z-score histogram
+n_z_bins= 100;
+n_z_edges=n_z_bins+1;
+z_score = ui_error ./ sqrt(ui_uncertainty);
+z_edges = linspace(-4,4,n_z_edges);
+z_score_cdf = zeros(1,n_z_edges,1);
+for b=1:n_z_edges
+    z_score_cdf(b) = nnz(z_score < z_edges(b)) / numel(z_score);
+end
+
+figure(fig_offset+5);
+clf;
+plot(z_edges, z_score_cdf, 'k.-');
+hold on;
+plot(z_edges, normcdf(z_edges), 'k-', 'linewidth', 2, 'DisplayName', '$\mathcal{N}(0,1)$');
+pbaspect([4/3 1 1]);
+
+
+return;
 
 %% display reconstruction in 3D
 figure(fig_offset+1);
@@ -85,9 +159,9 @@ showpart    = true; % show particle cloud
 showpartvec = true;% show particle vectors
 showslice   = true; % show slice through velocity field
 component   = 1;    % velocity component to show on slices
-r1slice     = floor(n_grid(1)/2);
-r2slice     = floor(n_grid(2)/2);
-r3slice     = floor(n_grid(3)/2);
+r1slice     = 1;floor(n_grid(1)/2);
+r2slice     = 1;floor(n_grid(2)/2);
+r3slice     = 1;floor(n_grid(3)/2);
 
 xp_hat      = xp/flow.eta;
 x1m_hat     = x1m/flow.eta;

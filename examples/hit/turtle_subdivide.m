@@ -1,31 +1,32 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % build two point correlation from particle data
+addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
 if isunix
-    sim_dir         = '/scratch/jml1g18/turtle/p512/';
+    sim_dir         = '/scratch/jml1g18/turtle/p512_decay/';
 else
-    sim_dir         = 'L:\turtle\p512';
+    sim_dir         = 'L:\turtle\p512_decay';
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 particles_pat       = '%s/%s_particles.h5';
 check_pat           = '%s/%s_checkpoint_%d.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
+recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 
-x_noise_std         = 3*4.4354e-05;   % uncertainty in particle position
-n_downsample        = 32;            % factor by which to downsample particles
+x_noise_std         = 2.2616e-04;%3*4.4354e-05;   % uncertainty in particle position
+n_downsample        = 8;            % factor by which to downsample particles
 n_box_per_side      = 8;            % split domain into equal parts
 refinement          = 1;
 
 taylor_series       = true;             % use taylor series to evaluate trajectory?
-delta_iter_trk      = [-4 4];     % time lag, in number of iterations, for track
-delta_iter_fit      = [-4 4];           % time lag, in number of iterations, where polynomial fit is evaluated
-polyorder           = 1;                % order of polynomial used for track fitting
+delta_iter_trk      = [-20 -4 4 20];    % time lag, in number of iterations, for track
+delta_iter_fit      = [0];           % time lag, in number of iterations, where polynomial fit is evaluated
+polyorder           = 2;                % order of polynomial used for track fitting
 
-iter0               = 9184;            % timestep to begin at
-iter1               = 16352-1;            % timestep to stop at
+iter0               = 16384+32;%9184;            % timestep to begin at
+iter1               = 16384+32;            % timestep to stop at
 iter0_range         = [iter0:1024:iter1];    % range of timesteps to process
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
@@ -98,7 +99,8 @@ for n = 1 : n_timestep
 
     %% load particle velocity point cloud
     % nearest timestep for Taylor series expansion
-    iter_ts0        = round(iter_trk/niter_vel)*niter_vel;
+    iter_ts0        = iter0*[1 1 1 1];% round(iter_trk/niter_vel)*niter_vel;
+    warning('dodgy hack')
     
     % load
     xp_ts0          = cell(1,track_length);

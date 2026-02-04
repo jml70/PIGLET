@@ -82,13 +82,17 @@ fprintf('\n');
 figure(fig_offset+3+idx);
 clf;
 ip=1;
-
+eta_ref=1;
+RLL_uu_lb = min(RLL_uu_ref,[],2);
+RLL_uu_ub = max(RLL_uu_ref,[],2);
 % longitudinal correlation function
 legstr = sprintf('$R_{LL}, N_p \\approx 2^{%0.0f}$', log2(n_p_mean));% 2^ceil(log2(n_p_mean)));
 plot(rvec/eta_ref, RLL_uu(:, ip)/u_prime^2, '--', ...
     'Color', color, ...
     'DisplayName', legstr);
 hold on;
+patch([rvec, flip(rvec)]/eta_ref, ...
+    [RLL_uu_lb', flip(RLL_uu_ub')]/u_prime^2, 'k');
 plot(rvec/eta_ref, RLL_uu_ref(:,ip)/RLL_uu0_ref, 'k--', ...
     'LineWidth', 1.5, ...
     'DisplayName', '$R_{LL}$ Ref.');
@@ -101,7 +105,7 @@ plot(rvec/eta_ref, RNN_uu_ref(:,ip)/RLL_uu0_ref, 'k-', ...
     'LineWidth', 1.5, ...
     'DisplayName', '$R_{NN}$ Ref.');
 
-xlabel('$r/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$r$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$R_{LL}/u''^2, R_{NN}/u''^2$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'ticklabelinterpreter','latex','fontsize',font_size);
 pbaspect([4/3 1 1]);

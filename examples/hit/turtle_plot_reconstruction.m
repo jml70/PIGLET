@@ -5,11 +5,11 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 src_dir             = 'L:\turtle\p512';
 simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
-%recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-r3.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d-mle.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise1_212/s%04d-homo128-10.mat';
 
-downsample          = 32;
+downsample          = 8;
 tstep               = 2^14-32;% 8160;
 sampleid            = 1;
 
@@ -84,7 +84,7 @@ clf;
 scale       = 2;
 rng         = 1:n_p_recon;%min(1000,n_p_recon);
 c           = 1;
-showvec     = true; % show vector field
+showvec     = false; % show vector field
 showpart    = true; % show particle cloud 
 showpartvec = false;% show particle vectors
 showsurf    = true; % show isosurfaces
@@ -148,7 +148,7 @@ end
 
 if showsurf
     enst_max  = max(enst_hat, [], 'all');  
-    enst_levels= [3];%[.2 .5]* enst_max;
+    enst_levels= [1.5];%[.2 .5]* enst_max;
     h_surf  = [];
     for n = 1 : length(enst_levels)
         fv      = isosurfacend(x1m_hat, x2m_hat, x3m_hat, enst_hat, enst_levels(n));

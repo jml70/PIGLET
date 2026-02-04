@@ -1,5 +1,5 @@
 function makepath()
-    addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
+    addpath(genpath([fileparts(mfilename('fullpath')) '/src']));
     if ispc
         addpath('Z:\matlab\finufft\finufft2.3\');
     else

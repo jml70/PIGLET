@@ -4,10 +4,11 @@ addpath([pwd '/../misc']);
 src_dir                 = 'L:\turtle\p512\';
 %recon_stat_pat          = '%s/downsample%dx/t008160/noise0/kriging_statistics_t0-32.mat';
 %recon_stat_pat          = '%s/downsample%dx/t016352/noise0/kriging_statistics_r3.mat';
-recon_stat_pat          = '%s/downsample%dx/t016352/noise3/vicplus_statistics.mat';
+%recon_stat_pat          = '%s/downsample%dx/t016352/noise3/vicplus_statistics.mat';
 %recon_stat_pat          = '%s/downsample%dx/t016352/noise3/kriging_statistics.mat';
 %recon_stat_pat          = '%s/downsample%dx/t016352/noise3/BlobGP/kriging_statistics.mat';
-n_downsample            = 2;
+recon_stat_pat          = '%s/downsample%dx/t016352/noise1_212/trunc128_30_statistics.mat';
+n_downsample            = 8;
 fig_offset              = 100;
 
 font_size               = 20;
@@ -15,12 +16,12 @@ font_size               = 20;
 b_plot_reconstruction_3D= false;
 b_plot_reconstruction_2D= true;
 b_plot_mean_velocity    = false;
-b_plot_PSD              = true;
+b_plot_PSD              = false;
 b_plot_reynolds_stress  = false;
 b_plot_error_variance   = true;
 b_plot_snr              = false;
 b_plot_correlation      = false;
-b_plot_z_score          = false;
+b_plot_z_score          = true;
 
 addpath([pwd '/../shenfun/'])
 
@@ -177,16 +178,15 @@ if b_plot_reconstruction_2D
     figure(fig_offset+2);
     clf;
 
-    layout = tiledlayout(1,2,'Padding','compact','TileSpacing','compact');
+    %layout = tiledlayout(1,2,'Padding','compact','TileSpacing','compact');
     c = 3;
     ix3=32;
-    scale=1.5;
+    scale=3;
     %cmap=redblue;
     cmap=brewermap(64,'PuBu');
     
-
-    %% 2D quiver plot with velocity
-    nexttile;
+    %% 2D quiver plot with velocity error
+    %nexttile;
     %bg =squeeze(V.omega(c,:,:,ix3))*flow.tau_eta;
     bg = sqrt(sum(ui_error(:,:,ix3,:).^2,4)) / flow.u_prime;
     %bg = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ flow.u_prime;
@@ -198,20 +198,21 @@ if b_plot_reconstruction_2D
     % reconstructed vectors
     rx   = 1 : 2 : length(x1vec);
     ry   = 1 : 2 : length(x1vec);
-    h    = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'r');
     % reference vectors
-    href = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k');
+    href = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k', 'color', [1 1 1]*.5);
+    % recon
+    h    = quiversc(x2m(rx,ry,ix3)/flow.eta, x1m(rx,ry,ix3)/flow.eta, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k');
     
     % data points
     mindist=mean(diff(x3vec))*2;
     rng=rangesearch(xp(3,:)', x3vec(ix3), mindist);
     rng=rng{1};
-    %plot(xp(2,rng)/flow.eta, xp(1,rng)/flow.eta, 'go', 'markerfacecolor', 'g', 'markersize', 4);
+    plot(xp(2,rng)/flow.eta, xp(1,rng)/flow.eta, 'ro', 'markerfacecolor', 'r', 'markersize', 4);
     
     axis equal xy;
     cb=colorbar;
     colormap(cmap);
-    clim([0 1]*.25);
+    clim([0 1]*.5);
     %clim([-1 1]*4);
     ylim((x2vec([1 end])+[-1 1]*.01)/flow.eta);
     xlim((x1vec([1 end])+[-1 1]*.01)/flow.eta);
@@ -225,6 +226,7 @@ if b_plot_reconstruction_2D
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(gcf,'color','w');
 
+    %{
     %% same slice with uncertainty and particles
     nexttile;
     %bg =squeeze(V.omega(c,:,:,ix3))*flow.tau_eta;
@@ -260,6 +262,7 @@ if b_plot_reconstruction_2D
     %title('Reconstruction Uncertainty', 'interpreter', 'latex', 'fontsize', font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(gcf,'color','w');
+    %}
 end
 
 %% Reynolds stress
@@ -431,6 +434,7 @@ if b_plot_z_score
     clf;
     % CDF of standardised error
     z_score_cdf = [0 cumsum(z_score_hist)] / sum(z_score_hist);
+    l_seeding=rho_p_mean^(-1/3);
     legstr = sprintf('$\\ell_p = %0.1f\\eta$', l_seeding/flow.eta);
     plot(z_score_edges, z_score_cdf, 'o-', 'color', color, 'DisplayName', legstr);
     hold on;

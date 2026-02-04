@@ -5,19 +5,19 @@ makepath;
 
 %% input parameters
 if isunix
-    sim_dir         = '/scratch/jml1g18/turtle/p512/';
+    sim_dir         = '/scratch/jml1g18/turtle/p512_decay/';
 else
-    sim_dir         = 'L:\turtle\p512';
+    sim_dir         = 'L:\turtle\p512_decay\';
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-input_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
-model_pat           = '%s/downsample%dx/noise3/IsotropicGP.mat';
+input_pat           = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
+model_pat           = '%s/downsample%dx/noise1/IsotropicGP.mat';
 
-n_downsample        = 32;
+n_downsample        = 8;
 sample_range        = 1:512;
-iter0               = 16352;             % iteration to begin with
-iter1               = 16352;
+iter0               = 16416;             % iteration to begin with
+iter1               = 16416;
 iter0_range         = iter0 : 1024 : iter1;
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
@@ -108,12 +108,14 @@ for n = 1 : n_timestep
         n_t         = length(ds.t);
 
         %% differentiate trajectory
+        %{
         assert(length(ds.xp) == 2);
         n_p0            = size(ds.xp{1}, 2);
         ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
         ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
         ds.ap           = {zeros(size(ds.xp{1}))};
         ds.id           = {1:size(ds.xp{1},2)};
+        %}
 
         %% add to correlation
         gpmodel.addTrainingData(ds.xp{1}, ds.up{1}, ds.id{1});
