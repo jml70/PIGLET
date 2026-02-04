@@ -128,8 +128,9 @@ function [CL, Yhat] = lsqrdft2(Y, C, rho, options)
         % Lower triangular Cholesky factor
         L           = tril(X(:,:,m), 0) + 1i*triu(X(:,:,m), 1).';
         % solution for CL
-        CL(:,:,pqpairs(m,1)) = C(:,:,pqpairs(m,1)) * L;
-        CL(:,:,pqpairs(m,2)) = conj(LL);
+        CL_k        = C(:,:,pqpairs(m,1)) * L;
+        CL(:,:,pqpairs(m,1)) = CL_k;
+        CL(:,:,pqpairs(m,2)) = conj( CL_k );
     end
 
     %% evaluate solution for Y if requested
