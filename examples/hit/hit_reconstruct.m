@@ -11,12 +11,12 @@ makepath;
 if isunix
     src_dir     = '/scratch/jml1g18/turtle/p512_decay/';
 else
-    src_dir     = 'L:\turtle\p512_decay';
+    src_dir     = 'C:\Users\jml1g18\OneDrive - University of Southampton\Soton\Kriging\Datasets\hit/';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
 
-correl_pat      = '%s/downsample%dx/noise1/TruncatedGP128.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-acc128-30.mat';
+correl_pat      = '%s/downsample%dx/noise3/IsotropicGP.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d.mat';
 n_downsample    = 8;       % factor by which to downsample particles
 
 font_size       = 20;
@@ -24,9 +24,9 @@ font_size       = 20;
 n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
 checkoutput     = false;    % check output exists before processing
 uncertainty     = false;     % evaluate GPR uncertainty
-ensemble_uncertainty=true;         % evaluate uncertainty from ensemble
+ensemble_uncertainty=false;         % evaluate uncertainty from ensemble
 ensemble_size   = 30;            % if empty, use model default
-b_use_acceleration=true;   % use acceleration informat?
+b_use_acceleration=false;   % use acceleration informat?
 
 t_range         = 16416;    % timesteps to perform reconstructions for
 sample_range    = 1;

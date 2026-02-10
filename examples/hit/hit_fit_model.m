@@ -4,10 +4,10 @@ addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-sim_dir             = 'L:\turtle\p512_decay';
+sim_dir             = 'C:\Users\jml1g18\OneDrive - University of Southampton\Soton\Kriging\Datasets\hit/';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat           = '%s/downsample8x/noise1/IsotropicGP.mat';
+model_pat           = '%s/downsample8x/noise3/IsotropicGP.mat';
 
 font_size           = 24;
 
