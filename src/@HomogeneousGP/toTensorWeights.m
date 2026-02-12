@@ -21,33 +21,15 @@ function tensorWeights = toTensorWeights(obj, vectorWeights)
         'size(vectorWeights,1) should match 3*prod(obj.n_x+mod(obj.n_x+1,2))');
 
     %% convert to tensor-valued weights
-    % reshape to odd-sized wavenumber grid with wavenumber pairs
-    
+    % reshape to (3,n_kappa(1),n_kappa(2),n_kappa(3),T)
     tensorWeights   = reshape(vectorWeights, [n_kappa 3, T]); % n_kappa(1),n_kappa(2),n_kappa(3),3,T
-    %{
-    % fill in complex weights
-    ipair1          = [1 n_kappa(1):-1:2];
-    ipair2          = [1 n_kappa(2):-1:2];
-    ipair3          = [1 n_kappa(3):-1:2];
-    tensorWeights   = 1/2 * (tensorWeights + tensorWeights(ipair1,ipair2,ipair3,:,:)) ...
-                    +1i/2 * (tensorWeights - tensorWeights(ipair1,ipair2,ipair3,:,:)); % n_kappa(1),n_kappa(2),n_kappa(3),3,T
-    % if even, remove Nyquist frequency slice
-    if mod(obj.n_x(1), 2) == 0
-        % n1 is even, remove wavenumber slice at Nyquist frequency
-        ik_old      = [1 : k_nyq(1)-1, (k_nyq(1)+1) : n_kappa(1)];
-        tensorWeights = tensorWeights(ik_old, :, :, :, :); % obj.n_x(1), n_kappa(2), n_kappa(3), 3, T
-    end
-    if mod(obj.n_x(2), 2) == 0
-        % n2 is even, remove wavenumber slice at Nyquist frequency
-        ik_old      = [1 : k_nyq(2)-1, (k_nyq(2)+1) : n_kappa(2)];
-        tensorWeights = tensorWeights(:, ik_old, :, :, :); % obj.n_x(1), obj.n_x(2), n_kappa(3), 3, T
-    end
-    if mod(obj.n_x(3), 2) == 0
-        % n3 is even, remove wavenumber slice at Nyquist frequency
-        ik_old      = [1 : k_nyq(3)-1, (k_nyq(3)+1) : n_kappa(3)];
-        tensorWeights = tensorWeights(:, :, ik_old, :, :); % obj.n_x(1), obj.n_x(2), obj.n_x(3), 3, T
-    end
-    %}
     % permute to (3,T,n1,n2,n3)
     tensorWeights   = permute(tensorWeights, [4 5 1 2 3]); % 3,T,n1,n2,n3
+
+    % convert from real valued format to complex valued format for use with NUFFT
+    ik1p = [1 obj.n_x(1):-1:2];
+    ik2p = [1 obj.n_x(2):-1:2];
+    ik3p = [1 obj.n_x(3):-1:2];
+    tensorWeights = (1+1i)*tensorWeights;
+    tensorWeights = 0.5*(tensorWeights + conj(tensorWeights(:,:,ik1p,ik2p,ik3p)));
 end

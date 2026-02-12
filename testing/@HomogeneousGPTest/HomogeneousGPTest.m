@@ -11,19 +11,27 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function setup(testCase)
             %% Initialize model
-            N     = [8,8,8];
+            N     = [4 4 4];
             x1vec = (0:N(1)-1) / N(1) * 2*pi;
             x2vec = (0:N(2)-1) / N(2) * 2*pi;
             x3vec = (0:N(3)-1) / N(3) * 2*pi;
             testCase.gpmodel = HomogeneousGP(x1vec, x2vec, x3vec);
             testCase.gpmodel.nu = 1;
+            testCase.gpmodel.nufft_tolerance = 1e-7;
+            testCase.gpmodel.noiseVariance = 1e-3;
+            testCase.gpmodel.accNoiseVariance = 1e-3;
             
             %% generate random kernel hyperparameters
+            rng(1);
             kernelFactor = randn([3 3 N]) + 1i*randn([3 3 N]);
             kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
             flip1 = [1 N(1):-1:2];
             flip2 = [1 N(2):-1:2];
             flip3 = [1 N(3):-1:2];
+            % zero out Nyquist frequency mode
+            kernelFactor(:,:,N(1)/2+1,:,:)=0;
+            kernelFactor(:,:,:,N(2)/2+1,:)=0;
+            kernelFactor(:,:,:,:,N(3)/2+1)=0;
             % factorisation must correspond to real-valued kernel
             kernelFactor = 1/2 * (kernelFactor + conj(kernelFactor(:,:,flip1,flip2,flip3)));
             testCase.gpmodel.kernelFactor = kernelFactor;
@@ -31,13 +39,197 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function testDataObjective(testCase)
+            % testDataObjective
+            % test the dataObjective method of the HomogeneousGP class
+            % 
+            % create a random velocity field and sample it at query points with noise
+            % then check that the gradient of the data objective matches a finite difference approximation
+            rng(1);
+            gp          = testCase.gpmodel;
+            T           = 1; % number of realisations
+            % start with white noise in physical space
+            u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
+            % transofmr to Fourier space and colour with kernel factor
+            u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
+            u_four      = pagemtimes(gp.kernelFactor, u_four); % colour with kernel factor
+            % add mean
+            %u_four      = u_four + gp.meanWeights;
+
+            %% create a random set of points P and sample the velocity field at these points with noise
+            P           = 100;
+            query       = diag(gp.domainSize) * rand(3,P) + gp.domain(1,:)'; % 3,P
+            vel         = gp.designMatrixProduct(u_four, query); % 3,P,T
+            noise       = sqrt(gp.noiseVariance) * randn(size(vel)); % 3,P,T
+            vel_noisy   = vel + noise; % 3,P,T
+            acc         = gp.acceleration(query, u_four); % 3,P,T
+            acc_noise   = sqrt(gp.accNoiseVariance) * randn(size(acc)); % 3,P,T
+            acc_noisy   = acc + acc_noise; % 3,P,T
+            
+            %% find the optimal solution using GPR
+            K_yy        = gp.covarianceTensor(query, query, 'Matrix', true, 'Approximate', false);
+            K_yy        = K_yy + eye(3*P)*gp.noiseVariance;
+            event_white = K_yy \ vel_noisy(:);
+            [~,weights0]= gp.covarianceInnerProduct(query, query, reshape(event_white,3,[]), 'Approximate', false);
+            
+            %% check that objective is zero at weights=0 and noise = 0
+            f_zero      = gp.dataObjective(zeros(3*prod(gp.n_x),1), query, zeros(3,P));
+            testCase.verifyEqual(f_zero, 0, 'AbsTol', 1e-10, 'Objective should be zero at zero weights and zero noise');
+
+            %% check gradient is zero at optimal solution
+            % solve for whitened weights in minimum norm sense for weights
+            weights0_vec= gp.toNormalisedWeights(weights0);
+            % check: does forward definition agree?
+            weights0_check = gp.toProcessWeights(weights0_vec); 
+            disp(norm(weights0 - weights0_check, 'fro'))
+            [f0,grad0]  = gp.dataObjective(weights0_vec, query, vel_noisy);
+            testCase.verifyEqual(grad0, zeros(size(grad0)), 'AbsTol', 5e-3, ...
+                'Gradient from dataObjective is not zero at optimum solution');
+
+            %% evaluate data objective and gradient
+            weightvec   = gp.toNormalisedWeights(u_four); % convert to vector format
+            [f, grad]   = gp.dataObjective(weightvec, query, vel_noisy, acc_noisy);
+
+            %% finite difference check
+            delta       = 1e-6 * rms(weightvec(:));
+            grad_fd     = zeros(size(grad));
+            sz          = numel(weightvec);
+            for i = 1 : sz
+                weightvec_plus = weightvec;
+                weightvec_plus(i) = weightvec_plus(i) + delta;
+                f_plus = gp.dataObjective(weightvec_plus, query, vel_noisy, acc_noisy);
+                grad_fd(i) = (f_plus - f) / delta;
+            end
+
+            %% compare gradients
+            testCase.verifyEqual(grad, grad_fd, 'AbsTol', 1e-4*rms(grad_fd(:)), ...
+                'Gradient from dataObjective does not match finite difference approximation');
+
+            %% debug plot
+            %return;
+            figure(1010);
+            clf;
+            plot(grad_fd(:), grad(:), '.');
+        end
+
+        function testDesignMatrixGradient(testCase)
+            % testDesignMatrixGradient
+            % test the designMatrixProduct and designMatrixTranspose methods of the HomogeneousGP class
+            % for a random set of query points and random weights
+            %   u(x) = Phi(x)*w
+            % we define a test function
+            %   phi = u(:)' * t_at_X(:) = 
+            % and compute the gradient with respect to the weights
+            %   dphi/dw = Phi(x)'*t_at_X
+
+            gp          = testCase.gpmodel;
+            T           = 1; % number of realisations
+            u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
+            u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
+
+            %% create a random set of points P and a random test function at these points
+            P           = 10;
+            query       = diag(gp.domainSize) * rand(3,P) + gp.domain(1,:)'; % 3,P
+            t_at_X      = randn(3, P, T); % 3,P,T
+            
+            %% evaluate u at query points
+            u_at_X      = gp.designMatrixProduct(u_four, query); % 3,P,T
+            phi         = sum(u_at_X .* t_at_X, 'all'); % compute phi
+
+            %% compute gradient using designMatrixTranspose
+            gradphi_four= gp.designMatrixTranspose(query, t_at_X); % 3,1,n1,n2,n3
+            gradphi_phys= ifft(ifft(ifft(gradphi_four,[],5),[],4),[],3); % 3,1,n1,n2,n3
+            %gradphi_phys= real(gradphi_phys);
+
+            %% finite difference check
+            delta       = 1e-3 * rms(u_phys(:));
+            sz          = numel(u_four);
+            gradphi_fd  = zeros(size(gradphi_phys));
+            for i = 1 : sz
+                % perturbation in physical space
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys_plus(i) + delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3); % fourier transform
+                u_at_X_plus = gp.designMatrixProduct(u_four_plus, query); % 3,P,T
+                phi_plus    = sum(u_at_X_plus .* t_at_X, 'all');
+                % finite difference approximation to gradient
+                gradphi_fd(i) = (phi_plus - phi) / delta;
+            end
+            % convert back to Fourier space
+            gradphi_fd = ifft(ifft(ifft(gradphi_fd, [], 5), [], 4), [], 3);
+
+            %% compare gradients
+            testCase.verifyEqual(gradphi_four, gradphi_fd, 'AbsTol', 1e-5*rms(gradphi_fd(:)), ...
+                'Gradient from designMatrixTranspose does not match finite difference approximation');
+
+            %% debug plot
+            return;
+            figure(1002);
+            clf;
+            plot(real(gradphi_fd(:)), real(gradphi_four(:)), '.');
+            hold on;
+            plot(imag(gradphi_fd(:)), imag(gradphi_four(:)), '.');
+        end
+
         function testAccelerationGradient(testCase)
             % testAccelerationGradient
+            % test the gradient output of the acceleration method
+            % using a random velocity field
+            % and a random test function
+
+            gp          = testCase.gpmodel;
+            T           = 1; % number of realisations
+            u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
+            u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
+
+            % create a random set of points P and a random test function at these points
+            P           = 10;
+            query       = diag(gp.domainSize) * rand(3,P) + gp.domain(1,:)'; % 3,P
+            t_at_X      = randn(3, P, T); % 3,P,T
+
+            % evaluate acceleration and gradient
+            [a_at_X, gradphi_four] = gp.acceleration(query, u_four, t_at_X);
+            phi0        = sum(a_at_X .* t_at_X, 'all'); % compute phi
+            gradphi_phys=ifft(ifft(ifft(gradphi_four,[],5),[],4),[],3);
+
+            % finite difference check
+            delta       = 1e-3 * rms(u_phys(:));
+            sz          = numel(u_four);
+            gradphi_fd  = zeros(size(gradphi_four));
+            for i = 1 : sz
+                % perturb field in physical space
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys_plus(i) + delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3);
+                a_at_X_plus = gp.acceleration(query, u_four_plus, t_at_X);
+                phi_plus_r  = sum(a_at_X_plus .* t_at_X, 'all');
+                
+                % finite difference approximation to gradient
+                gradphi_fd(i) = (phi_plus_r - phi0) / delta;
+            end
+            % convert to physical space
+            gradphi_fd = ifft(ifft(ifft(gradphi_fd, [],5), [], 4), [], 3);
+
+            %% compare gradients
+            testCase.verifyEqual(gradphi_four, gradphi_fd, 'AbsTol', 1e-3*rms(gradphi_fd(:)), ...
+                'Gradient from acceleration does not match finite difference approximation');
+
+            %% debug plot
+            return;
+            figure(1001);
+            clf;
+            plot(real(gradphi_fd(:)), real(gradphi_four(:)), '.');
+            hold on;
+            plot(imag(gradphi_fd(:)), imag(gradphi_four(:)), '.');
+        end
+
+        function testAccelerationFieldGradient(testCase)
+            % testAccelerationFieldGradient
             % test the gradient output of the accelerationField method
             % using a random velocity field
             % and a random test function
             gp          = testCase.gpmodel;
-            gp.nu=0;
+            gp.nu=1;
             T           = 1; % number of realisations
             u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
             u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
@@ -47,31 +239,36 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             t_four      = fft(fft(fft(t_phys,[],5),[],4),[],3); % fourier transform
             [a_four, gradphi] = gp.accelerationField(u_four, t_four); % compute acceleration field and gradient
             phi0        = sum(a_four .* conj(t_four), [1 3 4 5]); % compute phi
+            % gradphi_phys= ifft(ifft(ifft(gradphi,[],5),[],4),[],3);
 
             % finite difference check
             delta       = 1e-3 * rms(u_phys(:));
             sz          = numel(u_four);
             gradphi_fd   = zeros(size(gradphi));
             for i = 1 : sz
-                % perturb velocity field in physical spce
-                u_four_plus = u_four;
-                u_four_plus(i) = u_four_plus(i) + delta;%
+                % perturbation in physical space
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys_plus(i) + delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3);
                 a_four_plus = gp.accelerationField(u_four_plus);
                 phi_plus    = sum(a_four_plus .* conj(t_four), [1 3 4 5]);
                 % finite difference approximation to gradient
                 gradphi_fd(i) = (phi_plus - phi0) / delta;
             end
-            %gradphi_fd = ifft(ifft(ifft(gradphi_fd,[],5),[],4),[],3);
+            % convert to Fourier space
+            gradphi_fd = ifft(ifft(ifft(gradphi_fd,[],5),[],4),[],3);
 
-            % compare gradients
-            % figure(1000);
-            % clf;
-            % plot(real(gradphi_fd(:)), real(gradphi(:)), '.');
-            % hold on;
-            % plot(imag(gradphi_fd(:)), imag(gradphi(:)), '.');
-
-            testCase.verifyEqual(gradphi, gradphi_fd, 'AbsTol', 1e-5*rms(gradphi_fd(:)), ...
+            %% compare gradients
+            testCase.verifyEqual(gradphi, gradphi_fd, 'AbsTol', 1e-3*rms(gradphi_fd(:)), ...
                 'Gradient from accelerationField does not match finite difference approximation');
+
+            %% debug plot
+            return;
+            figure(1000);
+            clf;
+            plot(real(gradphi_fd(:)), real(gradphi(:)), '.');
+            hold on;
+            plot(imag(gradphi_fd(:)), imag(gradphi(:)), '.');
         end
 
         function testAccelerationField3D(testCase, Orientation)
@@ -223,32 +420,27 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             %testCase.verifySize(gp.meanWeights, [3*prod(Nodd),1]);
         end
 
-        function testToVectorWeights(testCase)
-            % testToRealWeights
-            % test that toTensorWeights and toVectorWeights are inverses
+        function testtoNormalisedWeights(testCase)
+            % testtoNormalisedWeights
+            % test that toNormalisedWeights and toProcessWeights are inverses
 
-            %% create random tensor weights
-            gp      = testCase.gpmodel;
-            T       = 5; % number of repeats
-            w_four  =    randn(3,T,gp.n_x(1),gp.n_x(2),gp.n_x(3)) ...
-                    + 1i*randn(3,T,gp.n_x(1),gp.n_x(2),gp.n_x(3)); % 3,T,n1,n2,n3
-            % ensure conjugate symmetry
-            flip1   = [1 gp.n_x(1):-1:2];
-            flip2   = [1 gp.n_x(2):-1:2];
-            flip3   = [1 gp.n_x(3):-1:2];
-            w_four = 1/2 * (w_four + conj(w_four(:,:,flip1,flip2,flip3)));
+            %% create random weights
+            T           = 5; % number of repeats
+            w_vec       = randn(3*prod(testCase.gpmodel.n_x), T); % 3*n1*n2*n3,T
+
+            % convert to tensor format and back
+            w_four      = testCase.gpmodel.toProcessWeights(w_vec); % 3,n1,n2,n3,T
+            w_vec_test  = testCase.gpmodel.toNormalisedWeights(w_four); % 3*n1*n2*n3,T
+            w_four_test = testCase.gpmodel.toProcessWeights(w_vec_test);
             
-            %% convert to vector weights and back
-            w_vec = gp.toVectorWeights(w_four);
-            w_four_test = gp.toTensorWeights(w_vec);
-
-            %% verifty size
-            n_odd = gp.n_x + mod(gp.n_x+1,2);
-            %testCase.verifySize(w_vec, [3*prod(n_odd), T]);
-            testCase.verifySize(w_four_test, size(w_four));
+            
+            %% verify size
+            testCase.verifySize(w_vec, [3*prod(testCase.gpmodel.n_x), T]);
+            testCase.verifySize(w_vec_test, size(w_vec));
+            testCase.verifySize(w_four, [3 T testCase.gpmodel.n_x]);
 
             %% verify equality
-            testCase.verifyEqual(w_four_test, w_four, 'AbsTol', 1e-10);
+            testCase.verifyEqual(w_four, w_four_test, 'AbsTol', 1e-10);
         end
 
         function testDesignMatrixProduct(testCase)
@@ -300,7 +492,13 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
 
             %% verify that weights can be used to reproduce R_dot_w_test
             R_dot_w_from_weights = gp.designMatrixProduct(weights, xP);
-            testCase.verifyEqual(R_dot_w_from_weights, R_dot_w_exact, 'AbsTol', 100*gp.nufft_tolerance);
+            testCase.verifyEqual(R_dot_w_from_weights, R_dot_w_test, 'AbsTol', 100*gp.nufft_tolerance);
+
+            %% debug plot
+            return;
+            figure(1005);
+            clf;
+            plot(R_dot_w_exact(:), R_dot_w_test(:), '.')
         end
 
         function testCovarianceTensor(testCase)

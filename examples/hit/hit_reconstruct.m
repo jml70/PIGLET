@@ -9,24 +9,27 @@ makepath;
 
 %% input parameters
 if isunix
-    src_dir     = '/scratch/jml1g18/turtle/p512_decay/';
+    src_dir     = '/scratch/jml1g18/turtle/p512/';
 else
-    src_dir     = 'C:\Users\jml1g18\OneDrive - University of Southampton\Soton\Kriging\Datasets\hit/';
+    src_dir     = 'L:/turtle/p512_decay/';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
+input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 
-correl_pat      = '%s/downsample%dx/noise3/IsotropicGP.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d.mat';
+correl_pat      = '%s/downsample%dx/noise1/TruncatedGP128.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-acc128.mat';
 n_downsample    = 8;       % factor by which to downsample particles
 
 font_size       = 20;
 
-n_p_max         = 1e5;      % maximum number of particles to use in reconstruction
 checkoutput     = false;    % check output exists before processing
 uncertainty     = false;     % evaluate GPR uncertainty
 ensemble_uncertainty=false;         % evaluate uncertainty from ensemble
 ensemble_size   = 30;            % if empty, use model default
-b_use_acceleration=false;   % use acceleration informat?
+b_use_acceleration=true;   % use acceleration information?
+
+b_mle           = true;     % flag to use gradient descent MLE algorithm
+n_p_first_guess = 1e4;      % maximum number of particles to use in initial guess
+n_max_iter      = 1000;     % maximum number of iterations for MLE
 
 t_range         = 16416;    % timesteps to perform reconstructions for
 sample_range    = 1;
@@ -114,12 +117,23 @@ for tstep = t_range
         ds.model_file   = model_file;
         ds.t_recon      = ds.t;
         t_interp        = tic;
-        recon           = gpmodel.predict(...
-            xquery, ...
-            ds.xp{1}, ds.up{1}, ds.ap{1}, ...
-            'EnsembleUncertainty', ensemble_uncertainty, ...
-            'EnsembleSize', ensemble_size, ...
-            'Uncertainty', uncertainty);
+        if b_mle
+            % use approximate gradient descent algorithm to solve for
+            % maximum likelihood estimate of flow field
+            recon       = gpmodel.predictMLE(...
+                xquery, ...
+                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
+                'Pmax', n_p_first_guess, ...
+                'MaxIterations', n_max_iter);
+        else
+            recon           = gpmodel.predict(...
+                xquery, ...
+                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
+                'EnsembleUncertainty', ensemble_uncertainty, ...
+                'EnsembleSize', ensemble_size, ...
+                'Uncertainty', uncertainty);
+        end
+
         ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
         ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
         if recon.options.EnsembleUncertainty

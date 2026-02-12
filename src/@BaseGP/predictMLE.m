@@ -15,7 +15,7 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
     %   acc         [3,P]   optional: acceleration sampled at each of P points
     % Optional named parameters
     %   Pmax        (1,1)   maximum number of points for initial guess
-    %   max_iter    (1,1)   maximum number of iterations for solver
+    %   MaxIterations    (1,1)   maximum number of iterations for solver
     %   pgtol       (1,1)   tolerance on gradient for termination
     %   n_stdev     (1,1)   bound on normalised weights
     %   m           (1,1)   number of vectors for L-BFGS-B, 5-20 is good
@@ -29,7 +29,7 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
         vel         (3,:)   double
         acc         (3,:)   double = zeros(3,0)
         options.Pmax    (1,1) double {mustBePositive,mustBeInteger} = 5000 % 
-        options.max_iter(1,1) double {mustBePositive,mustBeInteger} = 50
+        options.MaxIterations(1,1) double {mustBePositive,mustBeInteger} = 200
         options.n_sigma (1,1) double {mustBePositive} = 4
         options.pgtol   (1,1) double {mustBePositive} = 1e-6
         options.m       (1,1) double {mustBePositive,mustBeInteger} = 10 % number of vectors for LBFGS-B
@@ -42,6 +42,29 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
     % particle cloud data must be right size
     assert(size(vel,2) == P, 'vel must be a 3 x %d', P);
     assert(size(acc,2) == P || size(acc,2)==0, 'acc must be 3 x %d or empty');
+
+
+    %% initialise output structure
+    % add fields to options to be consistent with predict interface
+    options.ApproximateKernel   = false;  % use approximate method to evaluate input kernel
+    options.Uncertainty         = false;  % compute uncertainty
+    options.GenerateEnsemble    = false;  % generate ensemble of realisations of the process weights
+    options.EnsembleSize        = 1;      % number of realisations to generate
+    options.EnsembleTraining    = false;  % update training data with conditional ensemble
+    options.EnsembleUncertainty = false;  % compute uncertainty from ensemble
+    options.Robust              = false;  % use robust estimation using leave-one-out cross-validation
+    options.RobustThreshold     = 4;      % z-score threshold for outlier detection using LOO-CV
+    options.KernelThreshold     = inf;    % threshold for maximum z-score of whitened input
+
+    out                 = struct();
+    out.options         = options; % record of options
+    out.position        = query;
+    out.velocity        = nan(size(query));
+    out.uncertainty     = nan(size(query));
+    out.vel_noise       = zeros(size(vel)); % estimated noise in input
+    out.vel_noise_var   = 0;  % variance of error in input
+    out.outlier         = false(1,P); % flag indicating outliers
+    out.ensemble        = struct(); % empty struct for now
 
     %% subtract mean flow with Reynolds decomposition
     vel         = obj.reynolds(pos, vel); 
@@ -57,8 +80,7 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
     fprintf('   constructing %d x %d covariance kernel from %d/%d data points\n', ksize*[1 1], P0, P);
     yvec        = vel0(:);  % flatten with component as fastest increasing
     
-    Kyy         = obj.covarianceTensor(pos0,pos0,'Exact',true);   % 3 P0 3 P0
-    Kyy         = reshape(Kyy, [ksize ksize]);
+    Kyy         = obj.covarianceTensor(pos0,pos0,'Approximate',false,'Matrix',true);   % [3*P0 3*P0]
     % add noise
     Knoise      = speye(ksize)* obj.noiseVariance;
     Kyy         = Kyy + Knoise;
@@ -153,12 +175,12 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
     %% get weights for solution
     fprintf('   solving for initial weights...\n');
     tic;
-    weights         = obj.weightVector(pos0, reshape(ywhite, [3 P0]));
+    [~,weights]     = obj.covarianceInnerProduct(zeros(3,0), pos0, reshape(ywhite, [3 P0]));
     n_weights       = numel(weights);
     weightsize      = size(weights);
     
     %% normalise weights
-    normweights     = obj.normaliseWeights(weights);
+    normweights     = obj.toNormalisedWeights(weights);
 
     fprintf('      # weights : %d\n', n_weights);
     fprintf('      rms weight: %g\n', rms(normweights));
@@ -171,12 +193,12 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
     % solve with BFGS
     BFGSopts        = struct();
     BFGSopts.x0     = normweights(:);% initial condition
-    BFGSopts.maxIts = options.max_iter;% maximum number of iterations 
+    BFGSopts.maxIts = options.MaxIterations;% maximum number of iterations 
     BFGSopts.pgtol  = options.pgtol;% tolerance for convergence
     BFGSopts.factr  = 1e1;  % see lbfgsb source code. "1e1 for high accuracy"
     BFGSopts.m      = options.m;% Number of limited-memory vectors to use in the algorithm
     % objective function
-    objective       = @(X) obj.dataObjective(pos, vel, X);
+    objective       = @(X) obj.dataObjective(X, pos, vel, acc);
     % invoke solver
     % bound weights by maximum number of standard deviations away from mean
     lb              =-ones(n_weights,1)*options.n_sigma;
@@ -186,17 +208,12 @@ function out = predictMLE(obj, query, pos, vel, acc, options)
     disp(info);
 
     %% convert back from normalised, real-valued format
-    weights             = obj.unNormaliseWeights(normweights);
+    weights             = obj.toProcessWeights(normweights);
     
     %% evaluate solution on query points
     fprintf('   evaluating solution at %d query points ...', Q);
     tic;
-    % get mean velocity field on query points
-    [~,U_query]         = obj.reynolds(query, zeros(size(query)));
-    % convert from normalised weight vector to known distribution
-    u_query             = obj.evaluateWeightsAt(weights, query);
-    u_query             = u_query + U_query;
-    out.velocity        = u_query;
+    out.velocity        = obj.designMatrixProduct(weights, query);;
     out.uncertainty     = nan([3 Q]);
     fprintf('took %0.2fs\n', toc);
 end

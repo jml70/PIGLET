@@ -1,4 +1,4 @@
-function [f,grad] = dataObjective(obj, pos, vel, realWeight)
+function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
     % [f, grad] = dataObjective(obj, pos, vel, weights)
     % 
     % computes the negative log-likelihood of the data (pos,vel)
@@ -6,77 +6,79 @@ function [f,grad] = dataObjective(obj, pos, vel, realWeight)
     % DFT model
     % 
     % Input:
-    %   pos     (3,P)       position of input data
-    %   vel     (3,P)       noisy observations
-    %   weights (N,1)       normalised weight vector, in real-valued and flattened format
+    %   weightvec   (:,1)       normalised weight vector, in real-valued and flattened format
+    %   pos         (3,P)       position of input data
+    %   vel         (3,P)       noisy observations
+    %   acc         (3,P)       (optional) acceleration of input data, for use with Navier-Stokes model
     % Output:
     %   f       (1,1)       negative log likelihood of these weights given the data
     %   grad    (N,1)       gradient in negative log likelihood
     arguments
         obj         (1,1)       HomogeneousGP
+        weightvec   (:,1)       double {mustBeReal}
         pos         (3,:)       double {mustBeReal}
         vel         (3,:)       double {mustBeReal}
-        realWeight  (:,1)       double {mustBeReal}
+        acc         (3,:)       double {mustBeReal} = [] % optional acceleration for use with Navier-Stokes model
     end
     %% check sizes
     P                  = size(pos,2); % number of data points
     assert(size(vel,2) == P, 'size(vel) should be (3,%d)', P);
-    assert(numel(realWeight) == 3*prod(obj.n_x), ...
+    assert(numel(weightvec) == 3*prod(obj.n_x), ...
         'size(weights) should be (%d,1)', 3*prod(obj.n_x));
+    if ~isempty(acc)
+        assert(size(acc,2) == P, 'size(acc) should be (3,%d)', P);
+    end
 
-    %% convert to complex weights with prior distribution
-    realWeight          = reshape(realWeight, [3 1 obj.n_x]);
-    weights             = realWeight;
-    iconj1              = [1 obj.n_x(1):-1:2];% index of complex conjugate pair
-    iconj2              = [1 obj.n_x(2):-1:2];
-    iconj3              = [1 obj.n_x(3):-1:2];
-    weights             = 1/2*(weights + weights(:,1,iconj1,iconj2,iconj3)) ...
-                        +1i/2*(weights - weights(:,1,iconj1,iconj2,iconj3));
-    weights             = pagemtimes(obj.kernelFactor, weights);
-    
-    %% evaluate log likelihood of weights
+    %% evaluate  log likelihood of weights
     % norm of gradient wrt. normalised weights is simple
     % see the calculation in check_conjgrad.m
-    f_weights           = sum(realWeight.^2,'all');
-    grad_weights        = 2*realWeight;
+    f_weights           = 0.5 * norm(weightvec, 'fro')^2;
+    grad_weights        = weightvec;
 
+    %% convert from normalised weights to complex weights
+    weights             = obj.toProcessWeights(weightvec); % 3,T,n1,n2,n3
+    
     %% evaluate model for underlying velocity field
     vel_model           = obj.designMatrixProduct(weights, pos);
     % normalised error of model observations, should be distributed 
     % as Gaussian with zero mean and unit variance
     eps_model           = (vel_model - vel) / sqrt(obj.noiseVariance);
     
-    %% evaluate log-likelhood of noise
+    %% evaluate log-likelhood of velocity noise
     % noise fit term: normalied error has unit variance 
-    f_noise             = sum(eps_model.^2, 'all');
-    % combine penalties
-    f                   = f_noise + f_weights;
+    f_noise             = 0.5 * norm(eps_model, 'fro')^2;
+
+    %% evaluate log likelihood of acceleration noise, if acc is provided
+    f_acc               = 0;
+    if ~isempty(acc)
+        acc_model       = obj.acceleration(pos, weights);
+        eps_acc         = (acc_model - acc) / sqrt(obj.accNoiseVariance);
+        f_acc           = 0.5 * norm(eps_acc, 'fro')^2;
+    end
+
+    %% combine penalties
+    f                   = f_noise + f_weights + f_acc;
     if nargout < 2
         return;
     end
 
     %% evaluate gradient of noise penalty
-    % evaluate Phi * eps, [N N N 3]
-    [PhiEps,k1,k2,k3]   = finufft3grid(eps_model', pos', obj.n_x, obj.domain);
-    assert(norm(k1 - obj.k1vec)<1e-6, 'expected wavenumber to match in x1 direction')
-    assert(norm(k2 - obj.k2vec)<1e-6, 'expected wavenumber to match in x2 direction')
-    assert(norm(k3 - obj.k3vec)<1e-6, 'expected wavenumber to match in x3 direction')
-    % permute to [3 1 N N N] order
-    PhiEps              = permute(PhiEps, [4 5 1 2 3]);
-    % I don't understand why there is a complex conjugate here... but it
-    % works!
-    PhiEps              = conj(PhiEps) / prod(obj.n_x);% account for normalisation
+    % evaluate Phi' * eps, [3 1 N N N]
+    PhiEps              = obj.designMatrixTranspose(pos, eps_model); % 3,1,N,N,N
     % find sqrt(Sigma) * Phi * eps, [3 1 N N N]
-    grad_noise          = pagemtimes(obj.kernelFactor, PhiEps);
-    grad_noise          = 2/sqrt(obj.noiseVariance) * grad_noise;
-    % account for ordering we apply to construct real signal
-    grad_noise          = squeeze(grad_noise);% 3 N N N
-    %grad_noise          = 1/2*(grad_noise + grad_noise(:,iconj,iconj,iconj)) ...
-    %                    +1i/2*(grad_noise - grad_noise(:,iconj,iconj,iconj));
-    grad_noise          = 1/2*(1+1i)*grad_noise ...
-                        + 1/2*(1-1i)*grad_noise(:,iconj1,iconj2,iconj3);
-    grad_noise          = real(grad_noise);
+    grad_noise          = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'ctranspose', PhiEps, 'none');
+    grad_noise          = 1/sqrt(obj.noiseVariance) * grad_noise;
+    grad_noise          = obj.toVectorWeights(grad_noise);
+
+    %% evaluate gradient of acceleration penalty, if acc is provided
+    grad_acc            = 0;
+    if ~isempty(acc)
+        [~,grad_acc]    = obj.acceleration(pos, weights, eps_acc/sqrt(obj.accNoiseVariance));
+        grad_acc=conj(grad_acc);
+        grad_acc        = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'ctranspose', grad_acc, 'none');
+        grad_acc        = obj.toVectorWeights(grad_acc);
+    end
 
     %% combine gradient of weight and data likelihood
-    grad                = grad_noise(:) + grad_weights(:);
+    grad                = grad_noise(:) + grad_weights(:) + grad_acc(:);
 
