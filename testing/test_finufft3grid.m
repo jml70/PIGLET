@@ -1,8 +1,8 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluating nonuniform DFT using finufft3grid
 
-n_pts   = 10e3;
-n_grid  = [128 128 128];
+n_pts   = 1e5;
+n_grid  = [256 256 256];
 domain  = [1 2 3];
 n_trans = 3; % number of transforms
 
@@ -35,7 +35,7 @@ f_err       = f_ref - f_dft;
 abs_error   = norm(f_err, 'fro');
 fprintf('|f - f_ref|: %g\n', abs_error);
 fprintf('|f_ref|    : %g\n', norm(f_ref,'fro'));
-
+return;
 %% compare components
 figure(1);
 clf;

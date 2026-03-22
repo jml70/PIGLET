@@ -19,7 +19,6 @@ function normweights = toNormalisedWeights(obj, weights)
     assert(size(weights,4) == obj.n_x(2), 'size(weights,4) should match length(obj.x2vec)');
     assert(size(weights,5) == obj.n_x(3), 'size(weights,5) should match length(obj.x3vec)');
 
-
     %% subtract mean
     weights     = weights - obj.meanWeights;
     

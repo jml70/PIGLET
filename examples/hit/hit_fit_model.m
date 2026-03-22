@@ -4,10 +4,10 @@ addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-sim_dir             = 'C:\Users\jml1g18\OneDrive - University of Southampton\Soton\Kriging\Datasets\hit/';
+sim_dir             = 'L:\turtle\p512_decay';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat           = '%s/downsample8x/noise3/IsotropicGP.mat';
+model_pat           = '%s/downsample32x/noise1/IsotropicGP.mat';
 
 font_size           = 24;
 
@@ -71,6 +71,12 @@ SNN                 = 2*(RNN0 + RNN);
 kfine               = logspace(-4, 0, 1e4) * max(gpmodel.kappa) * 2;
 E3D                 = gpmodel.energySpectralDensity(kfine);
 
+%% acceleration noise variance
+% assuming position error is uncorrelated in time, 
+% <eps_u^2> = sum(fs.Ustencil.^2) <eps_x>^2
+% <eps_a^2> = sum(fs.Astencil.^2) <eps_x>^2
+gpmodel.accNoiseVariance = gpmodel.noiseVariance * sum(fs.Astencil.^2) / sum(fs.Ustencil.^2);
+
 %% evaluate dissipation from fit
 % evaluate mean square gradient from correlation function
 [dRLL2_0,dRNN2_0]   = gpmodel.correlation(0, 'Derivative', 2);
@@ -81,7 +87,8 @@ tau_eta             = sqrt(nu/epsilon);
 %% report measurement noise
 fprintf('<u^2> (direct): %g\n', gpmodel.u_var);
 fprintf('RLL(0)        : %g\n', RLL0);
-fprintf('noise         : %g\n', gpmodel.noiseVariance);
+fprintf('vel noise     : %g (sigma_u = %g)\n', gpmodel.noiseVariance, sqrt(gpmodel.noiseVariance));
+fprintf('acc noise     : %g (sigma_a = %g)\n', gpmodel.accNoiseVariance, sqrt(gpmodel.accNoiseVariance));
 fprintf('SNR           : %0.1f dB\n', -10*log10(gpmodel.noiseVariance/gpmodel.u_var));
 fprintf('\n');
 fprintf('tau_eta       : %g\n', tau_eta);

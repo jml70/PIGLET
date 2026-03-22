@@ -14,6 +14,7 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
         tol     (1,1)   double {mustBePositive} = 1e-10
     end
     n_pts   = size(x, 1);
+    n_trans = size(DFT, 4);
     assert(length(kx) == size(DFT,1), 'wavenumber vector must match first dimension');
     assert(length(ky) == size(DFT,2), 'wavenumber vector must match second dimension');
     assert(length(kz) == size(DFT,3), 'wavenumber vector must match third dimension');
@@ -44,9 +45,23 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
     %DFT     = fftshift(fftshift(fftshift(DFT,1),2),3);    % correct ordering
     %DFT     = DFT / prod(n_k);  % account for normalisation
     
-    %opts    = struct('debug',2,'spread_thread',2,'spread_debug',2);
-    opts    = struct('modeord', 1, ...
-        'nthreads', feature('numcores')*(1+ispc));
+    opts    = struct('modeord', 1, ...% opts.modeord: 0 (CMCL increasing mode ordering, default), 1 (FFT ordering)
+            'nthreads', 0, ...%opts.nthreads:   number of threads, or 0: use all available (default)
+            'debug', 0, ...
+            'spread_debug', 0, ...
+            'spread_kerevalmeth', 1, ... % 0: exp(sqrt()), 1: Horner ppval (faster)
+            'spread_thread', 0, ... % 0 auto,1 seq multithread, 2 parallel spreading across threads
+            'spread_sort', 1, ... % 0 (don't sort NU pts), 1 (do), 2 (auto, default)
+            'maxbatchsize', 0, ... % 0=automatic
+            'upsampfac', 1.25, ... %  upsampling ratio sigma: 2.0 std, 1.25 small FFT, 0.0 auto
+            'fftw', 0); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
+    % use multithreaded finufft
+    if n_trans < feature('numcores')
+        opts.nthreads=n_trans;  % for few transforms, use one thread/transform
+    else
+        opts.nthreads=0;        % for many transforms, let finufft decide
+    end
+    
     f       = finufft3d2(x(:,1), x(:,2), x(:,3), +1, tol, DFT, opts);
     f       = f / prod(n_k); % account for DFT normalisation after
 

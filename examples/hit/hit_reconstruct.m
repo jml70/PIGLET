@@ -15,9 +15,9 @@ else
 end
 input_pat       = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
 
-correl_pat      = '%s/downsample%dx/noise1/TruncatedGP128.mat';
-recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-acc128.mat';
-n_downsample    = 8;       % factor by which to downsample particles
+correl_pat      = '%s/downsample%dx/noise1/HomogeneousGP128.mat';
+recon_pat       = '%s/downsample%dx/t%06d/noise1/s%04d-fminunc10.mat';
+n_downsample    = 2;       % factor by which to downsample particles
 
 font_size       = 20;
 
@@ -25,11 +25,11 @@ checkoutput     = false;    % check output exists before processing
 uncertainty     = false;     % evaluate GPR uncertainty
 ensemble_uncertainty=false;         % evaluate uncertainty from ensemble
 ensemble_size   = 30;            % if empty, use model default
-b_use_acceleration=true;   % use acceleration information?
+b_use_acceleration=0;   % use acceleration information?
 
-b_mle           = true;     % flag to use gradient descent MLE algorithm
-n_p_first_guess = 1e4;      % maximum number of particles to use in initial guess
-n_max_iter      = 1000;     % maximum number of iterations for MLE
+b_mle           = 1;b_use_acceleration;      % flag to use gradient descent MLE algorithm
+n_p_first_guess = 1e3;      % maximum number of particles to use in initial guess
+n_max_iter      = 10;     % maximum number of iterations for MLE
 
 t_range         = 16416;    % timesteps to perform reconstructions for
 sample_range    = 1;
@@ -54,6 +54,7 @@ pool            = gcp('nocreate');
 if isempty(pool)
     pool        = parpool('Threads');
 end
+setenv('OMP_NUM_THREADS', num2str(feature('numcores')));
 
 %% load correlation from file
 model_file     = sprintf(correl_pat, src_dir, n_downsample);
@@ -124,7 +125,8 @@ for tstep = t_range
                 xquery, ...
                 ds.xp{1}, ds.up{1}, ds.ap{1}, ...
                 'Pmax', n_p_first_guess, ...
-                'MaxIterations', n_max_iter);
+                'MaxIterations', n_max_iter,...
+                'Algorithm', 'fminunc');
         else
             recon           = gpmodel.predict(...
                 xquery, ...
@@ -182,8 +184,11 @@ clf;
 scale=0.05;
 plot3(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), 'ko', 'markerfacecolor', 'k', 'markersize', 4);
 hold on;
-quiver3sc(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), ...
-    up_sel(1,:), up_sel(2,:), up_sel(3,:), scale, 'k-');
+% quiver3sc(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), ...
+%     up_sel(1,:), up_sel(2,:), up_sel(3,:), scale, 'k-');
+
+quiver3(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), ...
+     up_sel(1,:), up_sel(2,:), up_sel(3,:), 'k-');
 
 c = 1;
 h_slice = slicen(x1vec, x2vec, x3vec, ui_recon(:,:,:,c), x1vec([1 end]), x2vec(end), x3vec(end));
@@ -223,8 +228,11 @@ hold on;
 rx=1:2:length(x1vec);
 ry=1:2:length(x2vec);
 % reference vectors
-quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-', 'color', [1 1 1]*.5);
-quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
+%quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-', 'color', [1 1 1]*.5);
+%quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
+quiver(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-', 'color', [1 1 1]*.5);
+quiver(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
+
 % data points
 dx3=mean(diff(x3vec));
 r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;

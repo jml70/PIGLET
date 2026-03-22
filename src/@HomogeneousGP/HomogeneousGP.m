@@ -5,30 +5,34 @@ classdef HomogeneousGP < BaseGP
 
     properties
         % definition of grid in physical space
-        x1vec          (1,:)       double = []  % x coordinates of grid points
-        x2vec          (1,:)       double = []  % y coordinates of grid points
-        x3vec          (1,:)       double = []  % z coordinates of grid points
-        domainSize     (1,3)       double = [1,1,1] % size of domain in each direction
-        domain         (2,3)       double = [0,0,0;1,1,1] % limits of domain in each direction
-        n_x            (1,3)       double = [16,16,16] % number of grid points in each direction
+        x1vec          (1,:)        double = []  % x coordinates of grid points
+        x2vec          (1,:)        double = []  % y coordinates of grid points
+        x3vec          (1,:)        double = []  % z coordinates of grid points
+        domainSize     (1,3)        double = [1,1,1] % size of domain in each direction
+        domain         (2,3)        double = [0,0,0;1,1,1] % limits of domain in each direction
+        n_x            (1,3)        double = [16,16,16] % number of grid points in each direction
         % definition of grid in wavenumber space
-        k1vec          (1,:)       double = []  % wavenumbers in x direction
-        k2vec          (1,:)       double = []  % wavenumbers in y direction
-        k3vec          (1,:)       double = []  % wavenumbers in z direction
+        k1vec          (1,:)        double = []  % wavenumbers in x direction
+        k2vec          (1,:)        double = []  % wavenumbers in y direction
+        k3vec          (1,:)        double = []  % wavenumbers in z direction
         % energy spectral density
-        R00            (3,3)       double = eye(3) % velocity single point variance
-        kernelFactor   (3,3,:,:,:) double = [] % factorisation of energy spectral density tensor
-        meanWeights    (3,1,:,:,:) double = [] % mean of the process weights
-        nufft_tolerance (1,1)   double = 1e-7 % tolerance for NUFFT computations
+        R00            (3,3)        double = eye(3) % velocity single point variance
+        kernelFactor   (3,3,:,:,:)  double = [] % factorisation of energy spectral density tensor
+        meanWeights    (3,1,:,:,:)  double = [] % mean of the process weights
+        nufft_tolerance (1,1)       double = 1e-9 % tolerance for NUFFT computations
+        meanBodyForce   (3,1)       double = [0;0;0] % mean body force per unit mass for Navier-Stokes model
         % accumulators for mean weights and their variance
-        meanWeightSum  (3,1,:,:,:) double = 0; % sum of weights added to training data
-        nWeightSum     (1,1)       double = 0; % number of weight samples accumulated
-        varWeightSum   (3,3,:,:,:) double = 0; % covariance of weights added to training data
-        nWeightVarSum  (1,1)       double = 0; % number of weight samples accumulated for variance
+        meanWeightSum  (3,1,:,:,:)  double = 0; % sum of weights added to training data
+        nWeightSum     (1,1)        double = 0; % number of weight samples accumulated
+        varWeightSum   (3,3,:,:,:)  double = 0; % covariance of weights added to training data
+        nWeightVarSum  (1,1)        double = 0; % number of weight samples accumulated for variance
         % noise model
-        CtY_noise       (3,1)   double = [0;0;0]; % RHS of noise model
-        CtC_noise       (:,:)   double = 1; % LHS of noise model
-        n_train_noise   (1,1)   double = 0; % number of data points used to train noise observations
+        CtY_noise       (3,1)       double = [0;0;0]; % RHS of noise model
+        CtC_noise       (:,:)       double = 1; % LHS of noise model
+        n_train_noise   (1,1)       double = 0; % number of data points used to train noise observations
+    end
+    properties (Transient)
+        weightFormat   (1,1)        double = 1; % 1 = real valued field, 2 = fourier coefficients
     end
 
     methods

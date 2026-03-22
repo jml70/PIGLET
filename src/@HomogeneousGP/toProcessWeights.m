@@ -23,8 +23,12 @@ function weights = toProcessWeights(obj, normweights)
     
     %% unnormalise by standard deviation
     % factor of prod(obj.n_x) appears due to dft normalisation
-    weights     = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'none', weights, 'none');
-    
+    % force cast to complex, since pagemtimes is 10x slower when mixing
+    % real-complex inputs
+    obj.kernelFactor = complex(obj.kernelFactor);
+    weights     = pagemtimes(obj.kernelFactor, 'none', weights, 'none');
+    weights     = weights * sqrt(prod(obj.n_x));
+
     %% add mean back in
     weights     = weights + obj.meanWeights;
 end

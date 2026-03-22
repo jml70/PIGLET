@@ -13,9 +13,9 @@ sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 particles_pat       = '%s/%s_particles.h5';
 check_pat           = '%s/%s_checkpoint_%d.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise1.mat';
+recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
 
-x_noise_std         = 2.2616e-04;%3*4.4354e-05;   % uncertainty in particle position
+x_noise_std         = 0.1*2.2616e-04;%3*4.4354e-05;   % uncertainty in particle position
 n_downsample        = 8;            % factor by which to downsample particles
 n_box_per_side      = 8;            % split domain into equal parts
 refinement          = 1;
@@ -151,10 +151,10 @@ for n = 1 : n_timestep
         id              = cellfun(@(x)x(:,stillinbox), id    , 'UniformOutput', false);
         
         %% differentiate track using polynomial interpolation
-        [Xkernel,Vkernel,Akernel]= ppkernel(delta_iter_trk*dt, delta_iter_fit*dt, polyorder);
-        xp              = pagemtimes(Xkernel, xp_noisy);
-        up              = pagemtimes(Vkernel, xp_noisy);
-        ap              = pagemtimes(Akernel, xp_noisy);
+        [Xstencil,Ustencil,Astencil]= ppstencil(delta_iter_trk*dt, delta_iter_fit*dt, polyorder);
+        xp              = pagemtimes(Xstencil, xp_noisy);
+        up              = pagemtimes(Ustencil, xp_noisy);
+        ap              = pagemtimes(Astencil, xp_noisy);
         % convert back to cell array
         xp              = reshape(mat2cell(permute(xp, [2 3 1]), 3, n_p, ones(1,fit_length)), [1 fit_length]);
         up              = reshape(mat2cell(permute(up, [2 3 1]), 3, n_p, ones(1,fit_length)), [1 fit_length]);
@@ -210,6 +210,10 @@ for n = 1 : n_timestep
         fs.xp_ref   = xp_ref; % position
         fs.up_ref   = up_ref; % velocity
         fs.ap_ref   = ap_ref; % acceleration
+        % stencils
+        fs.Xstencil = Xstencil;
+        fs.Ustencil = Ustencil;
+        fs.Astencil = Astencil;
         % reference velocity field reconstruction
         fs.ui_ref   = ui_ref;
         % make output directory if necessary

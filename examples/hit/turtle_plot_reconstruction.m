@@ -1,20 +1,20 @@
-addpath([pwd '/../misc/']);
+addpath([pwd '/../../../misc/']);
 addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
-src_dir             = 'L:\turtle\p512';
+src_dir             = 'L:\turtle\p512_decay';
 simname             = 'p512';
 %recon_pat           = '%s/downsample%dx/t%06d/reference/s%04d-ufc.mat';
-recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
+%recon_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 %recon_pat           = '%s/downsample%dx/t%06d/noise0/s%04d-r3.mat';
-%recon_pat           = '%s/downsample%dx/t%06d/noise1_212/s%04d-homo128-10.mat';
+recon_pat           = '%s/downsample%dx/t%06d/noise1/s%04d-homo128.mat';
 
-downsample          = 8;
-tstep               = 2^14-32;% 8160;
+downsample          = 2;
+tstep               = 16416;% 8160;
 sampleid            = 1;
 
 font_size           = 28;
-fig_offset          = 200;
+fig_offset          = 0;
 b_plot_uncertainty  = 0;
 
 %% load reconstruction
@@ -65,9 +65,11 @@ end
 ui_error            = ui_recon-ui_ref;
 ui_uncert_vav       = squeeze(mean(fs.ui_uncertainty,[1 2 3]));           
 ui_error_profile    = squeeze(sqrt(var(ui_error,[],[2 3])));
+ui_error_vav        = squeeze(mean(ui_error.^2, [1 2 3]));
 
-fprintf('MSE: %g %g %g\n', squeeze(mean(ui_error.^2, [1 2 3])));
-fprintf('%g\n', mean(ui_error.^2,'all'));
+fprintf('Velocity MSE:  %10g %10g %10g [m^2/s^2]\n', ui_error_vav);
+fprintf('               %10g %10g %10g u''^2\n', ui_error_vav/flow.u_prime^2);
+fprintf('Total MSE:     %g\n', sum(ui_error_vav));
 
 %% evaluate velocity gradients
 V               = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec, ...
@@ -77,7 +79,16 @@ Vref            = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec
 
 V               = gradient_fun(V, @gradient_o2, {'QA', 'QW'});
 Vref            = gradient_fun(Vref, @gradient_o2, {'QA', 'QW'});
-                    
+
+w_error         = Vref.omega-V.omega;
+w_error_mse     = mean(w_error.^2, 2:4);
+Q_error         = Vref.QA-V.QA;
+Q_error_rmse    = sqrt(mean(Q_error.^2,'all'));
+fprintf('Vorticity MSE:%10g %10g %10g [s^-1]\n', w_error_mse);
+fprintf('              %10g %10g %10g tau_eta^-2\n', w_error_mse*flow.tau_eta^2);
+fprintf('Q RMSE:       %10g [s^-2]\n', Q_error_rmse);
+fprintf('              %10g tau_eta^-2\n', Q_error_rmse*flow.tau_eta^2);
+
 %% display reconstruction in 3D
 figure(fig_offset+1);
 clf;
@@ -182,7 +193,7 @@ camlight headlight;
 %camlight(30,-60)
 lighting gouraud;
 axis tight;
-
+return;
 %% plot error profile
 figure(fig_offset+3);
 clf;

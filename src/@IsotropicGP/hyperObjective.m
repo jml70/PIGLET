@@ -55,4 +55,10 @@ function [f, grad] = hyperObjective(obj, theta_star, rcut)
                 + 2*(r_hist_cut - SNN_sum_cut ./ SNN_r) .* SNN_kernel ./ SNN_r;
     grad        = sum(grad,1);
     grad        = grad(:);
+
+    %% normalise both by number of data
+    % this avoids problems with numerical precision
+    n_hist      = sum(obj.r_hist,'all');
+    f           = f/n_hist;
+    grad        = grad/n_hist;
 end

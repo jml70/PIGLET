@@ -10,9 +10,9 @@ sim_dir             = 'L:\turtle\p512_decay\';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 hit_model_pat       = '%s/downsample8x/noise1/IsotropicGP.mat';
-hom_model_pat       = '%s/downsample8x/noise1/TruncatedGP128.mat';
+hom_model_pat       = '%s/downsample8x/noise1/HomogeneousGP128.mat';
 font_size           = 24;
-truncate            = true; % flag to enable or disable trunctation of high wavenumber modes
+truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
 
 %% start parallel pool
 pool                = gcp('nocreate');
@@ -33,7 +33,7 @@ u_prime             = sqrt(u_var);
 fprintf('done\n');
 
 %% create homogeneous GP model
-% quadruple resolution to account for periodicity of the homogeneous GP model
+% increase resolution to account for periodicity of the homogeneous GP model
 n_grid              = 2*hit.n_x; 
 % spacing between grid elements
 dx                  = hit.domainSize ./ (hit.n_x-1);

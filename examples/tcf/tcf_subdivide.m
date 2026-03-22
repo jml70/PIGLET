@@ -11,7 +11,7 @@ simname         = 'Re180_128_192_192';
 prt_pat         = '%s/%s_tracers.h5';
 vel_pat         = '%s/%s_U.h5';
 recon_pat       = '%s/downsample%dx/t%06d/s%04d-noise0-pad.mat';
-x_noise_std     = 0/sqrt(2)*1e-4;%5e-5;     % uncertainty in particle position
+x_noise_std     = 1/sqrt(2)*1e-4;%5e-5;     % uncertainty in particle position
 n_downsample    = 32;        % factor by which to downsample particles
 font_size       = 20;
 subdomain_range = 1 : 72;
@@ -157,9 +157,9 @@ for trecon = tstep.'
             up_ref{i}   = up_ref{i}(:,~out);
         end
         % differentiate track using polynomial interpolation
-        [Pkernel,Vkernel,Akernel]= ppkernel(tau);
-        up_noisy        = pagemtimes(Vkernel, xp_noisy);
-        xp_noisy        = pagemtimes(Pkernel, xp_noisy);
+        [Xstencil,Ustencil,Astencil]= ppstencil(tau);
+        up_noisy        = pagemtimes(Ustencil, xp_noisy);
+        xp_noisy        = pagemtimes(Xstencil, xp_noisy);
         % convert back to cell array
         n_p             = size(xp_noisy,3);
         xp_t            = reshape(mat2cell(permute(xp_noisy, [2 3 1]), 3, n_p, ones(1,n_tau)), [1 n_tau]);
@@ -202,6 +202,10 @@ for trecon = tstep.'
         fs.up_ref   = up_ref;
         fs.id       = id;
         fs.np       = n_sel;
+        % save stencils
+        fs.Xstencil = Xstencil;
+        fs.Ustencil = Ustencil;
+        fs.Astencil = Astencil;
         % reference velocity field reconstruction
         fs.ui_ref   = ui_recon_ref;
         save(recon_file, '-struct', 'fs');

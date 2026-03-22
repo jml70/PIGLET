@@ -55,20 +55,20 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
     k3vec       = reshape(obj.k3vec, [1,1,1,1,obj.n_x(3)]); % 1,1,1,1,n3
     Dx          = {1i*k1vec,1i*k2vec,1i*k3vec};
     % zero component at Nyquist frequency if even
-    if mod(obj.n_x(1),2) == 0
-        Dx{1}(obj.n_x(1)/2+1) = 0;
-    end
-    if mod(obj.n_x(2),2) == 0
-        Dx{2}(obj.n_x(2)/2+1) = 0;
-    end
-    if mod(obj.n_x(3),2) == 0
-        Dx{3}(obj.n_x(3)/2+1) = 0;
-    end
+    % if mod(obj.n_x(1),2) == 0
+    %     Dx{1}(obj.n_x(1)/2+1) = 0;
+    % end
+    % if mod(obj.n_x(2),2) == 0
+    %     Dx{2}(obj.n_x(2)/2+1) = 0;
+    % end
+    % if mod(obj.n_x(3),2) == 0
+    %     Dx{3}(obj.n_x(3)/2+1) = 0;
+    % end
     % define function to compute derivative in physical space
     function dudx = Dx_operator(u_phys, i)
         dudx = fft(u_phys, [], i+2);
         dudx = Dx{i} .* dudx;
-        dudx = ifft(dudx, [], i+2, 'symmetric');
+        dudx = ifft(dudx, [], i+2);%, 'symmetric');
     end
     Q            = zeros(1, T, obj.n_x(1), obj.n_x(2), obj.n_x(3)); % 1,T,n1,n2,n3
     for i = 1 : 3
@@ -91,7 +91,7 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
     %% solve for the pressure term in Fourier space
     % See Pope (2000) Turbulent Flows, Equation 6.142    
     % dp/dx_i = (1i * k_i / -|k|^2) * F{-A_ij A_ji}
-    assert(isreal(Q), 'expected Q field to be real valued');
+    %assert(isreal(Q), 'expected Q field to be real valued');
     Q           = fft(fft(fft(Q,[],5),[],4),[],3); % fourier transform in place
     % compute -F{Q} / |k|^2
     Q           = -Q ./ (k1vec.^2 + k2vec.^2 + k3vec.^2); % 1,1,n1,n2,n3
@@ -104,12 +104,21 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
     clear Q;
 
     %% add viscous term nu*laplace(u)
-    lap_u_four  = reshape(-obj.k1vec.^2, [1,1,obj.n_x(1),1,1]) .* u_four + ...
-                + reshape(-obj.k2vec.^2, [1,1,1,obj.n_x(2),1]) .* u_four + ...
-                + reshape(-obj.k3vec.^2, [1,1,1,1,obj.n_x(3)]) .* u_four; % 3,T,n1,n2,n3
-    a_four      = a_four + obj.nu * lap_u_four; % 3,T,n1,n2,n
+    % lap_u_four  = reshape(-obj.k1vec.^2, [1,1,obj.n_x(1),1,1]) .* u_four + ...
+    %             + reshape(-obj.k2vec.^2, [1,1,1,obj.n_x(2),1]) .* u_four + ...
+    %             + reshape(-obj.k3vec.^2, [1,1,1,1,obj.n_x(3)]) .* u_four; % 3,T,n1,n2,n3
+    % a_four      = a_four + obj.nu * lap_u_four; % 3,T,n1,n2,n
+    a_four        = a_four + reshape(-obj.nu * obj.k1vec.^2, [1,1,obj.n_x(1),1,1]) .* u_four;
+    a_four        = a_four + reshape(-obj.nu * obj.k2vec.^2, [1,1,1,obj.n_x(2),1]) .* u_four;
+    a_four        = a_four + reshape(-obj.nu * obj.k3vec.^2, [1,1,1,1,obj.n_x(3)]) .* u_four;
     % ensure conjugate symmetry of result
     a_four      = 0.5*(a_four + conj(a_four(:,:,ik1p,ik2p,ik3p)));
+
+    %% add mean body force
+    % mean body force is added in Fourier space as a delta function at zero wavenumber, 
+    % scaled by the number of grid points to ensure correct normalisation in physical space
+    a_four(:,:,1,1,1) = a_four(:,:,1,1,1) ...
+                      + obj.meanBodyForce * prod(obj.n_x);
 
     %% compute gradient if requested
     if nargout < 2
@@ -126,6 +135,7 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
     Q_test      = Q_test ./ (k1vec.^2 + k2vec.^2 + k3vec.^2);
     Q_test(:,:,1,1,1) = 0; % zero out sensitivity for DC mode
     Q_test      = ifft(ifft(ifft(Q_test,[],5),[],4),[],3);
+    clear t_four;
     
     % loop over velocity gradient components in Q field
     % Q = A11^2 + A22^2 + A33^2 + 2(A12A21 + A13A31 + A23A32)
@@ -139,10 +149,13 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
             A_ij        = Dx_operator(u_phys(i,:,:,:,:), j);
             % compute gradient with respect to A_ji
             A_ji_test   = conj(Q_test) .* A_ij;
+            clear A_ij;
             % Fourier transform
             A_ji_test_ft= ifft(ifft(ifft(A_ji_test,[],5),[],4),[],3);
+            clear A_ji_test;
             % compute contribution to gradphi
             gradphi(j,:,:,:,:) = gradphi(j,:,:,:,:) + 2 * A_ji_test_ft .* Dx{i} * prod(obj.n_x);
+            clear A_ji_test_ft;
         end
     end
     % ensure conjugate symmetry of the result

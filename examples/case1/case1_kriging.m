@@ -13,7 +13,7 @@ end
 dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_001';
 input_pat       = '%s/%s/s%04d-cv10.mat';
 recon_pat       = '%s/%s/s%04d-cv10-approx.mat';
-correl_pat      = '%s/%s/../../DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/GPModel.mat';
+correl_pat      = '%s/%s/../../DA_CASE01_TR/DA_CASE01_TR_ppp_0_010/IsotropicGP.mat';
 
 font_size       = 20;
 
@@ -84,10 +84,10 @@ for tstep = tstep_range
     fprintf('   kriging reconstruction:\n');
     t_interp        = tic;
     if approximate
-        recon       = correlation.interpolateDFT(ximat, pos{1}, vel{1}, ...
+        recon       = correlation.predictMLE(ximat, pos{1}, vel{1}, ...
             'max_iter', n_max_iter);
     else
-        recon       = correlation.interpolate(ximat, pos, vel, acc, 1, 1, 'Uncertainty', uncertainty);
+        recon       = correlation.predict(ximat, pos{1}, vel{1}, acc{1}, 'Uncertainty', uncertainty);
     end
     ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
     ds.ui_uncertainty= permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);

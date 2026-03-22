@@ -1,4 +1,4 @@
-function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
+function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     % [f, grad] = dataObjective(obj, pos, vel, weights)
     % 
     % computes the negative log-likelihood of the data (pos,vel)
@@ -10,6 +10,8 @@ function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
     %   pos         (3,P)       position of input data
     %   vel         (3,P)       noisy observations
     %   acc         (3,P)       (optional) acceleration of input data, for use with Navier-Stokes model
+    % Optional inputs:
+    %   scale      (:,1)       diagonal preconditioner for the weight vector
     % Output:
     %   f       (1,1)       negative log likelihood of these weights given the data
     %   grad    (N,1)       gradient in negative log likelihood
@@ -19,6 +21,7 @@ function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
         pos         (3,:)       double {mustBeReal}
         vel         (3,:)       double {mustBeReal}
         acc         (3,:)       double {mustBeReal} = [] % optional acceleration for use with Navier-Stokes model
+        options.scale (:,1)    double {mustBeReal} = 1 % optional preconditioner
     end
     %% check sizes
     P                  = size(pos,2); % number of data points
@@ -28,6 +31,19 @@ function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
     if ~isempty(acc)
         assert(size(acc,2) == P, 'size(acc) should be (3,%d)', P);
     end
+    assert(isscalar(options.scale) || length(options.scale) == length(weightvec), ...
+        'preconditioner scale should be scalar or same size as weight vector');
+
+    %% convert kernelFactor to complex
+    % in subsequent calls within this function, we will use pagemtimes
+    % pagemtimes is 10x slower when mixing real-complex inputs
+    % we ensure the model stores the kernelFactor in complex form (even
+    % though it is real-valued) for speed. cast to complex is free once
+    % kernelFactor is complex. this costs memory but is acceptable.
+    obj.kernelFactor    = complex(obj.kernelFactor);
+
+    %% apply preconditioner
+    weightvec           = weightvec .* options.scale;
 
     %% evaluate  log likelihood of weights
     % norm of gradient wrt. normalised weights is simple
@@ -66,8 +82,9 @@ function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
     % evaluate Phi' * eps, [3 1 N N N]
     PhiEps              = obj.designMatrixTranspose(pos, eps_model); % 3,1,N,N,N
     % find sqrt(Sigma) * Phi * eps, [3 1 N N N]
-    grad_noise          = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'ctranspose', PhiEps, 'none');
-    grad_noise          = 1/sqrt(obj.noiseVariance) * grad_noise;
+    % factor of sqrt(prod(obj.n_x)) arises due to FFT normalisation
+    grad_noise          = pagemtimes(obj.kernelFactor, 'ctranspose', PhiEps, 'none');
+    grad_noise          = (sqrt(prod(obj.n_x))/sqrt(obj.noiseVariance)) * grad_noise;
     grad_noise          = obj.toVectorWeights(grad_noise);
 
     %% evaluate gradient of acceleration penalty, if acc is provided
@@ -81,4 +98,10 @@ function [f,grad] = dataObjective(obj, weightvec, pos, vel, acc)
 
     %% combine gradient of weight and data likelihood
     grad                = grad_noise(:) + grad_weights(:) + grad_acc(:);
+    grad                = grad .* options.scale;
 
+    %% return info for Hessian-vector product
+    if nargout < 3
+        return;
+    end
+    Hinfo               = pos;

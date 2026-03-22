@@ -14,7 +14,7 @@ function fit(obj, rcut, options)
     arguments
         obj         (1,1)   IsotropicGP
         rcut        (1,1)   double = obj.rvec(end)
-        options.InitialGuess = 'lsq' % lsq or uniform
+        options.InitialGuess = 'zero' % lsq, uniform, kolmogorov or zero
         options.Algorithm = 'interior-point'
     end
 
@@ -29,7 +29,9 @@ function fit(obj, rcut, options)
         'Algorithm', options.Algorithm, ...
         'SpecifyObjectiveGradient', true, ...
         'EnableFeasibilityMode', false,...
-        'ConstraintTolerance', 1e-6, ...
+        'ConstraintTolerance', 1e-8, ...
+        'StepTolerance', 1e-8, ...
+        'FunctionTolerance', 1e-8, ...
         'Display', 'final-detailed');
 
     if strcmpi(options.InitialGuess, 'lsq')
@@ -39,19 +41,32 @@ function fit(obj, rcut, options)
     elseif strcmpi(options.InitialGuess, 'uniform')
         % initial guess: uniform spectrum with small noise
         theta0          = obj.u_var/obj.n_kappa * ones(obj.n_kappa,1);
-        sigma0          = obj.u_var*1e-3;
+        sigma0          = obj.u_var*1e-2;
         theta0star      = [sigma0; theta0];
         fprintf('using uniform spectrum initial guess\n');
+    elseif strcmpi(options.InitialGuess, 'kolmogorov')
+        % initial guess: k^(-5/3) spectrum
+        theta0          = obj.kappa(:).^(-5/3 - 4);
+        theta0          = theta0 / sum(theta0) * obj.u_var;
+        sigma0          = obj.u_var*1e-2;
+        theta0star      = [sigma0; theta0];
+        fprintf('using k^(-5/3) spectrum initial guess\n');
+    elseif strcmpi(options.InitialGuess, 'zero')
+        theta0          = zeros(obj.n_kappa,1);
+        sigma0          = obj.u_var*1e-2;
+        theta0star      = [sigma0; theta0];
+        fprintf('using zero initial guess\n');
     else
         error('unrecognised initial guess type %s', initialGuess);
     end
     sigma_lb        = obj.u_var*1e-6;% lower bound on noise
     % solve optimisaiton for non-negative theta*
     objective       = @(x) obj.hyperObjective(x, rcut);
-    thetastar       = fmincon(objective, theta0star, [], [], [], [], [sigma_lb; zeros(obj.n_kappa,1)], [], [], optim);
+    [thetastar,fval]= fmincon(objective, theta0star, [], [], [], [], [sigma_lb; zeros(obj.n_kappa,1)], [], [], optim);
     noiseVariance   = thetastar(1);
     theta           = thetastar(2:end);
-
+    fprintf('reached a minimum of %10.3g\n', fval);
+    
     %% evaluate
     obj.noiseVariance= noiseVariance;
     obj.theta_U     = theta(:);

@@ -7,15 +7,15 @@ makepath;
 if isunix
     sim_dir         = '/scratch/jml1g18/turtle/p512/';
 else
-    sim_dir         = 'C:\Users\jml1g18\OneDrive - University of Southampton\Soton\Kriging\Datasets\hit\';
+    sim_dir         = 'L:\turtle\p512_decay\';
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-input_pat           = '%s/downsample%dx/t%06d/s%04d-noise3.mat';
-model_pat           = '%s/downsample%dx/noise3/IsotropicGP.mat';
+input_pat           = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+model_pat           = '%s/downsample%dx/noise0/IsotropicGP.mat';
 
 n_downsample        = 8;
-sample_range        = 1:99;
+sample_range        = 1:512;
 iter0               = 16416;             % iteration to begin with
 iter1               = 16416;
 iter0_range         = iter0 : 1024 : iter1;
@@ -57,6 +57,11 @@ dx1                 = mean(diff(x1vec));
 dx2                 = mean(diff(x2vec));
 dx3                 = mean(diff(x3vec));
 
+% load stencils
+Xstencil            = ds.Xstencil;
+Ustencil            = ds.Ustencil;
+Astencil            = ds.Astencil;
+
 % define timesteps to evaluate correlation functions
 n_timestep          = length(iter0_range);
 n_delta             = length(delta_iter);
@@ -94,6 +99,10 @@ gpmodel.nu          = flow.nu;% Kinematic viscosity
 
 % where to save data?
 model_file          = sprintf(model_pat, sim_dir, n_downsample);
+model_dir           = fileparts(model_file);
+if exist(model_dir, 'dir') == 0
+    mkdir(model_dir);
+end
 
 %% evaluate correlation functions
 for n = 1 : n_timestep
@@ -107,13 +116,14 @@ for n = 1 : n_timestep
         ds          = load(input_file);
         n_t         = length(ds.t);
 
-        %% differentiate trajectory
-        assert(length(ds.xp) == 2);
-        n_p0            = size(ds.xp{1}, 2);
-        ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
-        ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
-        ds.ap           = {zeros(size(ds.xp{1}))};
-        ds.id           = {1:size(ds.xp{1},2)};
+        %% differentiate trajectory for two-pulses
+        if length(ds.xp) == 2
+            n_p0            = size(ds.xp{1}, 2);
+            ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
+            ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
+            ds.ap           = {zeros(size(ds.xp{1}))};
+            ds.id           = {1:size(ds.xp{1},2)};
+        end
 
         %% add to correlation
         gpmodel.addTrainingData(ds.xp{1}, ds.up{1}, ds.id{1});
@@ -127,4 +137,5 @@ fprintf('saving to %s\n', model_file);
 save(model_file, '-v7.3', ...
     'sim_dir', ...
     'input_pat', 'sample_range', 'iter0_range', ...
+    'Xstencil', 'Ustencil', 'Astencil', ...
     'gpmodel');

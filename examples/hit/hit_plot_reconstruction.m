@@ -6,13 +6,13 @@ addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-src_dir             = 'L:\turtle\p512';
-src_pat             = '%s/downsample%dx/t%06d/noise1_212/s%04d-trunc128-30.mat';
+src_dir             = 'L:\turtle\p512_decay';
+src_pat             = '%s/downsample%dx/t%06d/noise0/s%04d-acc128.mat';
 %src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
 %src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 
 downsample          = 8;
-timestep            = 16352;
+timestep            = 16416;
 sampleid            = 1;
 
 font_size           = 28;

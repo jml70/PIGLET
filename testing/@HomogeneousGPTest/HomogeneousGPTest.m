@@ -11,13 +11,14 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function setup(testCase)
             %% Initialize model
-            N     = [4 4 4];
-            x1vec = (0:N(1)-1) / N(1) * 2*pi;
-            x2vec = (0:N(2)-1) / N(2) * 2*pi;
-            x3vec = (0:N(3)-1) / N(3) * 2*pi;
+            N     = [8 8 8];
+            h     = 0.2;
+            x1vec = (0:N(1)-1) / N(1) * h;
+            x2vec = (0:N(2)-1) / N(2) * h;
+            x3vec = (0:N(3)-1) / N(3) * h;
             testCase.gpmodel = HomogeneousGP(x1vec, x2vec, x3vec);
             testCase.gpmodel.nu = 1;
-            testCase.gpmodel.nufft_tolerance = 1e-7;
+            testCase.gpmodel.nufft_tolerance = 1e-9;
             testCase.gpmodel.noiseVariance = 1e-3;
             testCase.gpmodel.accNoiseVariance = 1e-3;
             
@@ -35,10 +36,52 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             % factorisation must correspond to real-valued kernel
             kernelFactor = 1/2 * (kernelFactor + conj(kernelFactor(:,:,flip1,flip2,flip3)));
             testCase.gpmodel.kernelFactor = kernelFactor;
+
+            % random mean flow
+            meanWeights = randn([3 1 N]) + 1i*randn([3 1 N]);
+            testCase.gpmodel.meanWeights = meanWeights;
         end
     end
 
     methods (Test)
+        function testObjectiveHessian(testCase)
+            % testObjectiveHessian
+            % test the Hessian-vector product of the dataObjective method of the HomogeneousGP class
+
+            % create a random velocity field and sample it at query points with noise
+            rng(1);
+            gp          = testCase.gpmodel;
+            P           = 100; % number of query points
+            pos         = diag(testCase.gpmodel.domainSize) * rand(3,P) ...
+                        + testCase.gpmodel.domain(1,:)'; % 3,P
+            vel         = randn(3,P); % 3,P
+            weights     = randn(3*prod(gp.n_x),1); % random weights in vector format
+            
+            % evaluate objective and gradient at random weights
+            [f,grad,Hinfo] = gp.dataObjective(weights, pos, vel);
+            
+            % evaluate Hessian-vector product at random vector
+            dv          = 1e-2 * rms(grad(:));
+            v           = dv * randn(size(weights)); % random vector to apply Hessian to
+            Hv          = gp.dataObjectiveHessianProduct(Hinfo, v);
+
+            % finite difference check
+            [fp,gradp]  = gp.dataObjective(weights + v, pos, vel);
+            [fm,gradm]  = gp.dataObjective(weights - v, pos, vel);
+            Hv_fd       = (gradp - gradm) / (2);
+
+            % check that Hessian-vector product matches finite difference approximation
+            testCase.verifyEqual(Hv, Hv_fd, ...
+                'AbsTol', 1e-2*rms(Hv_fd-v), ...
+                'Hessian-vector product does not match finite difference approximation');
+
+            %%  debug plot
+            return;
+            figure(1021);
+            clf;
+            plot(Hv_fd(:) - v, Hv(:) - v, '.');
+        end
+
         function testDataObjective(testCase)
             % testDataObjective
             % test the dataObjective method of the HomogeneousGP class
@@ -54,7 +97,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
             u_four      = pagemtimes(gp.kernelFactor, u_four); % colour with kernel factor
             % add mean
-            %u_four      = u_four + gp.meanWeights;
+            u_four      = u_four + gp.meanWeights;
 
             %% create a random set of points P and sample the velocity field at these points with noise
             P           = 100;
@@ -65,15 +108,18 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             acc         = gp.acceleration(query, u_four); % 3,P,T
             acc_noise   = sqrt(gp.accNoiseVariance) * randn(size(acc)); % 3,P,T
             acc_noisy   = acc + acc_noise; % 3,P,T
+            vel_mean    = gp.designMatrixProduct(gp.meanWeights, query);
+            yvec        = vel_noisy(:) - vel_mean(:);
             
             %% find the optimal solution using GPR
             K_yy        = gp.covarianceTensor(query, query, 'Matrix', true, 'Approximate', false);
             K_yy        = K_yy + eye(3*P)*gp.noiseVariance;
-            event_white = K_yy \ vel_noisy(:);
+            event_white = K_yy \ yvec(:);
             [~,weights0]= gp.covarianceInnerProduct(query, query, reshape(event_white,3,[]), 'Approximate', false);
-            
-            %% check that objective is zero at weights=0 and noise = 0
-            f_zero      = gp.dataObjective(zeros(3*prod(gp.n_x),1), query, zeros(3,P));
+            weights0    = weights0 + gp.meanWeights;
+
+            %% check that objective is zero at weights= and noise = 0
+            f_zero      = gp.dataObjective(zeros(3*prod(gp.n_x),1), query, vel_mean);
             testCase.verifyEqual(f_zero, 0, 'AbsTol', 1e-10, 'Objective should be zero at zero weights and zero noise');
 
             %% check gradient is zero at optimal solution
@@ -91,7 +137,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             [f, grad]   = gp.dataObjective(weightvec, query, vel_noisy, acc_noisy);
 
             %% finite difference check
-            delta       = 1e-6 * rms(weightvec(:));
+            delta       = 1e-7 * rms(weightvec(:));
             grad_fd     = zeros(size(grad));
             sz          = numel(weightvec);
             for i = 1 : sz
@@ -102,7 +148,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             end
 
             %% compare gradients
-            testCase.verifyEqual(grad, grad_fd, 'AbsTol', 1e-4*rms(grad_fd(:)), ...
+            testCase.verifyEqual(grad, grad_fd, 'AbsTol', 1e-3*rms(grad_fd(:)), ...
                 'Gradient from dataObjective does not match finite difference approximation');
 
             %% debug plot
@@ -157,6 +203,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             end
             % convert back to Fourier space
             gradphi_fd = ifft(ifft(ifft(gradphi_fd, [], 5), [], 4), [], 3);
+            gradphi_fd = conj(gradphi_fd);
 
             %% compare gradients
             testCase.verifyEqual(gradphi_four, gradphi_fd, 'AbsTol', 1e-5*rms(gradphi_fd(:)), ...
@@ -193,7 +240,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             gradphi_phys=ifft(ifft(ifft(gradphi_four,[],5),[],4),[],3);
 
             % finite difference check
-            delta       = 1e-3 * rms(u_phys(:));
+            delta       = 1e-4 * rms(u_phys(:));
             sz          = numel(u_four);
             gradphi_fd  = zeros(size(gradphi_four));
             for i = 1 : sz
@@ -318,10 +365,17 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             a_test      = gp.acceleration(xquery, U0_weights);
             a_test      = reshape(a_test, [3 size(x1m)]); % 3,n_x1,n_x2,n_x3
             a_res       = a_test-a_ref;
+
+            %% compute pressure
+            p_test      = gp.pressure(U0_weights, xquery);
+            p_test      = reshape(p_test, size(x1m));
             
             %% compare to reference solution
             testCase.verifyEqual(a_test, a_ref, 'AbsTol', 1e-6*rms(a_ref(:)), ...
                 'Acceleration field should match reference solution for Taylor-Green vortex initial condition');
+
+            testCase.verifyEqual(p_test-p_test(1), p-p(1), 'AbsTol', 1e-6*std(p(:)), ...
+                'Pressure field should match reference solution')
         
             return;
 

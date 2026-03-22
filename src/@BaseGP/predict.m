@@ -335,13 +335,19 @@ function out = predict(obj, query, pos, vel, acc, options)
         fprintf('   reconstructing turbulent fluctuation ... ');
         tic;
         % evaluate in ordinary GPR case
-        uquery          = obj.covarianceInnerProduct(...
+        [uquery,weights] = obj.covarianceInnerProduct(...
             query, ...
             pos, reshape(input_white, 3, []), ...
             'Approximate', true);
+        weights         = weights + obj.meanWeights;
         uquery          = reshape(uquery, [3 Q]);
         % add mean flow
         out.velocity    = uquery + uq_bar;
+        % store in ensemble of size 1
+        out.ensemble.size=1;
+        out.ensemble.weights = weights;
+        out.ensemble.meanWeights= weights;
+        out.ensemble.input = struct('pos', pos, 'vel', vel, 'acc', acc);
         fprintf('took %0.1f s\n', toc);
     end
 

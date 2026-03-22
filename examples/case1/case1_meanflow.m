@@ -4,74 +4,24 @@
 % 
 
 mean_file   = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
-src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TP\DA_CASE01_TP_ppp_0_050';
-src_pat     = '%s/s%04d-cv10.mat';
+src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_200\CV10-TR\';
+src_pat     = '%s/s%04d.mat';
 dst_pat     = src_pat;
 
-tstep_range = 0;
+tstep_range = 2:47;%0:48;
 n_bins      = 25;
-h           = 0.1; % half height, m
-U_bulk_ref  = 0.2; % bulk velocity, reference value, m/s
-nu          = 1e-6; % kinematic viscosity of liquid
-rho         = 1000; % density, kg/m^3
 font_size   = 20;
 
 %% load mean velocity field 
 fprintf('loading mean velocity from %s\n', mean_file);
-rawdata     = readmatrix(mean_file, 'NumHeaderLines', 20);
-n_ref       = size(rawdata,1);
-x3ref       = (1+rawdata(:,1)) * h; % z coordinate
-x2ref       = (1+rawdata(:,2)) * h; % y coordinate
-U1ref       = rawdata(:,3) * U_bulk_ref; % mean streamwise velocity
-U2ref       = rawdata(:,5) * U_bulk_ref; % 
-U3ref       = rawdata(:,6) * U_bulk_ref;
-Uiref       = cat(2, U1ref, U2ref, U3ref);% all components of mean flow, as field
-U1ref_utau  = rawdata(:,4);
-% get friction velocity 
-p_utau      = polyfit(U1ref_utau, U1ref, 1);
-u_tau_ref   = p_utau(1);
-delta_nu_ref= nu/u_tau_ref;
-% get reynolds stress
-uiuj_ref    = zeros(n_ref,3,3);
-uiuj_ref(:,1,1) = rawdata(:,7) * u_tau_ref^2; % uu
-uiuj_ref(:,2,2) = rawdata(:,8) * u_tau_ref^2; % vv
-uiuj_ref(:,3,3) = rawdata(:,9) * u_tau_ref^2; % ww
-uiuj_ref(:,1,2) = rawdata(:,10) * u_tau_ref^2; % uv
-uiuj_ref(:,2,1) = rawdata(:,10) * u_tau_ref^2; % uv
-uiuj_ref(:,1,3) = rawdata(:,11) * u_tau_ref^2; % uw
-uiuj_ref(:,3,1) = rawdata(:,11) * u_tau_ref^2; % uw
-uiuj_ref(:,2,3) = rawdata(:,12) * u_tau_ref^2; % uw
-uiuj_ref(:,3,2) = rawdata(:,12) * u_tau_ref^2; % uw
-% reshape, these are ordered so that x2 is increasing along first dimension
-% x3 is increasing along second dimension
-sz_ref      = [256 256];
-x2ref       = reshape(x2ref, sz_ref);
-x3ref       = reshape(x3ref, sz_ref);
-x2ref       = x2ref(:,1)';
-x3ref       = x3ref(1,:);
-Ui_ref      = reshape(Uiref, [sz_ref 3]);
-uiuj_ref    = reshape(uiuj_ref, [sz_ref 3 3]);
-% pad with boundary condition
-Ui_ref      = cat(1, 0*Ui_ref(1,:,:), Ui_ref([1:end end],:,:));
-Ui_ref      = cat(2, 0*Ui_ref(:,1,:), Ui_ref(:,[1:end end],:));
-x2ref       = [0 x2ref h];
-x3ref       = [0 x3ref h];
+[Vmean,flow] = case1_loadmean(mean_file);
 
 %% create reference structure with details about this flow
-flow        = struct();
-flow.h      = h;
-flow.U_bulk = U_bulk_ref;
-flow.u_tau  = u_tau_ref;
-flow.nu     = nu;
-flow.delta_nu= delta_nu_ref;
-flow.epsilon= 2*U_bulk_ref*u_tau_ref^2/h;
-flow.eta    = (nu^3/flow.epsilon)^(1/4);
-
 fprintf('mean flow statistics:\n');
-fprintf('U_bulk = %0.3f m/s\n', U_bulk_ref);
-fprintf('u_tau  = %0.3f m/s\n', u_tau_ref);
-fprintf('delta_nu=%0.3f mm\n', delta_nu_ref*1e3);
-fprintf('Re_tau = %0.0f\n', h/delta_nu_ref);
+fprintf('U_bulk = %0.3f m/s\n', flow.U_bulk);
+fprintf('u_tau  = %0.3f m/s\n', flow.u_tau);
+fprintf('delta_nu=%0.3f mm\n', flow.delta_nu*1e3);
+fprintf('Re_tau = %0.0f\n', flow.h/flow.delta_nu);
 fprintf('epsilon= %0.3g W/kg\n', flow.epsilon);
 fprintf('eta    = %0.3g mm\n', flow.eta*1e3);
 
@@ -118,7 +68,7 @@ for it = 1 : n_tstep
     %% interpolate reference mean velocity on particles
     Ubar        = zeros(3,n_particles);
     for i = 1 : 3
-        Ubar(i,:)= interpn(x2ref, x3ref, Ui_ref(:,:,i), pos(2,:), pos(3,:), 'spline', nan);
+        Ubar(i,:)= interpn(Vmean.y, Vmean.z, Vmean.U(:,:,i), pos(2,:), pos(3,:), 'spline', nan);
     end
     uprime      = vel - Ubar;
     if any(isnan(uprime(:)))
@@ -126,17 +76,19 @@ for it = 1 : n_tstep
     end
 
     %% store fluctuation
+    %{
     fs.xp       = {pos};    % truncated position
     fs.up       = {vel};    % velocity
     fs.uprime   = {uprime}; % velocity fluctuation
     % mean velocity field
-    fs.Uref     = Ui_ref;
-    fs.x2ref    = x2ref;
-    fs.x3ref    = x3ref;
+    fs.Uref     = Vmean.U;
+    fs.x2ref    = Vmean.y;
+    fs.x3ref    = Vmean.z;
     fs.flow     = flow;
     dst_file    = sprintf(dst_pat, src_dir, tstep_range(it));
     fprintf('save to %s\n', dst_file);
-    save(dst_file, '-struct', 'fs');
+    %save(dst_file, '-struct', 'fs');
+    %}
 
     %% bulk velocity estimate based on particle velocity
     U_bulk_prt  = U_bulk_prt + mean(vel,2) / n_tstep;
@@ -164,18 +116,37 @@ ui_mean     = ui_hist ./ xi_hist;
 uiuj_mean   = uiuj_hist./xi_hist;
 U_bulk_hist = squeeze(mean(ui_mean, [1 2]));
 uu_bulk_hist= squeeze(mean(uiuj_mean, [1 2]));
-uu_bulk_ref = squeeze(trapz(x2ref(2:end-1), trapz(x3ref(2:end-1), uiuj_ref, 2), 1)) / h^2;
+flow.U_bulk = squeeze(trapz(Vmean.y, trapz(Vmean.z, Vmean.U(:,:,1), 2), 1)) / (2*flow.h)^2;
 
 %% report
 fprintf('bulk velocity is    %0.3f %0.3f %0.3f m/s\n', U_bulk_prt);
 fprintf('from histogram      %0.3f %0.3f %0.3f m/s\n', U_bulk_hist);
 fprintf('bulk Reynolds stress, + units:\n');
-disp(uu_bulk_prt/u_tau_ref^2);
+disp(uu_bulk_prt/flow.u_tau^2);
 fprintf('hist Reynolds stress, + units:\n');
-disp(uu_bulk_hist/u_tau_ref^2);
+disp(uu_bulk_hist/flow.u_tau^2);
 fprintf('ref  Reynolds stress, + units:\n');
-disp(uu_bulk_ref/u_tau_ref^2);
-fprintf('ref u''/u_tau: %g\n', sqrt(trace(uu_bulk_ref/u_tau_ref^2)/3));
+disp(flow.U_bulk/flow.u_tau^2);
+fprintf('ref u''/u_tau: %g\n', sqrt(trace(flow.U_bulk/flow.u_tau^2)/3));
+
+%% mean flow quiver plot
+figure(1);
+clf;
+scale=20;
+pcolor(Vmean.y/flow.h, Vmean.z/flow.h, Vmean.U(:,:,1)', 'EdgeColor', 'none');
+hold on;
+ry=1:8:length(Vmean.y);
+rz=1:8:length(Vmean.z);
+quiversc(Vmean.y(ry)/flow.h, Vmean.z(rz)/flow.h, ...
+    Vmean.U(ry,rz,2)',Vmean.U(ry,rz,3)', scale, 'k')
+axis equal tight xy;
+xlim([0 2]);
+ylim([0 2]);
+xlabel('$y/h$','Interpreter','latex','FontSize',font_size);
+ylabel('$z/h$','Interpreter','latex','FontSize',font_size);
+set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
+cb=colorbar;
+title(cb, '$U$ [m/s]', 'interpreter','latex')
 
 %% plot number density 
 figure(2);
@@ -195,7 +166,7 @@ layout = tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
 for i = 1 : 3
     %% particle mean
     nexttile(i);
-    imagesc(x2_ctrs, x3_ctrs, ui_mean(:,:,i)'/U_bulk_ref)
+    imagesc(x2_ctrs, x3_ctrs, ui_mean(:,:,i)'/flow.U_bulk)
 
     axis equal tight xy;
     xlabel('$y$','Interpreter','latex','FontSize',font_size);
@@ -204,12 +175,13 @@ for i = 1 : 3
     titstr=sprintf('$\\overline{U}_{%d}$',i);
     title(titstr,'Interpreter','latex','FontSize',font_size);
     set(gca,'FontSize',font_size,'TickLabelInterpreter','latex');
-    xlim([0 h]);
-    ylim([0 h]);
+    xlim([0 flow.h]);
+    ylim([0 flow.h]);
 
     %% reference
     nexttile(i+3);
-    S = pcolor(x2ref, x3ref, Ui_ref(:,:,i)'/U_bulk_ref);
+    S = pcolor(Vmean.y, Vmean.z, Vmean.U(:,:,i)'/flow.U_bulk);
+    hold on;
     set(S,'EdgeColor','none');
     axis equal tight xy;
     xlabel('$y$','Interpreter','latex','FontSize',font_size);
@@ -218,8 +190,8 @@ for i = 1 : 3
     titstr=sprintf('$\\overline{U}_{%d}$ Ref.',i);
     title(titstr,'Interpreter','latex','FontSize',font_size);
     set(gca,'FontSize',font_size,'TickLabelInterpreter','latex');
-    xlim([0 h]);
-    ylim([0 h]);
+    xlim([0 flow.h]);
+    ylim([0 flow.h]);
 end
 
 %% plot normal Reynolds stresses
@@ -227,15 +199,15 @@ figure(4);
 clf;
 layout  = tiledlayout(2,4,'TileSpacing','compact','Padding','compact');
 tke_mean= 1/2*(uiuj_mean(:,:,1,1) + uiuj_mean(:,:,2,2) + uiuj_mean(:,:,3,3));
-tke_ref = 1/2*(uiuj_ref(:,:,1,1) + uiuj_ref(:,:,2,2) + uiuj_ref(:,:,3,3));
+tke_ref = 1/2*(Vmean.uu(:,:,1,1) + Vmean.uu(:,:,2,2) + Vmean.uu(:,:,3,3));
 
 plt_mean= {uiuj_mean(:,:,1,1), uiuj_mean(:,:,2,2), uiuj_mean(:,:,3,3), tke_mean};
-plt_ref = { uiuj_ref(:,:,1,1),  uiuj_ref(:,:,2,2),  uiuj_ref(:,:,3,3), tke_ref};
+plt_ref = { Vmean.uu(:,:,1,1),  Vmean.uu(:,:,2,2),  Vmean.uu(:,:,3,3), tke_ref};
  
 for i = 1 : 4
     %% particle mean
     nexttile(i);
-    imagesc(x2_ctrs, x3_ctrs, plt_mean{i}'/u_tau_ref^2)
+    imagesc(x2_ctrs, x3_ctrs, plt_mean{i}'/flow.u_tau^2)
 
     axis equal tight xy;
     xlabel('$y$','Interpreter','latex','FontSize',font_size);
@@ -244,12 +216,12 @@ for i = 1 : 4
     titstr=sprintf('$\\overline{u_%du_%d}$', i, i);
     title(titstr,'Interpreter','latex','FontSize',font_size);
     set(gca,'FontSize',font_size,'TickLabelInterpreter','latex');
-    xlim([0 h]);
-    ylim([0 h]);
+    xlim([0 flow.h]);
+    ylim([0 flow.h]);
 
     %% reference
     nexttile(i+4);
-    S = pcolor(x2ref(2:end-1), x3ref(2:end-1), plt_ref{i}'/u_tau_ref^2);
+    S = pcolor(Vmean.y, Vmean.z, plt_ref{i}'/flow.u_tau^2);
     set(S,'EdgeColor','none');
     axis equal tight xy;
     xlabel('$y$','Interpreter','latex','FontSize',font_size);
@@ -258,8 +230,8 @@ for i = 1 : 4
     titstr=sprintf('$\\overline{u_%du_%d}$ Ref.', i, i);
     title(titstr,'Interpreter','latex','FontSize',font_size);
     set(gca,'FontSize',font_size,'TickLabelInterpreter','latex');
-    xlim([0 h]);
-    ylim([0 h]);
+    xlim([0 flow.h]);
+    ylim([0 flow.h]);
 end
 
 %% plot quiver
