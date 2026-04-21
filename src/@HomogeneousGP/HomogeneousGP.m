@@ -17,7 +17,7 @@ classdef HomogeneousGP < BaseGP
         k3vec          (1,:)        double = []  % wavenumbers in z direction
         % energy spectral density
         R00            (3,3)        double = eye(3) % velocity single point variance
-        kernelFactor   (3,3,:,:,:)  double = [] % factorisation of energy spectral density tensor
+        kernelFactor   (3,:,:,:,:)  double = [] % factorisation of energy spectral density tensor
         meanWeights    (3,1,:,:,:)  double = [] % mean of the process weights
         nufft_tolerance (1,1)       double = 1e-9 % tolerance for NUFFT computations
         meanBodyForce   (3,1)       double = [0;0;0] % mean body force per unit mass for Navier-Stokes model
@@ -34,7 +34,7 @@ classdef HomogeneousGP < BaseGP
     properties (Transient)
         weightFormat   (1,1)        double = 1; % 1 = real valued field, 2 = fourier coefficients
     end
-
+    
     methods
         function obj = HomogeneousGP(x1vec, x2vec, x3vec)
             % HomogeneousGP   Construct a HomogeneousGP object

@@ -7,7 +7,7 @@ makepath;
 sim_dir             = 'L:\turtle\p512_decay';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat           = '%s/downsample32x/noise1/IsotropicGP.mat';
+model_pat           = '%s/downsample2x/noise2/IsotropicGP.mat';
 
 font_size           = 24;
 
@@ -43,7 +43,9 @@ gpmodel.n_kappa     = length(gpmodel.kappa);
 
 %% fit using log likelihood model
 fprintf('fitting maximum likelihood estimate\n')
-gpmodel.fit(rvec(end), 'InitialGuess', 'lsq', 'Algorithm', 'interior-point');
+gpmodel.fit(rvec(end), ...
+    'InitialGuess', 'zero', ...
+    'Algorithm', 'sqp');
 
 %% fit structure functions using histogram
 rvec                = gpmodel.rvec;

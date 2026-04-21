@@ -11,10 +11,10 @@ else
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-input_pat           = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
-model_pat           = '%s/downsample%dx/noise0/IsotropicGP.mat';
+input_pat           = '%s/downsample%dx/t%06d/s%04d-noise2.mat';
+model_pat           = '%s/downsample%dx/noise2/IsotropicGP.mat';
 
-n_downsample        = 8;
+n_downsample        = 2;
 sample_range        = 1:512;
 iter0               = 16416;             % iteration to begin with
 iter1               = 16416;

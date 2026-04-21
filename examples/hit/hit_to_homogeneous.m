@@ -9,8 +9,8 @@ makepath;
 sim_dir             = 'L:\turtle\p512_decay\';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-hit_model_pat       = '%s/downsample8x/noise1/IsotropicGP.mat';
-hom_model_pat       = '%s/downsample8x/noise1/HomogeneousGP128.mat';
+hit_model_pat       = '%s/downsample2x/noise1/IsotropicGP.mat';
+hom_model_pat       = '%s/downsample2x/noise1/HomogeneousGP192.mat';
 font_size           = 24;
 truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
 
@@ -34,7 +34,7 @@ fprintf('done\n');
 
 %% create homogeneous GP model
 % increase resolution to account for periodicity of the homogeneous GP model
-n_grid              = 2*hit.n_x; 
+n_grid              = 3*hit.n_x; 
 % spacing between grid elements
 dx                  = hit.domainSize ./ (hit.n_x-1);
 domainSize          = n_grid .* dx;
@@ -56,6 +56,19 @@ R_hom               = hom.covarianceTensor(rvec, [0;0;0]); % 3,n1,3,1
 R_hom               = permute(R_hom, [2 1 3 4]); % n1,3,3
 R_hit               = hit.covarianceTensor(rvec, [0;0;0]); % 3,1,3,n1
 R_hit               = permute(R_hit, [2 1 3 4]); % n1,3,3
+
+%% check incompressibility
+u_weights           = randn(2*prod(hom.n_x), 1);
+u_weights           = hom.toTensorWeights(u_weights, 'Normalised', true);
+u_phys              = ifft(ifft(ifft(u_weights,[],5),[],4),[],3);
+u_phys              = permute(u_phys,[3 4 5 1 2]);
+[k1m,k2m,k3m]       = ndgrid(hom.k1vec, hom.k2vec, hom.k3vec);
+kmat                = permute(cat(4, k1m, k2m, k3m), [4 5 1 2 3]);
+u_dot_k             = pagemtimes(kmat, 'ctranspose', u_weights, 'none');
+u_dot_k             = squeeze(u_dot_k);
+K_dot_k             = pagemtimes(hom.kernelFactor, 'ctranspose', kmat, 'none');
+fprintf('max divergence error: %g\n', max(abs(u_dot_k(:))));
+fprintf('norm(imag(u)) = %g\n', norm(imag(u_phys),'fro'));
 
 %% save homogeneous GP model
 fprintf('saving %s\n', hom_model_file);

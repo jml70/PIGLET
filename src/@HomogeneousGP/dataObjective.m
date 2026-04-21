@@ -26,13 +26,14 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     %% check sizes
     P                  = size(pos,2); % number of data points
     assert(size(vel,2) == P, 'size(vel) should be (3,%d)', P);
-    assert(numel(weightvec) == 3*prod(obj.n_x), ...
-        'size(weights) should be (%d,1)', 3*prod(obj.n_x));
+    assert(numel(weightvec) == 2*prod(obj.n_x), ...
+        'size(weights) should be (%d,1)', 2*prod(obj.n_x));
     if ~isempty(acc)
         assert(size(acc,2) == P, 'size(acc) should be (3,%d)', P);
     end
     assert(isscalar(options.scale) || length(options.scale) == length(weightvec), ...
         'preconditioner scale should be scalar or same size as weight vector');
+    assert(obj.weightFormat == 1, 'dataObjective is only compatible with fourier weight format');
 
     %% convert kernelFactor to complex
     % in subsequent calls within this function, we will use pagemtimes
@@ -52,7 +53,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     grad_weights        = weightvec;
 
     %% convert from normalised weights to complex weights
-    weights             = obj.toProcessWeights(weightvec); % 3,T,n1,n2,n3
+    weights             = obj.toTensorWeights(weightvec, 'Normalised', true); % 3,T,n1,n2,n3
     
     %% evaluate model for underlying velocity field
     vel_model           = obj.designMatrixProduct(weights, pos);
@@ -74,6 +75,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
 
     %% combine penalties
     f                   = f_noise + f_weights + f_acc;
+    %fprintf('   HomogeneousGP.dataObjective(x) = %g at t = %0.2f s\n', f, toc);
     if nargout < 2
         return;
     end
@@ -85,15 +87,29 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     % factor of sqrt(prod(obj.n_x)) arises due to FFT normalisation
     grad_noise          = pagemtimes(obj.kernelFactor, 'ctranspose', PhiEps, 'none');
     grad_noise          = (sqrt(prod(obj.n_x))/sqrt(obj.noiseVariance)) * grad_noise;
-    grad_noise          = obj.toVectorWeights(grad_noise);
+    
+    % inverse transform
+    grad_noise          = ifft(ifft(ifft(grad_noise,[],3),[],4),[],5);%,'symmetric');
+    grad_noise          = real(grad_noise) * sqrt(prod(obj.n_x));
+    % permute to (n1,n2,n3,3,1)
+    grad_noise          = permute(grad_noise, [3 4 5 1 2]); % n1,n2,n3,3,T
+    % flatten to (2*n1*n2*n3,1)
+    grad_noise          = grad_noise(:);
 
     %% evaluate gradient of acceleration penalty, if acc is provided
     grad_acc            = 0;
     if ~isempty(acc)
         [~,grad_acc]    = obj.acceleration(pos, weights, eps_acc/sqrt(obj.accNoiseVariance));
-        grad_acc=conj(grad_acc);
+        grad_acc        = conj(grad_acc);
         grad_acc        = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'ctranspose', grad_acc, 'none');
-        grad_acc        = obj.toVectorWeights(grad_acc);
+        % inverse transform back to physical space weights
+        % inverse transform
+        grad_acc        = ifft(ifft(ifft(grad_acc,[],3),[],4),[],5);%,'symmetric');
+        grad_acc        = real(grad_acc) * sqrt(prod(obj.n_x));
+        % permute to (n1,n2,n3,2,1)
+        grad_acc        = permute(grad_acc, [3 4 5 1 2]); % n1,n2,n3,2,1
+        % flatten to (2*n1*n2*n3,1)
+        grad_acc        = grad_acc(:);
     end
 
     %% combine gradient of weight and data likelihood

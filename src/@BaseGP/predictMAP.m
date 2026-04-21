@@ -31,7 +31,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         acc         (3,:)   double = zeros(3,0)
         options.Pmax    (1,1) double {mustBePositive,mustBeInteger} = 5000 % 
         options.MaxIterations(1,1) double {mustBePositive,mustBeInteger} = 200
-        options.Algorithm (1,1) string {mustBeMember(options.Algorithm, ["LBFGS","ADAM","quasi-newton","trust-region","none"])} = "quasi-newton"
+        options.MAPAlgorithm (1,1) string {mustBeMember(options.MAPAlgorithm, ["LBFGS","ADAM","quasi-newton","trust-region","none"])} = "quasi-newton"
         options.pgtol   (1,1) double {mustBePositive} = 1e-6
         options.m       (1,1) double {mustBePositive,mustBeInteger} = 10 % number of vectors for LBFGS-B, choose 5-20
         options.MaxPCGIter (1,1) double {mustBePositive,mustBeInteger} = 5 % maximum number of iterations for conjugate gradient solver for Hessian-vector products
@@ -87,12 +87,8 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         fprintf('   constructing %d x %d covariance kernel from %d/%d data points\n', ksize*[1 1], P0, P);
         yvec        = vel0(:);  % flatten with component as fastest increasing
         
-        Kyy         = obj.covarianceTensor(pos0,pos0,'Approximate',false,'Matrix',true);   % [3*P0 3*P0]
-        % add noise
-        Knoise      = speye(ksize)* obj.noiseVariance;
-        Kyy         = Kyy + Knoise;
-        % ensure real and symmetric
-        Kyy         = 1/2*real(Kyy + Kyy');
+        % evaluate kernel and noise
+        [Kyy,Knoise]= obj.inputKernel(pos0, 'Approximate', false); % [3*P0 3*P0]
         Kyy_trace   = trace(Kyy);
         % evaluate noise to signal ratio
         NSR         = ksize*obj.noiseVariance / Kyy_trace;
@@ -155,7 +151,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
     weightsize      = size(weights);
     
     %% normalise weights
-    normweights     = obj.toNormalisedWeights(weights);
+    normweights     = obj.toVectorWeights(weights, 'Normalised', true);
     fprintf('      # weights : %d\n', n_weights);
     fprintf('      rms weight: %g\n', rms(normweights));
     fprintf('      max weight: %g\n', max(abs(normweights)));
@@ -169,7 +165,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
     objective       = @(X) obj.dataObjective(X, pos, vel_orig, acc, 'scale', scale);
 
     %% refine solution using gradient descent
-    if strcmpi(options.Algorithm, "ADAM")
+    if strcmpi(options.MAPAlgorithm, "ADAM")
         fprintf('   solving with ADAM\n');
         % solve with ADAM
         ADAMopts            = struct();
@@ -199,7 +195,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         fprintf('   ADAM exited with flag %d\n', flag);
         fprintf('   final residual:  %10.3g\n', res1);
         disp(info);
-    elseif strcmpi(options.Algorithm, "LBFGS")
+    elseif strcmpi(options.MAPAlgorithm, "LBFGS")
         % solve with BFGS
         BFGSopts        = struct();
         BFGSopts.x0     = normweights(:);% initial condition
@@ -216,7 +212,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         [normweights,res1,info]= lbfgsb(objective, lb, ub, BFGSopts);
         fprintf('   final residual:  %10.3g\n', res1);
         disp(info);
-    elseif strcmpi(options.Algorithm, 'quasi-newton')
+    elseif strcmpi(options.MAPAlgorithm, 'quasi-newton')
         fprintf('   solving with fminunc quasi-newton algorithm\n');
         % solve with fminunc
         fminunc_opts    = optimoptions('fminunc', ...
@@ -232,7 +228,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         fprintf('   fminunc exited with flag %d\n', exitflag);
         fprintf('   final residual:  %10.3g\n', res1);
         disp(output);
-    elseif strcmpi(options.Algorithm, 'trust-region')
+    elseif strcmpi(options.MAPAlgorithm, 'trust-region')
         assert(isempty(acc), 'acceleration data not supported with trust-region algorithm');
         fprintf('   solving with fminunc trust-region algorithm\n');
         % solve with fminunc trust-region algorithm, using exact Hessian-vector products
@@ -252,15 +248,15 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         fprintf('   fminunc exited with flag %d\n', exitflag);
         fprintf('   final residual:  %10.3g\n', res1);
         disp(output);
-    elseif strcmpi(options.Algorithm, 'none')
+    elseif strcmpi(options.MAPAlgorithm, 'none')
         % pass
     else
-        error('unknown optimization algorithm %s', options.Algorithm);
+        error('unknown optimization algorithm %s', options.MAPAlgorithm);
     end
 
     %% convert back from normalised, real-valued format
     normweights         = normweights .* scale;% undo preconditioner
-    weights             = obj.toProcessWeights(normweights);
+    weights             = obj.toTensorWeights(normweights, 'Normalised', true);
     
     %% store weights in ensemble
     out.ensemble        = struct();

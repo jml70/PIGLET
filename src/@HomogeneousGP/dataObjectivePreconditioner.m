@@ -10,7 +10,7 @@ function scale = dataObjectivePreconditioner(obj, pos)
 
     P = size(pos, 2); % Number of input points
     
-    scale = ones(3*prod(obj.n_x),1);
+    scale = 1;%ones(2*prod(obj.n_x),1);
     return;
 
     fprintf('   computing preconditioning...\n');

@@ -24,11 +24,11 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             
             %% generate random kernel hyperparameters
             rng(1);
-            kernelFactor = randn([3 3 N]) + 1i*randn([3 3 N]);
+            kernelFactor    = randn([3 2 N]) + 1i*randn([3 2 N]);
             kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
-            flip1 = [1 N(1):-1:2];
-            flip2 = [1 N(2):-1:2];
-            flip3 = [1 N(3):-1:2];
+            flip1           = [1 N(1):-1:2];
+            flip2           = [1 N(2):-1:2];
+            flip3           = [1 N(3):-1:2];
             % zero out Nyquist frequency mode
             kernelFactor(:,:,N(1)/2+1,:,:)=0;
             kernelFactor(:,:,:,N(2)/2+1,:)=0;
@@ -91,13 +91,9 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             rng(1);
             gp          = testCase.gpmodel;
             T           = 1; % number of realisations
-            % start with white noise in physical space
-            u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
-            % transofmr to Fourier space and colour with kernel factor
-            u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
-            u_four      = pagemtimes(gp.kernelFactor, u_four); % colour with kernel factor
-            % add mean
-            u_four      = u_four + gp.meanWeights;
+            % start with white noise 
+            u_weights   = randn(2*prod(gp.n_x), 1);
+            u_four      = gp.toTensorWeights(u_weights, 'Normalised', true);
 
             %% create a random set of points P and sample the velocity field at these points with noise
             P           = 100;
@@ -105,6 +101,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             vel         = gp.designMatrixProduct(u_four, query); % 3,P,T
             noise       = sqrt(gp.noiseVariance) * randn(size(vel)); % 3,P,T
             vel_noisy   = vel + noise; % 3,P,T
+
             acc         = gp.acceleration(query, u_four); % 3,P,T
             acc_noise   = sqrt(gp.accNoiseVariance) * randn(size(acc)); % 3,P,T
             acc_noisy   = acc + acc_noise; % 3,P,T
@@ -112,28 +109,28 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             yvec        = vel_noisy(:) - vel_mean(:);
             
             %% find the optimal solution using GPR
-            K_yy        = gp.covarianceTensor(query, query, 'Matrix', true, 'Approximate', false);
-            K_yy        = K_yy + eye(3*P)*gp.noiseVariance;
+            K_yy        = gp.inputKernel(query);
             event_white = K_yy \ yvec(:);
             [~,weights0]= gp.covarianceInnerProduct(query, query, reshape(event_white,3,[]), 'Approximate', false);
             weights0    = weights0 + gp.meanWeights;
 
             %% check that objective is zero at weights= and noise = 0
-            f_zero      = gp.dataObjective(zeros(3*prod(gp.n_x),1), query, vel_mean);
+            f_zero      = gp.dataObjective(zeros(2*prod(gp.n_x),1), query, vel_mean);
             testCase.verifyEqual(f_zero, 0, 'AbsTol', 1e-10, 'Objective should be zero at zero weights and zero noise');
 
             %% check gradient is zero at optimal solution
             % solve for whitened weights in minimum norm sense for weights
-            weights0_vec= gp.toNormalisedWeights(weights0);
+            weights0_vec= gp.toVectorWeights(weights0, 'Normalised', true);
             % check: does forward definition agree?
-            weights0_check = gp.toProcessWeights(weights0_vec); 
+            weights0_check = gp.toTensorWeights(weights0_vec, 'Normalised', true); 
             disp(norm(weights0 - weights0_check, 'fro'))
+
             [f0,grad0]  = gp.dataObjective(weights0_vec, query, vel_noisy);
             testCase.verifyEqual(grad0, zeros(size(grad0)), 'AbsTol', 5e-3, ...
                 'Gradient from dataObjective is not zero at optimum solution');
 
             %% evaluate data objective and gradient
-            weightvec   = gp.toNormalisedWeights(u_four); % convert to vector format
+            weightvec   = gp.toVectorWeights(u_four, 'Normalised', true); % convert to vector format
             [f, grad]   = gp.dataObjective(weightvec, query, vel_noisy, acc_noisy);
 
             %% finite difference check
@@ -142,13 +139,15 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             sz          = numel(weightvec);
             for i = 1 : sz
                 weightvec_plus = weightvec;
-                weightvec_plus(i) = weightvec_plus(i) + delta;
+                weightvec_plus(i) = weightvec(i) + delta;
                 f_plus = gp.dataObjective(weightvec_plus, query, vel_noisy, acc_noisy);
-                grad_fd(i) = (f_plus - f) / delta;
+                weightvec_plus(i) = weightvec(i) - delta;
+                f_minus= gp.dataObjective(weightvec_plus, query, vel_noisy, acc_noisy);
+                grad_fd(i) = (f_plus - f_minus) / (2*delta);
             end
 
             %% compare gradients
-            testCase.verifyEqual(grad, grad_fd, 'AbsTol', 1e-3*rms(grad_fd(:)), ...
+            testCase.verifyEqual(grad, grad_fd, 'AbsTol', 1e-5*rms(grad_fd(:)), ...
                 'Gradient from dataObjective does not match finite difference approximation');
 
             %% debug plot

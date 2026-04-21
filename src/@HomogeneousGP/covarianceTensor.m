@@ -36,7 +36,7 @@ function K = covarianceTensor(obj, xP, xQ, options)
     % weights with covariance defined by the kernel factorisation
     % E(k,k') = < w(k) w(k')^* > = delta(k-k') * kernelFactor(k) * kernelFactor(k)'
     
-    chunksize   = prod(obj.n_x); % process in chunks to accelerate calculation
+    chunksize   = 4*prod(obj.n_x); % process in chunks to accelerate calculation
     n_chunks    = ceil(P*Q / chunksize);
     n_Q_chunk   = ceil(Q / n_chunks);
     kernel      = obj.kernel(); % (3,3,n1,n2,n3)

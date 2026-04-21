@@ -8,11 +8,11 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
     %   ky = (-nx(2)/2 : (nx(2)-1)/2) * 2*pi/domain(2)
     %   kz = (-nx(3)/2 : (nx(2)-1)/2) * 2*pi/domain(3)
     arguments
-        f       (:,:)   double
-        x       (:,3)   double
-        nx      (1,3)   double
-        domain  (1,3)   double
-        tol     (1,1)   double = 1e-9
+        f       (:,:)   
+        x       (:,3)   
+        nx      (1,3)   
+        domain  (1,3)   
+        tol     (1,1)  = 1e-7
     end
     n_pts   = size(x, 1);
     n_trans = size(f, 2); % number of transforms
@@ -21,6 +21,12 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
     %% ensure f and x are full, can cause problems
     f       = full(f);
     x       = full(x);
+
+    %% ensure that x has same precision as f
+    x       = cast(x, class(f));
+    nx      = cast(nx, class(f));
+    domain  = cast(domain, class(f));
+    tol     = cast(tol, class(f));
 
     %% rescale x to lie on domain [0,2pi]
     % finufft3d2 will segfault if input lies outside this interval
@@ -44,22 +50,27 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
     %  
     %       for -ms/2 <= k1 <= (ms-1)/2,  -mt/2 <= k2 <= (mt-1)/2,
     %           -mu/2 <= k3 <= (mu-1)/2
-    if n_trans < feature('numcores')
-        n_threads=n_trans;% for few transforms, it's better to use a one thread/transform
+    if ispc && n_trans < feature('numcores')
+        n_threads=0;% for few transforms, it's better to use a one thread/transform
     else
         n_threads=0;% for many transforms, let finufft decide
     end
     opts    = struct('modeord', 0, ...% opts.modeord: 0 (CMCL increasing mode ordering, default), 1 (FFT ordering)
         'nthreads', n_threads, ...%opts.nthreads:   number of threads, or 0: use all available (default)
-        'debug', 1, ...
+        'debug', 0, ...
         'spread_kerevalmeth', 1, ... % 0: exp(sqrt()), 1: Horner ppval (faster)
         'spread_debug', 0, ...
-        'spread_thread', 0, ... % parallel spreading across threads
+        'spread_thread', 1, ... % 0 auto, 1 seq multithreaded, 2 parallel single-thread spread
         'spread_sort', 1, ... % 0 (don't sort NU pts), 1 (do), 2 (auto, default)
         'maxbatchsize', 0, ... % 0=automatic
         'upsampfac', 1.25, ... %  upsampling ratio sigma: 2.0 std, 1.25 small FFT, 0.0 auto
-        'fftw', 0); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
-    
+        'fftw', 64); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
+    if size(x,1) > prod(nx)
+        opts.spread_thread = 1; % works best for large problems
+    else
+        opts.spread_thread = 2; % works best for smaller problems
+    end
+
     if true %gpuDeviceCount() == 0
         dft = finufft3d1(x(:,1), x(:,2), x(:,3), f, -1, tol, nx(1), nx(2), nx(3), opts);
     else

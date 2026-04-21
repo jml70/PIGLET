@@ -35,30 +35,58 @@ function fromIsotropicGP(obj, hit, options)
     obj.setMeanFlow(U_mean);
 
     %% get 3D energy spectral density from isotropic GP
-    [k1m,k2m,k3m] = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    [k1m,k2m,k3m]   = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec);
+    kmat            = permute(cat(4, k1m, k2m, k3m), [4 5 1 2 3]);
     % magnitude of wavenumber vector
-    k2           = k1m.^2 + k2m.^2 + k3m.^2;
+    k2              = sum(kmat.^2,1);
     % 3D energy spectral density
-    E_k         = hit.energySpectralDensity(sqrt(k2)); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    E_k             = hit.energySpectralDensity(sqrt(k2)); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
     % zero spectral density beyond cutoff wavenumber
-    kcut        = max([obj.k1vec, obj.k2vec, obj.k3vec]); % whichever dim is largest wavenumber
-    E_k(k2>=kcut^2)=0;
+    %kcut        = max([obj.k1vec, obj.k2vec, obj.k3vec]); % whichever dim is largest wavenumber
+    %E_k(k2>=kcut^2)=0;
     % reshape
-    E_k         = shiftdim(E_k, -2); % 1,1,obj.n_x(1), obj.n_x(2), obj.n_x(3)
-
     %% update spectral density tensor
     % see equation 6.193 in Pope (2000)
-    kmat        = cat(4, k1m, k2m, k3m); % obj.n_x(1), obj.n_x(2), obj.n_x(3), 3
-    % find unit vector outer product
-    k2          = shiftdim(k2,-2); % 1,1,obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    kmat        = permute(kmat, [4 5 1 2 3]); % 3, 1, obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    kikj        = kmat .* permute(kmat, [2 1 3 4 5]); % 3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    clear kmat;
-    kikj        = kikj ./ k2; 
+    % definition of wavenumber vector does not have conjugate symmetry
+    % due to modular arithmetic. 
+    ik1p        = [1 obj.n_x(1):-1:2];
+    ik2p        = [1 obj.n_x(2):-1:2];
+    ik3p        = [1 obj.n_x(3):-1:2];
     % factorise spectral density tensor to get kernel factor
-    obj.kernelFactor= sqrt(E_k ./ (4*pi*k2)) .* (eye(3) - kikj); % (3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3))
+    % construct a matrix U U' so that UU' * k = 0
+    % we also require that U' * k^* = 0, where k^* is the conjugate
+    % wavenumber to k. Usuually k^*=-k, but at the folding frequency the 
+    % conjugate symmetry is slightly different
+    % this constructs a matrix U which is guaranteed to possess complex
+    % conugate symmetry. U(:,2) and U(:,3) are perpendicular to k, except
+    % in special case of the Nyquist plane, when we need a degenerate
+    % projection operator
+    minus_kikj  = pagemtimes(kmat, 'none', kmat(:,:,ik1p,ik2p,ik3p), 'ctranspose'); 
+    minus_kikj  = 0.5*(minus_kikj + pagectranspose(minus_kikj));
+    [U,S]       = pagesvd(minus_kikj);
+    clear minus_kikj;
+    U           = U(:,2:3,:,:,:);
+    U(:,1,:,:,:)= U(:,1,:,:,:) .* (S(2,2,:,:,:) < 1e-10); % zero out vector when it is not a null vector
+    clear S;
+    obj.kernelFactor = sqrt(E_k ./ (4*pi*k2)) .* U; % (3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3))
     obj.kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
-    clear kikj;
+    % enforce conjugate symmetry exactly
+    obj.kernelFactor = complex(obj.kernelFactor); % force storage as complex 
+    % check: is U'k = 0?
+    check       = norm(pagemtimes(obj.kernelFactor, 'ctranspose', kmat, 'none'), 'fro');
+    assert(check < 1e-10, 'kernel factorisation was not incompressible');
+    % check: does the solution have conjugate symmetry?
+    check       = max(abs(obj.kernelFactor - obj.kernelFactor(:,:,ik1p,ik2p,ik3p)), [], 'all');
+    assert(check < 1e-10, 'kernel factorisation does not have conjugate symmetry')
+    clear U;
+
+    % kikj        = kmat .* permute(kmat, [2 1 3 4 5]); % 3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    % clear kmat;
+    % kikj        = kikj ./ k2; 
+    % % factorise spectral density tensor to get kernel factor
+    % obj.kernelFactor= sqrt(E_k ./ (4*pi*k2)) .* (eye(3) - kikj); % (3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3))
+    % obj.kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
+    % clear kikj;
 
     %% optionally, truncate high-frequency modes
     % truncate the high wavenumber modes using the 2/3 rule

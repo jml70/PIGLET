@@ -2,13 +2,14 @@
 % test interpolating a 3D signal with nuift3grid
 
 %% input parameters
-N       = [256 256 256];
+N       = [192 192 192];
 domain  = [.2 .2 .2];
-n_pts   = 2e5;
+n_pts   = 1e5;
 n_reps  = 3;
 b_use_MATLAB=true;
-tol     = 1e-7;
-n_trials= 10;
+tol     = 1e-6;
+n_trials= 1;
+precision= 'double';
 
 %% define grid
 x1      = (0:N(1)-1)/N(1) * domain(1);
@@ -34,6 +35,7 @@ phi     = rand(3,1)*2*pi;
 f_phys  =  cos(k1_test*x1m + phi(1)) ...
         .* cos(k2_test*x2m + phi(2)) ...
         .* cos(k3_test*x3m + phi(3));
+f_phys  = cast(f_phys, precision);
 fprintf('wavenumber %g %g %g\n', ik1,ik2,ik3);
 fprintf('phase      %g %g %g\n', phi);
 
@@ -65,9 +67,10 @@ f_four  = fft(fft(fft(f_phys, [], 3), [], 2), [], 1);
 %% linear interpolation
 tic;
 f_linear= zeros(n_pts, n_reps);
+%f_phys  = real(fft(ifftn(f_four),[],4));
 for k = 1 : n_reps
     f       = ifftn(f_four(:,:,:,k));
-    f_linear(:, k) = interpn(x1,x2,x3,f,x_query(1,:), x_query(2,:), x_query(3,:), 'linear');
+    %f_linear(:, k) = interpn(x1,x2,x3,f,x_query(1,:), x_query(2,:), x_query(3,:), 'spline');
 end
 t_linear = toc;
 fprintf('linear interpolation took %g s\n', t_linear);

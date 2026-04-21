@@ -6,12 +6,12 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
     %   kx = ifftshift(-n_k(1)/2 : floor(n_k(1)-1)/2) * 2*pi/domain(1)
     %   ky = ifftshift(-n_k(2)/2 : floor(n_k(2)-1)/2) * 2*pi/domain(2)
     arguments
-        kx      (1,:)
-        ky      (1,:)
-        kz      (1,:)
-        DFT     (:,:,:,:) double
-        x       (:,3)   double
-        tol     (1,1)   double {mustBePositive} = 1e-10
+        kx      (1,:)     
+        ky      (1,:)     
+        kz      (1,:)     
+        DFT     (:,:,:,:) 
+        x       (:,3)     
+        tol     (1,1)   {mustBePositive} = 1e-10
     end
     n_pts   = size(x, 1);
     n_trans = size(DFT, 4);
@@ -23,6 +23,13 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
     % sparse arrays cause problems for nufft* lib
     DFT         = full(DFT);
     x           = full(x);
+
+    %% ensure inputs are same type as dft
+    x           = cast(x, class(DFT));
+    kx          = cast(kx, class(DFT));
+    ky          = cast(ky, class(DFT));
+    kz          = cast(kz, class(DFT));
+    tol         = cast(tol, class(DFT));
 
     %% find domain size from largest wavenumber
     domain      = [2*pi/kx(2) 2*pi/ky(2) 2*pi/kz(2)];
@@ -50,18 +57,16 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
             'debug', 0, ...
             'spread_debug', 0, ...
             'spread_kerevalmeth', 1, ... % 0: exp(sqrt()), 1: Horner ppval (faster)
-            'spread_thread', 0, ... % 0 auto,1 seq multithread, 2 parallel spreading across threads
+            'spread_thread', 1, ... % 0 auto,1 seq multithread, 2 parallel spreading across threads
             'spread_sort', 1, ... % 0 (don't sort NU pts), 1 (do), 2 (auto, default)
             'maxbatchsize', 0, ... % 0=automatic
             'upsampfac', 1.25, ... %  upsampling ratio sigma: 2.0 std, 1.25 small FFT, 0.0 auto
-            'fftw', 0); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
-    % use multithreaded finufft
-    if n_trans < feature('numcores')
-        opts.nthreads=n_trans;  % for few transforms, use one thread/transform
+            'fftw', 64); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc 
+    if size(x,1) > prod(n_k)
+        opts.spread_thread = 1; % works best for large problems
     else
-        opts.nthreads=0;        % for many transforms, let finufft decide
+        opts.spread_thread = 2; % works best for smaller problems
     end
-    
     f       = finufft3d2(x(:,1), x(:,2), x(:,3), +1, tol, DFT, opts);
     f       = f / prod(n_k); % account for DFT normalisation after
 

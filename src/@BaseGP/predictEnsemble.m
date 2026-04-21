@@ -1,36 +1,45 @@
-function [ensemble, velocity] = predictEnsemble(obj, pos, target, targetNoise, ensemble, query)
-    % predictEnsemble
-    %  Predicts the output using an ensemble of realisations from a Gaussian
-    %  Process model.
+function [ensemble, velocity] = predictEnsemble(obj, query, pos, vel, acc, options)
+    % predict data (xm,um,tau(m)) at query points (xn,tau(n))
+    % using Gaussian process regression
+    % subsequently, use a Kalman update method to incorporate acceleration information
     %
     % Input:
-    % obj           - A BaseGP object.
-    % pos           - The position input data (3,P).
-    % target        - The target input data (3,P).
-    % targetNoise   - Noise in the target data (scalar)
-    % ensemble      - structure containing ensemble information:
-    %  .meanWeights     - mean of ensemble realisations
-    %  .weights         - weights of ensemble realisations e.g. velocity field
-    %  .targets         - target values of ensemble realisation sampled on inputs (optional)
-    %  .targetWeights   - weights of target values in ensemble, e.g. acceleration field
-    %  .input.pos       - position of inputs used to generate ensemble
-    %  .input.vel       - target velocities used to generate ensemble
-    %  .size            - number of realisations in the ensemble
-    % Optional input arguments:
-    %   query       - (N,Q) double   query points where prediction is made
-    %
+    %   query       (:,Q)   spatial(&temporal) coordinates of Q query points
+    %   pos         (:,P)   spatial(&temporal) coordinates of P input points 
+    %   vel         (3,P)   velocity sampled at each of P input points
+    %   acc         (:,P)   acceleration sampled at each of P input points
+    % Optional named parameters
+    %   Robust          (1,1)   flag whether to use outlier rejection for robust regression
+    %   RobustThreshold (1,1)   sigma-threshold at which to clip POD coefficients
+    %   Uncertainty     (1,1)   flag to compute uncertainy
+    %   EnsembleTraining(1,1)   flag to update training data
+    %   EnsembleSize    (1,1)   number of realisations to generate if requested
+    %   GenerateEnsemble (1,1)  flag to generate ensemble of realisations of the process weights
     % Output:
-    %   ensemble   (1,1)    structure containing updated ensemble of realisations 
-    %                       of the conditional process weights
-    %   velocity    (3,Q)    predicted velocity at query points (if specified)
+    %   a structure containing the following fields
+    %   velocity    (3,Q)   GPR prediction of feature data at Q query points
+    %   uncertainty (3,Q)   uncertainty in reconstruction, if requested
+    %   vel_noise   (1,P)   array with estimate of noise on each measured velocity input
+    %   vel_noise_var (1,1) mean square noise estimate in velocity input
+    %   outlier     (1,P)   array with flag indicating outliers
+    %   options     (1,1)   structure containing summary of optional input arguments
+    %   ensemble   (1,1)    structure containing ensemble of realisations of the process weights, if requested
     
     arguments
         obj         (1,1)   BaseGP
-        pos         (:, :)  double
-        target      (3, :)  double
-        targetNoise (1,1)   double {mustBeNonnegative}
-        ensemble    (1,1)   struct
-        query       (:, :)  double = []
+        query       (:,:)   double
+        pos         (:,:)   double
+        vel         (:,:)   double
+        acc         (:,:)   double = [] % optional acceleration input
+        options.ApproximateKernel   (1,1) = false;  % use approximate method to evaluate input kernel
+        options.Uncertainty         (1,1) = false;  % compute uncertainty
+        options.GenerateEnsemble    (1,1) = false;  % generate ensemble of realisations of the process weights
+        options.EnsembleSize        (1,1) = obj.ensembleSize; % number of realisations to generate
+        options.EnsembleTraining    (1,1) = false;  % update training data with conditional ensemble
+        options.EnsembleUncertainty (1,1) = false;  % compute uncertainty from ensemble
+        options.EnsembleDatastore   (1,:) = [];     % path to datastore for storing ensemble realisations as tall array
+        options.Robust              (1,1) = false;  % use robust estimation using leave-one-out cross-validation
+        options.RobustThreshold     (1,1) = 4;      % z-score threshold for outlier detection using LOO-CV
     end
     assert(size(pos,1) == obj.inputDimension, 'Input position dimension does not match model input dimension.');
     assert(obj.timeDimension == false, 'Only single time correlation is supported.');

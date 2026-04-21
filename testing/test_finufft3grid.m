@@ -1,15 +1,20 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluating nonuniform DFT using finufft3grid
 
-n_pts   = 1e5;
-n_grid  = [256 256 256];
+n_grid  = [128 192 192];
+n_pts   = 2e5;
 domain  = [1 2 3];
 n_trans = 3; % number of transforms
+precision='double';
 
 %% generate input data
 % randomly distributed points on domain
 x       = -rand(n_pts, 3) * diag(domain)*2;
 f       = randn(n_pts, n_trans);
+
+% cast to required precision
+x       = cast(x, precision);
+f       = cast(f, precision);
 
 %% evaluate transform with nufft3grid
 fprintf('finufft3grid:\n');

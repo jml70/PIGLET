@@ -1,4 +1,4 @@
-function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
+function ensemble = generateEnsemble(obj, pos, vel, n_paths, options)
     % generateEnsemble(pos, vel, n_paths, vel_mean, K_inv)
     % 
     % generate realisations of the process weights conditioned on input data
@@ -12,9 +12,14 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     %   vel         (3,P)       velocity sampled at these points
     %   n_paths     (1,1)       number of realisations to generate
     % Optional inputs:
-    %   vel_mean    (3,P)       mean velocity at these points
-    %   K_inv       (3P,3P)     inverse of covariance kernel at these points
-    % if these inputs are not provided, they will be recalculated from the model
+    %   CholeskyFactor(3P,3P)   lower triangular Cholesky factor of covariance kernel at these points
+    %                           if not provided, it will be computed 
+    %   MeanWeights (:,1)       mean of the conditional distribution of the weights, if already computed. 
+    %                           if not provided, it will be computed from the mean flow and input data
+    %
+    %   Normalised  (1,1)       whether to normalise the weights to have zero mean and unit variance
+    %   Datastore   (1,1)       path to datastore. if provided, generated weights will be stored in .mat files for FileDatastore.
+    %   Seed        (1,1)       random seed for reproducibility
     %
     % Output:
     % ensemble, a structure containing the following fields
@@ -24,108 +29,128 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, vel_mean, K_inv)
     %   meanWeights (:,1)
     %              mean of the conditional distribution
     arguments
-        obj         (1,1)   HomogeneousGP
-        pos         (3,:)   double
-        vel         (3,:)   double
-        n_paths     (1,1)   double {mustBeInteger,mustBePositive} = obj.ensembleSize
-        vel_mean    (3,:)   double = []
-        K_inv       (:,:)   double = []
+        obj                     (1,1)   HomogeneousGP
+        pos                     (3,:)   double
+        vel                     (3,:)   double
+        n_paths                 (1,1)   double {mustBeInteger,mustBePositive} = obj.ensembleSize
+        options.CholeskyFactor  (:,:)   double = [] % lower triangular Cholesky factor input kernel, if already computed
+        options.Normalised      (1,1)   logical = true
+        options.Datastore       (1,:)   string = []
+        options.Seed            (1,1)   double = 0; % random seed for reproducibility
+    end
+
+    %% check if we are using a tall array to store the weights
+    tall = ~isempty(options.Datastore);
+    if tall
+        if exist(options.Datastore, 'dir') ~= 7
+            mkdir(options.Datastore);
+        end
     end
 
     %% check input dimensions
     assert(obj.timeDimension == false, 'only single time correlation is supported');
     P                   = size(pos,2);
     assert(size(vel,2) == P, 'vel must have size (3,%d)', P);
-    if ~isempty(vel_mean)
-        assert(size(vel_mean,2) == P, 'vel_mean must have size (3,%d)', P);
-    end
-    if ~isempty(K_inv)
-        assert(size(K_inv,1) == 3*P && size(K_inv,2) == 3*P, 'K_inv must have size (%d,%d)', 3*P, 3*P);
-    end
-    input_size          = 3 * P;
-
-    %% optionally compute mean velocity at these points
-    if isempty(vel_mean)
-        vel_mean        = obj.meanFlow(pos);
+    L_K                 = [];
+    if ~isempty(options.CholeskyFactor)
+        L_K             = options.CholeskyFactor;
+        assert(size(L_K,1) == 3*P && size(L_K,2) == 3*P, 'cholesky factor CholeskyFactor must have size (%d,%d)', 3*P, 3*P);
     end
 
     %% optionally compute kernel at these points
-    if isempty(K_inv)
-        K               = obj.covarianceTensor(pos, pos, 'Matrix', true);
-        if isscalar(obj.noiseVariance)
-            K           = K + speye(input_size) * obj.noiseVariance;
-        else
-            K           = K + diag(repmat(obj.noiseVariance, P, 1));
-        end
-        [L,p]           = chol(K, 'lower');
+    if isempty(L_K)
+        K               = obj.inputKernel(pos, 'Approximate', false); % [3*P 3*P]
+        [L_K,p]         = chol(K, 'lower');
         if p ~= 0
             error('covariance matrix is not positive definite');
         end
         clear K; % free memory
-        K_inv           = L' \ (L \ eye(input_size));
-        clear L; % free memory
     end
 
-    %% evaluate whitened event vector
-    uprime              = vel - vel_mean; % velocity fluctuation
-    input               = uprime(:);
-    input_white         = K_inv * input;
-    input_size          = length(input);
+    %% initialise ensemble structure
+    ensemble            = struct();
+    ensemble.size       = n_paths; % number of realisations in the ensemble
+    % input data
+    ensemble.input      = struct('pos', pos, 'vel', vel);
+    % normalisation flag
+    ensemble.normalised = options.Normalised;
+    if options.Normalised
+        weightsize      = 2*prod(obj.n_x);
+    else
+        weightsize      = 3*prod(obj.n_x);
+    end
 
-    %% get conditional mean realisation
-    [~, weight_mean]    = obj.covarianceInnerProduct(zeros(3,0), pos, reshape(input_white, [3 P]));
+    % tall flag
+    ensemble.tall       = tall;
+    ensemble.datastore  = options.Datastore;
 
-    %% handle case of zero paths
     if n_paths < 1
-        weight_paths    = [];
+        % handle case of zero paths
+        ensemble.weights= zeros([weightsize 0]);
         return;
+    elseif tall
+        % initialise tall array later
+        ensemble.weights = [];
+    else
+        % initialise memory for weights for all paths
+        ensemble.weights = zeros([weightsize n_paths]);
     end
 
     %% create a sampling of conditional weights
-    % generate random weights with Gaussian white noise distribution
-    weight_paths        = randn([3 n_paths obj.n_x]); % 3 x n_paths x n_x(1) x n_x(2) x n_x(3)
     % enforce complex conjugate symmetry to get real-valued weights in physical space
     ik1_conj            = [1 obj.n_x(1) : -1 : 2]; % index of conjugate pair for k1
     ik2_conj            = [1 obj.n_x(2) : -1 : 2]; % index of conjugate pair for k2
     ik3_conj            = [1 obj.n_x(3) : -1 : 2]; % index of conjugate pair for k3
+
     for p = 1 : n_paths % loop to reduce memory footprint
-        weight_paths(:,p,:,:,:) = ...
-                          1/2 * (weight_paths(:,p,:,:,:) + weight_paths(:, p, ik1_conj, ik2_conj, ik3_conj)) ...
-                        +1i/2 * (weight_paths(:,p,:,:,:) - weight_paths(:, p, ik2_conj, ik2_conj, ik3_conj));
-        weight_paths(:,p,:,:,:) = pagemtimes(obj.kernelFactor, weight_paths(:,p,:,:,:));
+        %% generate a single path of weights in Fourier space
+        rng(options.Seed + p); % set random seed for reproducibility
+        weights             = randn([2 1 obj.n_x]); % 3 x 1 x n_x(1) x n_x(2) x n_x(3)
+        % enforce complex conjugate symmetry to get real-valued weights in physical space
+        weights             = ...
+                          1/2 * (weights + weights(:, 1, ik1_conj, ik2_conj, ik3_conj)) ...
+                        +1i/2 * (weights - weights(:, 1, ik2_conj, ik2_conj, ik3_conj));
+        % apply kernel factor to get correct covariance structure in Fourier space
+        weights             = pagemtimes(obj.kernelFactor, weights); % 3 1 n_x
+        % account for Fourier normalisation
+        weights             = weights * sqrt(prod(obj.n_x));
+        
+        %% generate a random sample of observations based on these weights
+        input_path          = obj.designMatrixProduct(weights, pos); % 3 x P
+        % add noise to observations
+        % allow for anisotropic noise model
+        input_path          = input_path + diag(sqrt(obj.noiseVariance)) * randn(3, P);
+        input_path          = input_path(:);
+        
+        %% apply Matheron udpate rule to generate a sample from the conditional distribution
+        % of the weights, given the observations
+        input_path_delta    = vel(:) - input_path; % innovation in the input space
+        input_path_delta    = L_K' \ (L_K \ input_path_delta); % whiten the innovation
+        % update weights using Matheron update rule
+        % Equation (4) from Wilson 
+        [~,weight_delta]    = obj.covarianceInnerProduct(zeros(3,0), pos, reshape(input_path_delta, [3, P]));
+        weights             = weights + weight_delta; % updated weights
+        clear weight_delta; % free memory
+
+        %% add mean to weights in Fourier space    
+        weights            = weights + obj.meanWeights;
+
+        %% convert to (normalised) real valued vector of weights
+        weights            = obj.toVectorWeights(weights, 'Normalised', options.Normalised);
+
+        %% store weights for this path
+        if tall
+            fs          = struct('SchemaVersion', 2);
+            fs.Value    = {weights'};
+            fname       = fullfile(options.Datastore, sprintf('array_r%d_00001_snapshot_0x1.mat', p));
+            save(fname, '-struct', 'fs');
+        else
+            ensemble.weights(:,p) = weights;
+        end
     end
-    % account for Fourier normalisation
-    weight_paths        = weight_paths * sqrt(prod(obj.n_x));
-    % generate a random sample of observations based on these weights
-    input_paths         = obj.designMatrixProduct(weight_paths, pos); % 3 x P
-    input_paths         = reshape(input_paths, input_size, n_paths);
-    % add noise to observations
-    % allow for anisotropic noise model
-    input_noise         = diag(sqrt(obj.noiseVariance)) * randn(3, input_size/3 * n_paths);
-    input_paths         = input_paths + reshape(input_noise, input_size, n_paths);
 
-    % apply Matheron udpate rule to generate a sample from the conditional distribution
-    % of the weights, given the observations
-    input_paths_white   = K_inv * input_paths;
-    clear input_paths;
-    input_paths_delta   = reshape(input_white - input_paths_white, [3, P, n_paths]);
-    clear input_paths_white;
-    % update weights using Matheron update rule
-    % Equation (4) from Wilson 
-    [~,weight_delta]    = obj.covarianceInnerProduct(zeros(3,0), pos, input_paths_delta);
-    clear input_paths_delta;
-    weight_paths        = weight_paths + weight_delta; % updated weights
-    clear weight_delta; % free memory
-
-    %% add mean in-place
-    weight_mean         = weight_mean  + obj.meanWeights;
-    weight_paths        = weight_paths + obj.meanWeights;
-
-    %% store in ensemble structure
-    ensemble.size       = n_paths; % number of realisations in the ensemble
-    % weights include the process mean
-    ensemble.weights    = weight_paths;
-    ensemble.meanWeights= weight_mean;
-    % input data
-    ensemble.input      = struct('pos', pos, 'vel', vel);
+    %% create tall array if using tall datastore
+    if tall
+        ensemble.weights = tall(fullfile(options.Datastore, 'array_r*_00001_snapshot_0x1.mat'));
+    end
 end

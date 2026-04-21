@@ -1,4 +1,4 @@
-function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
+function addEnsembleTrainingData(obj, pos, vel, ensemble)
     % addEnsembleTrainingData
     % 
     % adds a set of realisations of the process weights to the training data
@@ -7,20 +7,21 @@ function addEnsembleTrainingData(obj, pos, vel, weights, meanWeights)
     % Input parameters:
     %   pos        (3,P)   spatial coordinates of input points used to generate ensemble
     %   vel        (3,P)   velocity at input points
-    %   weights    (:,T)   
-    %               conditional realisations of process weights
-    %               given the input data
-    %   meanWeights(:,1)
-    %              mean of the conditional distribution
+    %   ensemble    (1,1)   structure containing the following fields
+    %
+    %   size       (1,1)   number of realisations in the ensemble
+    %   weights    (:,T)   conditional realisations of process weights given the input data
+    %   meanWeights(:,1)   mean of the conditional distribution
     arguments
         obj         (1,1)       ChannelGP
         pos         (3,:)       double 
         vel         (3,:)       double
-        weights     (3,:,:,:,:)       double
-        meanWeights (3,1,:,:,:)      double
+        ensemble    (1,1)       struct
     end
 
     %% validate inputs
+    weights         = obj.toTensorWeights(ensemble.weights);
+    meanWeights     = obj.toTensorWeights(ensemble.meanWeights);
     P               = size(pos,2);
     assert(obj.timeDimension == false, 'only single time correlation is supported')
     assert(size(vel,2) == P, 'vel must have size (3,%d)', P);

@@ -41,19 +41,19 @@ function fit(obj, rcut, options)
     elseif strcmpi(options.InitialGuess, 'uniform')
         % initial guess: uniform spectrum with small noise
         theta0          = obj.u_var/obj.n_kappa * ones(obj.n_kappa,1);
-        sigma0          = obj.u_var*1e-2;
+        sigma0          = obj.u_var*1e-4;%obj.u_var*2e-3;
         theta0star      = [sigma0; theta0];
         fprintf('using uniform spectrum initial guess\n');
     elseif strcmpi(options.InitialGuess, 'kolmogorov')
         % initial guess: k^(-5/3) spectrum
         theta0          = obj.kappa(:).^(-5/3 - 4);
         theta0          = theta0 / sum(theta0) * obj.u_var;
-        sigma0          = obj.u_var*1e-2;
+        sigma0          = obj.u_var*1e-4;%obj.u_var*2e-3;
         theta0star      = [sigma0; theta0];
         fprintf('using k^(-5/3) spectrum initial guess\n');
     elseif strcmpi(options.InitialGuess, 'zero')
         theta0          = zeros(obj.n_kappa,1);
-        sigma0          = obj.u_var*1e-2;
+        sigma0          = obj.u_var*1e-4;%obj.u_var*2e-3;
         theta0star      = [sigma0; theta0];
         fprintf('using zero initial guess\n');
     else

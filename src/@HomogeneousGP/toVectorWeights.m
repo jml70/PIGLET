@@ -1,4 +1,4 @@
-function vectorWeights = toVectorWeights(obj, tensorWeights)
+function vectorWeights = toVectorWeights(obj, tensorWeights, options)
     % convert weights in complex-valued format (for use with NUFFT)
     % to real-valued format (for use with designMatrixProduct)
     %
@@ -9,8 +9,9 @@ function vectorWeights = toVectorWeights(obj, tensorWeights)
     %   vectorWeights  (3*n1*n2*n3,T) double
     %                   vector of weights for each Fourier mode
     arguments
-        obj             (1,1)       HomogeneousGP
+        obj            (1,1)       HomogeneousGP
         tensorWeights  (3,:,:,:,:) double
+        options.Normalised (1,1)   logical = false % whether to normalise the weights by the standard deviation of the process
     end
 
     %% check input sizes
@@ -19,8 +20,16 @@ function vectorWeights = toVectorWeights(obj, tensorWeights)
     assert(size(tensorWeights,4) == obj.n_x(2), 'size(tensorWeights,4) should match length(obj.x2vec)');
     assert(size(tensorWeights,5) == obj.n_x(3), 'size(tensorWeights,5) should match length(obj.x3vec)');
 
+    %% normalise by standard deviation if requested
+    if options.Normalised    
+        % subtract mean
+        tensorWeights     = tensorWeights - obj.meanWeights;
+        % normalise by standard deviation
+        % factor of prod(obj.n_x) appears due to dft normalisation
+        tensorWeights     = pagelsqminnorm(obj.kernelFactor * sqrt(prod(obj.n_x)), tensorWeights);
+    end
+
     %% convert from complex tensor to real vector format
-    
     switch(obj.weightFormat)
     case 1
         % method 1: fourier transform
@@ -44,7 +53,7 @@ function vectorWeights = toVectorWeights(obj, tensorWeights)
         ik3p            = [1 obj.n_x(3):-1:2];
         tensorWeights   = 0.5*(tensorWeights + conj(tensorWeights(:,:,ik1p,ik2p,ik3p)));
         % convert from complex valued format to real valued format 
-        vectorWeights = real(tensorWeights) + imag(tensorWeights);
+        vectorWeights   = real(tensorWeights) + imag(tensorWeights);
         % permute to (n1,n2,n3,3,T)
         vectorWeights   = permute(vectorWeights, [3 4 5 1 2]); % n1,n2,n3,3,T
         % flatten to (3*n1*n2*n3,T)

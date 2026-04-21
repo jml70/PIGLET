@@ -3,20 +3,22 @@
 % Isotropic Turbulence
 
 addpath([pwd '/../../']);
+addpath([pwd '/../../../misc']);
+
 makepath;
 
 %% input parameters
 src_dir             = 'L:\turtle\p512_decay';
-src_pat             = '%s/downsample%dx/t%06d/noise0/s%04d-acc128.mat';
+src_pat             = '%s/downsample%dx/t%06d/noise1/s%04d-acc192-300.mat';
 %src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
 %src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 
 downsample          = 8;
 timestep            = 16416;
-sampleid            = 1;
+sampleid            = 21;
 
 font_size           = 28;
-fig_offset          = 30;
+fig_offset          = 40;
 b_plot_uncertainty  = 0;
 
 %% load reconstruction
@@ -49,7 +51,7 @@ ui_recon            = ds.ui_recon;
 %warning('using ensemble realisation')
 %ui_recon=permute(ds.ui_ensemble(:,:,:,:,1),[2 3 4 1]);
 if isfield(ds,'ui_uncertainty')
-    ui_uncertainty      = ds.ui_uncertainty;
+    ui_uncertainty  = ds.ui_uncertainty;
 else
     ui_uncertainty=nan(size(ui_recon));
 end
@@ -58,7 +60,6 @@ ui_ref              = zeros([n_grid 3]);
 for component = 1 : 3
     ui_ref(:,:,:,component) = interpn(x1ref, x2ref, x3ref, ds.ui_ref(:,:,:,component), x1m, x2m, x3m, 'spline');
 end
-
 %% load metadata about the flow
 flow                = ds.flow;
 flow.u_prime        = sqrt(2/3*flow.moments.tke(end));
@@ -74,12 +75,39 @@ ui_mse_vav          = squeeze(mean(ui_error.^2, [1 2 3]));
 ui_uncert_vav       = squeeze(mean(ui_uncertainty,[1 2 3]));
 % total kinetic energy
 ui_tke_vav          = 0.5 * squeeze(mean(ui_recon.^2, [1 2 3]));
+% velocity gradient error
+vgt_ref             = zeros([n_grid 3 3]);
+vgt_recon           = zeros([n_grid 3 3]);
+for c = 1 : 3
+    [vgt_ref(:,:,:,c,2)  , vgt_ref(:,:,:,c,1)  , vgt_ref(:,:,:,c,3)] = ...
+        gradient(ui_ref(:,:,:,c)  , x2ref, x1ref, x3ref);
+    [vgt_recon(:,:,:,c,2), vgt_recon(:,:,:,c,1), vgt_recon(:,:,:,c,3)] = ...
+        gradient(ui_recon(:,:,:,c), x2ref, x1ref, x3ref);
+end
+vgt_error           = vgt_recon - vgt_ref;
+vgt_error_rms       = squeeze(rms(vgt_error,[1 2 3]));
+
+% acceleration
+ap_error            = ds.ap{1} - ds.ap_recon;
+ap_error_rms        = rms(ap_error,2);
+ap_correlation      = zeros(3,1);
+for c = 1 : 3
+    R               = corrcoef(ds.ap{1}(c,:), ds.ap_recon(c,:));
+    ap_correlation(c)= R(1,2);
+end
 
 %% report statistics of error
 fprintf('Error statistics:\n');
-fprintf('Total Kinetic Energy:    u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_tke_vav, sum(ui_tke_vav));
-fprintf('Mean Square Error:       u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_mse_vav, sum(ui_mse_vav));
-fprintf('Mean Square Uncertainty: u %6.4f v %6.4f w %6.4f (%6.4f total) m^2/s^2\n', ui_uncert_vav, sum(ui_uncert_vav));
+fprintf('Total Kinetic Energy:    x %6.4f y %6.4f z %6.4f (%6.4f total) m^2/s^2\n', ui_tke_vav, sum(ui_tke_vav));
+fprintf('Mean Square Error:       x %6.4f y %6.4f z %6.4f (%6.4f total) m^2/s^2\n', ui_mse_vav, sum(ui_mse_vav));
+fprintf('Mean Square Uncertainty: x %6.4f y %6.4f z %6.4f (%6.4f total) m^2/s^2\n', ui_uncert_vav, sum(ui_uncert_vav));
+fprintf('Acceleration error:      x %6.4f y %6.4f z %6.4f (%6.4f total) m^2/s^4\n', ap_error_rms.^2, sum(ap_error_rms.^2));
+fprintf('Model accn. noise:       %6.4f m^2/s^4\n', ds.gpmodel.accNoiseVariance);
+fprintf('Acceleration R^2     :   x %6.4f y %6.4f z %6.4f\n', ap_correlation);
+fprintf('Velocity gradient error: dudx %6.4f dudy %6.4f dudz %6.4f tau_eta\n', vgt_error_rms(1,:)*flow.tau_eta)
+fprintf('                         dvdx %6.4f dvdy %6.4f dvdz %6.4f tau_eta\n', vgt_error_rms(2,:)*flow.tau_eta)
+fprintf('                         dwdx %6.4f dwdy %6.4f dwdz %6.4f tau_eta\n', vgt_error_rms(3,:)*flow.tau_eta)
+fprintf('                         %6.4f tau_eta total\n', sqrt(mean(vgt_error_rms.^2,'all'))*flow.tau_eta);
 
 %% display slice in 2D
 figure(fig_offset+2);
@@ -88,7 +116,8 @@ c = 2;
 ix3=32;%find(x3vec==0);
 scale=4;
 eta_ref=ds.flow.eta;
-bg = ui_error(:,:,ix3,c)/ds.flow.u_prime;
+%bg = ui_error(:,:,ix3,c)/ds.flow.u_prime;
+bg = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ds.flow.u_prime;
 xp_sel = ds.xp{1};
 up_sel = ds.up{1};
 
@@ -111,12 +140,15 @@ plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko', 'markerfacecolor', 'k', 'ma
 
 axis equal tight xy;
 cb=colorbar;
-cmap=flip(brewermap(64,'RdBu'));
+%cmap=flip(brewermap(64,'RdBu'));
+%caxis([-1 1]*0.3);
+cmap=brewermap(64,'PuBu');
+caxis([0 0.5]);
 colormap(cmap);
-caxis([-1 1]*0.3);
 xlim(x2vec([1 end])/eta_ref);
 ylim(x1vec([1 end])/eta_ref);
-title(cb,'$\Delta u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+%title(cb,'$\Delta u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+title(cb,'$\sigma_u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 set(gca,'xtick',0:20:100,'ytick',0:20:100);
 ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
