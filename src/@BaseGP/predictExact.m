@@ -211,6 +211,7 @@ function out = predictExact(obj, query, pos, vel, acc, options)
         % add unconditional mean to get conditional mean
         out.ensemble.meanWeights= out.ensemble.meanWeights + obj.meanWeights; 
         out.velocity            = obj.designMatrixProduct(out.ensemble.meanWeights, query);% 3,Q,1
+        meanTensorWeights       = out.ensemble.meanWeights;
         out.ensemble.meanWeights= obj.toVectorWeights(out.ensemble.meanWeights, 'Normalised', options.Normalised);
         out.ensemble.varWeights = zeros(size(out.ensemble.meanWeights));
         fprintf('took %0.1f s\n', toc);
@@ -241,17 +242,17 @@ function out = predictExact(obj, query, pos, vel, acc, options)
         % generate each realisation sequentially to avoid memory issues
         for p = 1 : options.EnsembleSize
             %% generate a single realisation of the process weights
+            % optionally, update training data with this realisation for Expectation-Maximisation routine
             ensemble = obj.generateEnsemble(pos, vel, 1, ...
-                'CholeskyFactor', L_K, 'Normalised', options.Normalised, 'Seed', p);
+                'CholeskyFactor', L_K, ...
+                'Normalised', options.Normalised, ...
+                'MeanTensorWeights', meanTensorWeights, ...
+                'Seed', p, ...
+                'Training', options.EnsembleTraining);
 
             %% compupute variance of weights
             out.ensemble.varWeights = out.ensemble.varWeights ...
                 + (ensemble.weights - out.ensemble.meanWeights).^2 / options.EnsembleSize;
-
-            %% optionally, update training data with this realisation for Expectation-Maximisation routine
-            if options.EnsembleTraining
-                obj.addEnsembleTrainingData(pos, vel, ensemble.weights, out.ensemble.meanWeights);
-            end
 
             %% optionally, evaluate contribution to velocity uncertainty
             if options.EnsembleUncertainty || options.Ensemble

@@ -27,8 +27,8 @@ classdef BaseGP < matlab.mixin.Copyable
         
         % epoch counter
         ensembleSize        (1,1)   double = 1; % default number of ensemble members to generate
-        trainingEpoch       (1,1)   double =-1; % epoch for which training data was loaded
-        modelEpoch          (1,1)   double =-1; % epoch upon which current model was trained
+        trainingEpoch       (1,1)   double = 0; % epoch for which training data was loaded
+        modelEpoch          (1,1)   double = 0; % epoch upon which current model was trained
     end
 
     methods

@@ -16,7 +16,7 @@ pool            = gcp('nocreate');
 if isempty(pool)
     pool        = parpool('Threads');
 end
-setenv('OMP_NUM_THREADS', num2str(feature('numcores')));
+setenv('OMP_NUM_THREADS', num2str(maxNumCompThreads));
 
 %% load correlation from file
 model_file     = sprintf(model_pat, model_dir);

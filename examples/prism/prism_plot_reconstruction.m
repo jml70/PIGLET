@@ -2,7 +2,7 @@ addpath([pwd '/../misc/']);
 addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
-dataset='vic';
+dataset='gpr';
 src_dir             = 'L:\ptvdata\SquarePrism\';
 if strcmp(dataset,'vic')
     recon_pat       = '%s/%s/t%05d/VIC+/B00001.mat';
@@ -11,12 +11,12 @@ if strcmp(dataset,'vic')
     maybeclf        = @() gcf;
 else
     recon_pat       = '%s/%s/t%05d.mat';
-    dset            = 'ds50_ts1/epoch0/';
+    dset            = 'ds50_FP/120/epoch5/';
     fig_offset      = 200;
     maybeclf        = @() glf;
 end
 
-sampleid            = 17;
+sampleid            = 1;
 
 font_size           = 28;
 b_plot_uncertainty  = 0;
@@ -59,7 +59,7 @@ ui_uncertainty      = ds.ui_uncertainty;
 x_cross             = ds.x_cross;
 u_cross_ref         = ds.u_cross_ref;
 u_cross_recon       = ds.u_cross_recon;
-u_cross_uncertainty = ds.u_cross_uncertainty + ds.noiseVariance;
+u_cross_uncertainty = ds.u_cross_uncertainty + ds.velNoiseVariance;
 
 n_p_recon           = size(xp,2);
 n_p_cross           = size(x_cross,2);
@@ -84,11 +84,11 @@ u_cross_rmse_vx     = u_cross_rmse * dt / mm_per_vx;
 fprintf('mean cv error:        %6.2f %6.2f %6.2f mm/s rms\n', u_cross_rmse);
 fprintf('                      %6.3f %6.3f %6.3f voxel rms\n', u_cross_rmse_vx);
 
-fprintf('model noise std:      %6.1f %6.1f %6.1f mm^2/s^2\n', sqrt(ds.noiseVariance));
+fprintf('model noise std:      %6.1f %6.1f %6.1f mm^2/s^2\n', sqrt(ds.velNoiseVariance));
 fprintf('\n');
 fprintf('mean square cv error: %6.1f %6.1f %6.1f mm^2/s^2\n', u_cross_mse)
 fprintf('mean cv uncertainty:  %6.1f %6.1f %6.1f mm^2/s^2\n', mean(u_cross_uncertainty,2));
-fprintf('model noise var:      %6.1f %6.1f %6.1f mm^2/s^2\n', ds.noiseVariance);
+fprintf('model noise var:      %6.1f %6.1f %6.1f mm^2/s^2\n', ds.velNoiseVariance);
 fprintf('mean vel uncertainty: %6.1f %6.1f %6.1f mm^2/s^2\n', ui_uncertainty_vav);
 fprintf('mean square z-score:  %6.2f %6.2f %6.2f\n', z_cross_ms);
 

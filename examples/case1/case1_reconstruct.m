@@ -7,33 +7,39 @@ makepath;
 
 %% input parameters
 if isunix
-    src_dir     = '/scratch/jml1g18/DAChallenge/DA_CASE01/';
+    src_dir     = '/scratch/jml1g18/DAChallenge/DA_CASE01_12092025/';
 else
-    src_dir     = 'L:\DAChallenge\DA_CASE01\';
+    src_dir     = 'L:\DAChallenge\DA_CASE01_12092025\';
 end
-%dset            = 'DA_CASE01_FP/DA_CASE01_FP_ppp_0_001/CV10-FP/';
+dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_200/CV10-SP/';
 input_pat       = '%s/%s/s%04d.mat';
-recon_pat       = '%s/%s/s%04d-mirror128.mat';
-initial_pat     = '%s/%s/s%04d-mirror128.mat';
-model_pat       = '%s/%s/../../models/MirrorGP128.mat';
-tstep_range     = 0;%0:48;
+recon_pat       = '%s/%s/epoch%d/s%04d-PoE.mat';
+initial_pat     = '%s/%s/epoch%d/s%04d-PoE.mat';
+model_pat       = '%s/%s/../epoch%d/MirrorGP128.mat';
+train_pat       = '%s/%s/../epoch%d/MirrorGP128-t00000.mat';
+tstep_range     = 2:5:49;
+epoch           = 0;    % epoch of model to use for reconstruction
 
-font_size       = 20;
-
-b_mirror        = 0;    % use particle mirroring to apply BC? makes it worse...
+% boundary conditions
 b_apply_bc      = 1;    % apply no slip boundary condition?
 n_bc_skip       = 4;    % skip every nth vector in applying bc
 
-checkoutput     = false;    % check output exists before processing
-uncertainty     = false;    % evaluate GPR uncertainty
-ensemble_uncertainty=false; % evaluate uncertainty from ensemble
-ensemble_size   = 1e3;      % if empty, use model default
-b_use_acceleration=0;       % use acceleration information?
-b_use_initial   = 0;        % use initial condition loaded from file
+% reconstruction method
+algorithm       = 'PoE';    % algorithm for reconstruction: Exact, PoE or MAP
 
-method          = 1;        % 0 = exact GP, 1 = MAP estimate, 2 = MAP estimate with PCG, 3 = linear interpolation
-n_p_first_guess = 11e3;     % maximum number of particles to use in initial guess
+% options for PoE and Exact GPR methods
+checkoutput     = false;    % check output exists before processing
+ensemble_training= true;    % add conditional ensemble to training data for Expectation-Maximisation routine?
+ensemble_uncertainty=false; % evaluate uncertainty from ensemble
+ensemble_size   = 30;       % if empty, use model default
+
+% options for MAP method
+b_use_acceleration=0;       % use acceleration information?
+b_use_initial    = 0;       % use initial condition loaded from file
+n_p_max_kernel  = 50e3;   % maximum number of particles to for kernel with MAP/PoE method
 n_max_iter      = 300;      % maximum number of iterations for MLE
+
+font_size       = 20;
 
 %% load slurm vars for cluster
 slurm_task_id   = str2double(getenv('SLURM_ARRAY_TASK_ID'));
@@ -54,7 +60,7 @@ if ~isnan(slurm_n_tasks) && ~isnan(slurm_task_id)
 end
 
 %% load correlation from file
-model_file      = sprintf(model_pat, src_dir, dset);
+model_file      = sprintf(model_pat, src_dir, dset, epoch);
 fprintf('loading twopoint correlation from %s\n', model_file);
 fs              = load(model_file);
 gpmodel         = fs.gpmodel;
@@ -63,24 +69,20 @@ fs.flow.U_bulk  = 0.2;
 flow            = fs.flow;
 % specify mean body force
 gpmodel.meanBodyForce = [1;0;0] * 2*flow.u_tau^2/flow.h;
-clear fs;
 
-if isa(gpmodel, 'HomogeneousGP')
-    fprintf('model size %d x %d x %d\n', gpmodel.n_x);
-    % cast kernelFactor to complex
-    % this accelerates calls to pagemtimes, which are 10x slower when
-    % kernelFactor is real-valued
-    gpmodel.kernelFactor = complex(gpmodel.kernelFactor); 
-end
-if isa(gpmodel, 'IsotropicGP')
-    b_mle       = false;
-    warning('isotropic model must use exact Gaussian process');
-end
+fprintf('model size %d x %d x %d\n', gpmodel.n_x);
+% cast kernelFactor to complex
+% this accelerates calls to pagemtimes, which are 10x slower when
+% kernelFactor is real-valued
+gpmodel.kernelFactor = complex(gpmodel.kernelFactor);
+
+% reset training data
+gpmodel.resetKernelTrainingData();
 
 %% iterate over timestep
 for tstep = tstep_range
     %% check output
-    recon_file      = sprintf(recon_pat, src_dir, dset, tstep);
+    recon_file      = sprintf(recon_pat, src_dir, dset, epoch, tstep);
     if checkoutput && exist(recon_file, 'file') ~= 0
         warning('output %s already exists, skipping', recon_file);
         continue;
@@ -93,12 +95,17 @@ for tstep = tstep_range
     ds              = load(input_file);
     fprintf('   result will be saved to %s\n', recon_file);
     n_t             = 1;
+    % details of model used for reconstruction
     ds.model_file   = model_file;
+    ds.u_noise_var  = gpmodel.noiseVariance;
+    ds.a_noise_var  = gpmodel.accNoiseVariance;
     flow            = ds.flow;
     ds.flow.U_bulk  = 0.2;% fix bug
-    ap0             = ds.ap;
+    pos             = ds.xp{1};
+    vel             = ds.up{1};
+    acc             = ds.ap{1};
     if ~b_use_acceleration
-        ds.ap       = {zeros(3,0)};
+        acc         = zeros(3,0);
     end
 
     %% define grid for reconstruction
@@ -106,31 +113,6 @@ for tstep = tstep_range
     [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
     n_grid          = size(x1m);
     xquery          = [x1m(:) x2m(:) x3m(:)].';
-
-    %% apply mirroring condition
-    if b_mirror
-        % original particles in bottom left of y-z plane
-        xp_BL       = ds.xp{1};
-        up_BL       = ds.up{1};
-        ap_BL       = ds.ap{1};
-        % mirror image in y=h plane 
-        xp_BR       = diag([1 -1  1]) * xp_BL + [0; 2*flow.h; 0]; % mirror in x2 = h
-        up_BR       = diag([1 -1  1]) * up_BL;
-        ap_BR       = diag([1 -1  1]) * ap_BL;
-        % mirror image in z=h plane
-        xp_TL       = diag([1  1 -1]) * xp_BL + [0; 0; 2*flow.h]; % mirror in x3 = h
-        up_TL       = diag([1  1 -1]) * up_BL;
-        ap_TL       = diag([1  1 -1]) * ap_BL;
-        % mirror in both y=h and z=h plane
-        xp_TR       = diag([1 -1 -1]) * xp_BL + [0; 2*flow.h; 2*flow.h]; % mirror in x3 = h and x2=h
-        up_TR       = diag([1 -1 -1]) * up_BL;
-        ap_TR       = diag([1 -1 -1]) * ap_BL;
-        % combine mirror images
-        ds.xp{1}    = cat(2, xp_BL, xp_BR, xp_TL, xp_TR);
-        ds.up{1}    = cat(2, up_BL, up_BR, up_TL, up_TR);
-        ds.ap{1}    = cat(2, ap_BL, ap_BR, ap_TL, ap_TR);
-        fprintf('   applying mirror symmetry raised particle count to %d\n', size(ds.xp{1},2));
-    end
 
     %% apply boundary condition
     % generate pseudo-data which encode the no-slip boundary condition at
@@ -146,10 +128,10 @@ for tstep = tstep_range
         a_bc        = zeros(size(x_bc));
         n_bc        = size(x_bc,2);
         % add to observation
-        ds.xp{1}    = cat(2, ds.xp{1}, x_bc);
-        ds.up{1}    = cat(2, ds.up{1}, U_bc);
+        pos         = cat(2, pos, x_bc);
+        vel         = cat(2, vel, U_bc);
         if b_use_acceleration
-            ds.ap{1}= cat(2, ds.ap{1}, a_bc);
+            acc     = cat(2, acc, a_bc);
         end
         fprintf('   added %d points representing no-slip boundary condition\n', n_bc);
     end
@@ -159,56 +141,50 @@ for tstep = tstep_range
     % store parameters
     ds.model_file   = model_file;
     ds.t_recon      = ds.tstep0;
-    ds.method       = method;
-    ds.n_p_first_guess=n_p_first_guess;
+    ds.algorithm    = algorithm;
+    ds.n_p_max_kernel=n_p_max_kernel;
     ds.n_max_iter   = n_max_iter;
     ds.b_apply_bc   = b_apply_bc;
     ds.n_bc_skip    = n_bc_skip;
     t_interp        = tic;
-    switch(method)
-        case 0 % exact Gaussian process
-            recon       = gpmodel.predict(...
-                xquery, ...
-                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
-                'EnsembleUncertainty', ensemble_uncertainty, ...
-                'EnsembleSize', ensemble_size, ...
-                'Uncertainty', uncertainty);
-            ds.weights      = recon.ensemble.meanWeights;
-        case 1 % Maximum a posteriori estimate
-            % use approximate gradient descent algorithm to solve for
-            % maximum likelihood estimate of flow field
-            if b_use_initial
-                initial_file= sprintf(initial_pat, src_dir, dset, tstep);
-                fprintf('   using initial condition from %s\n', initial_file);
-                ic      = load(initial_file);
-                weights0= ic.weights;
-            else
-                weights0= [];
-            end
-
-            recon       = gpmodel.predictMLE(...
-                xquery, ...
-                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
-                'Pmax', n_p_first_guess, ...
-                'MaxIterations', n_max_iter,...
-                'Algorithm', 'quasi-newton', ...
-                'InitialCondition', weights0);
-             ds.weights      = recon.ensemble.meanWeights;
-             ds.pos0 = recon.pos0; % positions used for initial MAP estimate
-        case 2 % MAP using PCG method
-            recon       = gpmodel.predictPCG(...
-                xquery, ...
-                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
-                'MaxIterations', n_max_iter, ...
-                'Algorithm', 'quasi-newton');
-            ds.weights      = recon.ensemble.meanWeights;
-        case 3 % linear interpolation
-            recon       = gpmodel.interplin(xquery, ds.xp{1}, ds.up{1});
-            recon.options.EnsembleUncertainty=false;
+    if strcmpi(algorithm, 'Exact')
+        % use exact Gaussian process regression to solve for mean and uncertainty of flow field at query points
+        recon       = gpmodel.predict(xquery, pos, vel, acc, 'Exact', ...
+            'EnsembleUncertainty', ensemble_uncertainty, ...
+            'EnsembleTraining', ensemble_training, ...
+            'EnsembleSize', ensemble_size, ...
+            'Uncertainty', uncertainty);
+    elseif strcmpi(algorithm, 'PoE')
+        % product of experts estimate
+        recon      = gpmodel.predict(xquery, pos, vel, acc, 'PoE', ...
+            'PartitionMethod', 'random', ...
+            'MaxInputSize', n_p_max_kernel, ...
+            'Normalised', false, ...
+            'EnsembleUncertainty', ensemble_uncertainty, ...
+            'EnsembleTraining', ensemble_training, ...
+            'EnsembleSize', ensemble_size);
+    elseif strcmpi(algorithm, 'MAP')
+        % Maximum a posteriori estimate
+        % use approximate gradient descent algorithm to solve for
+        % maximum likelihood estimate of flow field
+        if b_use_initial
+            initial_file= sprintf(initial_pat, src_dir, dset, epoch, tstep);
+            fprintf('   using initial condition from %s\n', initial_file);
+            ic      = load(initial_file);
+            weights0= ic.weights;
+        else
+            weights0= [];
+        end
+        recon       = gpmodel.predict(xquery, pos, vel, acc, 'MAP', ...
+            'Pmax', n_p_max_kernel, ...
+            'MaxIterations', n_max_iter,...
+            'MAPAlgorithm', 'quasi-newton', ...
+            'InitialCondition', weights0);
+        ds.pos0 = recon.pos0; % positions used for initial MAP estimate
     end
+    ds.weights      = recon.ensemble.meanWeights;
 
     %% store in structure
-    ds.ap = ap0; % put acceleration back to what it was to begin with
     ds.ui_recon     = permute(reshape(recon.velocity   , [3   n_grid]), [2 3 4 1]);
     ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3   n_grid]), [2 3 4 1]);
     if recon.options.EnsembleUncertainty
@@ -220,26 +196,36 @@ for tstep = tstep_range
     fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
 
     %% solve for vgt, pressure and acceleration
-    if method <= 2
-        fprintf('   solving for velocity on tracers...\n');
-        ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, ds.xp{1});
-        fprintf('   solving for velocity gradient...\n')
-        ds.vgt          = gpmodel.vgt(ds.weights, xquery);
-        ds.vgt          = permute(reshape(ds.vgt, [3 3 n_grid]), [3 4 5 1 2]);
-        fprintf('   solving for acceleration field...\n');
-        ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
-        ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
-        % solve for acceleration on particles
-        ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
-        fprintf('   solving for pressure field...\n')
-        ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
-        ds.p_recon      = reshape(ds.p_recon, n_grid);
-    else
-        ds.vgt          = nan([n_grid,3,3]);
-        ds.a_recon      = nan([n_grid,3]);
-        ds.p_recon      = nan(n_grid);
-        ds.up_recon     = nan([3 size(xquery,2)]);
-        ds.ap_recon     = nan([3 size(xquery,2)]);
+    if isvector(ds.weights)
+        ds.weights  = gpmodel.toTensorWeights(ds.weights, 'Normalised', false);
+    end
+    fprintf('   solving for velocity on tracers...\n');
+    ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, ds.xp{1});
+    ds.up_cross     = gpmodel.designMatrixProduct(ds.weights, ds.xp_ref{1});
+    fprintf('   solving for velocity gradient...\n')
+    ds.vgt          = gpmodel.vgt(ds.weights, xquery);
+    ds.vgt          = permute(reshape(ds.vgt, [3 3 n_grid]), [3 4 5 1 2]);
+    fprintf('   solving for acceleration field...\n');
+    ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
+    ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
+    % solve for acceleration on particles
+    ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
+    fprintf('   solving for pressure field...\n')
+    ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
+    ds.p_recon      = reshape(ds.p_recon, n_grid);
+    % don't save weights
+    ds              = rmfield(ds,'weights');
+
+    %% report cross-validation statistics
+    n_cross         = size(ds.up_ref{1},2);
+    u_cross_error   = ds.up_cross - ds.up_ref{1};
+    u_cross_rms     = rms(u_cross_error,2);
+    
+    fprintf('   cross-validation error %0.3f %0.3f %0.3f U_bulk (%d particles)\n', u_cross_rms/flow.U_bulk, n_cross);
+    for i = 1 : 3
+       R_cross      = corrcoef(ds.up_ref{1}(i,:), ds.up_cross(i,:)); 
+       p_cross      = polyfit(ds.up_cross(i,:), ds.up_ref{1}(i,:), 1);
+       fprintf('   u_%d: u_ref = %+0.2f u_recon + %+0.2f (R^2 = %0.3f)\n', i, p_cross, R_cross(1,2));
     end
     
     %% save reconstruction to file
@@ -249,6 +235,15 @@ for tstep = tstep_range
         mkdir(recon_dir);
     end
     save(recon_file, '-struct', 'ds', '-v7.3');
+end
+
+%% save updated model with training data from all reconstructions
+if ensemble_training
+    train_file      = sprintf(train_pat, src_dir, dset, epoch);
+    fs.gpmodel      = gpmodel;
+    fs.src_range    = tstep_range;
+    fprintf('saving updated model with training data to %s\n', train_file);
+    save(train_file, '-fromstruct', fs, '-v7.3');
 end
 
 %% 
@@ -274,7 +269,7 @@ ui_error_rms= sqrt(mean(ui_error.^2, 2));
 fprintf('cross-validation with %d points\n', n_cv);
 fprintf('RMS error: %6.3f %6.3f %6.3f m/s\n', ui_error_rms);
 fprintf('         : %6.3f %6.3f %6.3f U_bulk\n', ui_error_rms/flow.U_bulk);
-fprintf('         : %6.3f %6.3f %6.3f sigma\n', ui_error_rms/gpmodel.noiseVariance.^0.5);
+fprintf('         : %6.3f %6.3f %6.3f sigma\n', ui_error_rms./gpmodel.noiseVariance.^0.5);
 
 %% display reconstruction in 3D
 figure(1);

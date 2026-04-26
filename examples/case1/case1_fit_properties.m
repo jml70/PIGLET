@@ -1,4 +1,29 @@
 %% input parameters
+src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\models';
+correl_pat          = '%s/IsotropicGP-SP.mat';
+r_cut               = 0.05;% cutoff length-scale for fit
+initial_guess       = 'zero'; % uniform, lsq or zero
+algorithm           = 'trust-region-reflective'; % trust-region-reflective, interior-point, 'active-set';
+font_size           = 24;
+n_kappa             = 128;
+% reached a minimum of      -11.8
+% <u^2> (direct): 0.000171283
+% u'/U_bulk     : 0.0654376
+% u'/u_tau      : 1.24827
+% RLL(0)        : 0.000165764
+% noise         : 3.11255e-07
+% sigma/U_b     : 0.00278951
+% sigma/u_tau   : 0.0532119
+% position error: 1.09672e-05 m (~0.112304 px)
+% SNR           : 27.4 dB
+% epsilon       : 0.000223751 W/kg
+% epsilon_ref   : 0.000439702 W/kg
+% tau_eta       : 0.0668525 s
+% tau_eta_ref   : 0.0476893 s
+% kmax eta      : 0.878153 
+% saving to L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\models/IsotropicGP-SP.mat
+
+%% input parameters
 src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\models';
 correl_pat          = '%s/IsotropicGP-TR.mat';
 r_cut               = 0.1;% cutoff length-scale for fit

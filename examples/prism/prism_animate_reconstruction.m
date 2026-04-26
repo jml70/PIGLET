@@ -1,5 +1,6 @@
-addpath([pwd '/../misc/']);
-addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
+addpath([pwd '/../../../misc/']);
+addpath([pwd '/../../']);
+makepath;
 
 %% input parameters
 dataset='gpr';
@@ -11,8 +12,8 @@ if strcmp(dataset,'vic')
     dset            = 'ds50_ts1/';
 else
     recon_pat       = '%s/%s/t%05d.mat';
-    vid_file        = 'article/DS50_GPR.mp4';
-    vid_title       = 'PI-GPR, 50\%';
+    vid_file        = './DS50_GPR_particles_withprism.mp4';
+    vid_title       = '';%'PI-GPR, 10\%';
     dset            = 'ds50_ts1/epoch0/';
 end
 
@@ -90,7 +91,7 @@ for sampleid = src_range
     scale   = 0.001;
     c       = 1;
     showsurf= 1;
-    showvec = 0;
+    showvec = 1;
     showcv  = 0;
     showslice=1;
     
@@ -127,14 +128,16 @@ for sampleid = src_range
     hold on;
     
     if showvec
-        plot3(xp_sel(1,:)/flow.H, xp_sel(2,:)/flow.H, xp_sel(3,:)/flow.H, 'ko', 'markerfacecolor', 'k', 'markersize', 4);
+        rng=1:min(2000,size(xp_sel,2));
+        plot3(xp_sel(1,rng)/flow.H, xp_sel(2,rng)/flow.H, xp_sel(3,rng)/flow.H, 'ko', 'markerfacecolor', 'k', 'markersize', 4);
         hold on;
-        quiver3sc(xp_sel(1,:)/flow.H, xp_sel(2,:)/flow.H, xp_sel(3,:)/flow.H, ...
-            up_sel(1,:), up_sel(2,:), up_sel(3,:), scale, 'k-');
+        quiver3sc(xp_sel(1,rng)/flow.H, xp_sel(2,rng)/flow.H, xp_sel(3,rng)/flow.H, ...
+            up_sel(1,rng), up_sel(2,rng), up_sel(3,rng), scale, 'k-');
     end
     
     if showslice
-        h_slice = slicen(x1vec/flow.H, x2vec/flow.H, x3vec/flow.H, u_hat, x1vec([1])/flow.H, x2vec([end])/flow.H, x3vec([end])/flow.H);
+        h_slice = slicen(x1vec/flow.H, x2vec/flow.H, x3vec/flow.H, u_hat, ...
+            x1vec([1])/flow.H, x2vec([end])/flow.H, x3vec([end])/flow.H);
         set(h_slice, 'EdgeColor', 'none', 'FaceColor', 'interp');
     end
 
@@ -168,8 +171,8 @@ for sampleid = src_range
     end
     axis equal xy;
     xlim(x1vec([1 end])/flow.H);
-    %ylim([-0.5 x2vec(end)/flow.H]);
-    ylim(x2vec([1 end])/flow.H);
+    ylim([-0.5 x2vec(end)/flow.H]);
+    %ylim(x2vec([1 end])/flow.H);
     zlim(x3vec([1 end])/flow.H);
     view(30,-60);
     camup([1 0 0]);
@@ -183,6 +186,7 @@ for sampleid = src_range
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     colormap(flip(brewermap(64,'RdBu')));
     clim([-1 1]*.8);
+    %clim([0 1])
     set(gcf,'color','w');
     title(gca,vid_title,'Interpreter','latex','fontsize',40);
 

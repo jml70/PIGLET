@@ -50,13 +50,8 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
     %  
     %       for -ms/2 <= k1 <= (ms-1)/2,  -mt/2 <= k2 <= (mt-1)/2,
     %           -mu/2 <= k3 <= (mu-1)/2
-    if ispc && n_trans < feature('numcores')
-        n_threads=0;% for few transforms, it's better to use a one thread/transform
-    else
-        n_threads=0;% for many transforms, let finufft decide
-    end
     opts    = struct('modeord', 0, ...% opts.modeord: 0 (CMCL increasing mode ordering, default), 1 (FFT ordering)
-        'nthreads', n_threads, ...%opts.nthreads:   number of threads, or 0: use all available (default)
+        'nthreads', 0, ...%opts.nthreads:   number of threads, or 0: use all available (default)
         'debug', 0, ...
         'spread_kerevalmeth', 1, ... % 0: exp(sqrt()), 1: Horner ppval (faster)
         'spread_debug', 0, ...
@@ -65,10 +60,16 @@ function [dft, kx, ky, kz] = finufft3grid(f, x, nx, domain, tol)
         'maxbatchsize', 0, ... % 0=automatic
         'upsampfac', 1.25, ... %  upsampling ratio sigma: 2.0 std, 1.25 small FFT, 0.0 auto
         'fftw', 64); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
-    if size(x,1) > prod(nx)
-        opts.spread_thread = 1; % works best for large problems
+
+    if n_pts < prod(nx)
+        % for few transforms with few data, it's better to use a one thread/transform
+        opts.nthreads       = min(n_trans, maxNumCompThreads); 
+        opts.spread_thread  = 2; % works best for smaller problems
     else
-        opts.spread_thread = 2; % works best for smaller problems
+        % with lots of data, we become limited by spread/interpolation
+        % it's better to use as many threads as are available
+        opts.nthreads       = maxNumCompThreads;
+        opts.spread_thread  = 1; % works best for large problems
     end
 
     if true %gpuDeviceCount() == 0

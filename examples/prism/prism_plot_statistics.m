@@ -3,12 +3,12 @@
 addpath([pwd '/../misc'])
 %% input parameters
 
-dset_id             = 3;
-dset_list           = {'ds10/120/epoch6','ds50/120/epoch6','ds90/120/epoch6', 'ds10/120/epoch0', 'ds10/120robust/epoch0'};
+dset_id             = 1;
+dset_list           = {'DS90_FP/120/epoch4', 'ds10/120/epoch6','ds50/120/epoch6','ds90/120/epoch6', 'ds10/120/epoch0', 'ds10/120robust/epoch0'};
 
 src_dir             = 'L:\ptvdata\SquarePrism/';
 dset                = dset_list{dset_id};
-stat_pat            = '%s/%s/kriging_statistics.mat';
+stat_pat            = '%s/%s/statistics.mat';
 %stat_pat            = '%s/%s/../../vicplus_statistics.mat';
 
 marker              = 'o';
@@ -53,7 +53,7 @@ fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ui_mse, sum(ui_mse));
 fprintf('predicted uncertainty:\t\t');
 fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', cv_uncertainty_mean, sum(cv_uncertainty_mean));
 fprintf('model noise:\t\t\t');
-fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.noiseVariance, sum(ds.noiseVariance));
+fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.velNoiseVariance, sum(ds.velNoiseVariance));
 
 fprintf('standard uncertainty:\t\t');
 fprintf('   %6.3f %6.3f %6.3f\n', sqrt(ui_uncertainty_vav));

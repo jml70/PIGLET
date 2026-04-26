@@ -13,18 +13,19 @@ z_score_max         = 10;
 
 src_dir             = 'L:\turtle\p512_decay\';
 simname             = 'p512';
-dset                = 'downsample8x';
-recon_pat           = '%s/%s/t%06d/noise1/s%04d-acc192-300.mat';
-recon_stat_pat      = '%s/%s/noise1/acc192_statistics.mat';
+dset                = 'downsample2x';
+noiselevel          = 'noise0';
+recon_pat           = '%s/%s/t%06d/%s/s%04d-homo192.mat';
+recon_stat_pat      = '%s/%s/%s/homo192_statistics.mat';
 t_range             = 16416;
-subdomain_range     = 1:21;
+subdomain_range     = 1:64;
 
 %% statistics 
-stat_file       = sprintf(recon_stat_pat, src_dir, dset);
+stat_file       = sprintf(recon_stat_pat, src_dir, dset, noiselevel);
 fprintf('statistics will be saved to %s\n', stat_file);
 
 %% load prototype reconstruction
-recon_file      = sprintf(recon_pat, src_dir, dset, t_range(1), subdomain_range(1));
+recon_file      = sprintf(recon_pat, src_dir, dset, t_range(1), noiselevel, subdomain_range(1));
 fprintf('loading prototype %s\n', recon_file);
 ds              = load(recon_file);
 % details of reference simulation
@@ -52,7 +53,7 @@ ui_ref_mean     = 0*ds.ui_ref;
 
 for it = 1 : n_timestep
     for is = 1 : n_subdomain
-        recon_file  = sprintf(recon_pat, src_dir, dset, t_range(it), subdomain_range(is));
+        recon_file  = sprintf(recon_pat, src_dir, dset, t_range(it), noiselevel, subdomain_range(is));
         if exist(recon_file, 'file')
             sample_exists(it,is)=true;
         else
@@ -63,9 +64,7 @@ end
 n_samples       = nnz(sample_exists);
 
 %% iterate over timesteps
-
 % initialise memory for statistics
-n_p_recon       = zeros(n_subdomain, n_timestep); % number of particles used per reconstruction
 ui_mse_sample   = zeros(n_subdomain, 3);            % mean square error per sample
 ui_error_mean   = zeros([n_grid 3]);                % mean error
 wi_error_mean   = zeros([n_grid 3]);                % mean vortictity error
@@ -80,8 +79,14 @@ uiuj_recon      = zeros([n_grid(1),3,3]);           % Reynolds stress, reconstru
 uiuj_ref        = zeros([n_grid(1),3,3]);           % Reynolds stress, reference
 uiuj_recon_ref  = zeros([n_grid(1),3,3]);           % covariance between reference and reconstruction
 uiuj_error      = zeros([n_grid(1),3,3]);           % error covariance
-up_error_ms     = zeros(3,1);                       % mean velocity error on tracers
-ap_error_ms     = zeros(3,1);                       % mean acceleration error on tracers
+up_noise_ms     = zeros(3,1);                       % mean square velocity noise on tracers
+ap_noise_ms     = zeros(3,1);                       % mean square acceleration noise on tracers
+up_error_mean   = zeros(3,1);                       % mean velocity error on tracers
+up_error_ms     = zeros(3,1);                       % mean square velocity error on tracers
+ap_error_mean   = zeros(3,1);                       % mean acceleration error on tracers
+ap_error_ms     = zeros(3,1);                       % mean square acceleration error on tracers
+ap_ms           = zeros(3,1);                       % mean square acceleration measurement 
+ap_ms_ref       = zeros(3,1);                       % mean square acceleration ground truth
 % vorticity
 Wi_recon        = zeros([n_grid(1) 3]);             % mean vorticity profile, reconstruction
 Wi_ref          = zeros([n_grid(1) 3]);             % mean vorticity profile, reference
@@ -111,13 +116,14 @@ z_score_ms      = zeros([n_grid(1) 3]);                % mean z-score variance
 
 % store datasets in array for later
 samples         = cell(n_timestep, n_subdomain);
+n_p_recon       = zeros(n_timestep, n_subdomain); % number of particles used per reconstruction
 
 for it = 1 : n_timestep
     %% iterate over subdomains
     trecon      = t_range(it);
     for s = subdomain_range
         %% load reconstruction from file
-        recon_file  = sprintf(recon_pat, src_dir, dset, trecon, s);
+        recon_file  = sprintf(recon_pat, src_dir, dset, trecon, noiselevel, s);
         fprintf('loading %s\n', recon_file);
         if exist(recon_file,'file') == 0
             warning('%s does not exist, skipping', recon_file);
@@ -126,11 +132,20 @@ for it = 1 : n_timestep
         ds          = load(recon_file);
         flow        = ds.flow;
         samples{it,s==subdomain_range} = ds;
+        
         % input to reconstruction
-        n_p_recon(s==subdomain_range,it) = ds.np(1);
+        if isempty(ds.ap{1})
+            ds.ap{1} = nan(size(ds.up{1}));
+        end
+        n_p_recon(it,s==subdomain_range) = size(ds.up{1}, 2);
         xp          = ds.xp{1};
         up          = ds.up{1};
+        ap          = ds.ap{1};
+        up_ref      = (ds.up_ref{2}+ds.up_ref{3})/2;% reference velocity provided only at intermediate timesteps, interpolate
+        ap_ref      = (ds.ap_ref{2}+ds.ap_ref{3})/2;
         % output of reconstruction
+        up_recon    = ds.up_recon; % velocity sampled on tracers
+        ap_recon    = ds.ap_recon; % acceleration sampled on tracers
         ui_recon    = ds.ui_recon;
         ui_ref      = ds.ui_ref;
         if isfield(ds, 'ui_uncertainty')
@@ -141,6 +156,7 @@ for it = 1 : n_timestep
         if any(isnan(ui_uncertainty(:)))
             warning('uncertainty is missing');
         end
+        
 
         %% interpolate reconstruction if necessary
         if ~isequal(ds.x1vec,ds.x1ref) || ~isequal(ds.x2vec,ds.x2ref) || ~isequal(ds.x3vec,ds.x3ref)
@@ -166,13 +182,23 @@ for it = 1 : n_timestep
         wi_ref          = cat(4, vgt_ref(:,:,:,3,2)-vgt_ref(:,:,:,2,3), vgt_ref(:,:,:,1,3)-vgt_ref(:,:,:,3,1), vgt_ref(:,:,:,2,1)-vgt_ref(:,:,:,1,2));
         wi_recon        = cat(4, vgt_recon(:,:,:,3,2)-vgt_recon(:,:,:,2,3), vgt_recon(:,:,:,1,3)-vgt_recon(:,:,:,3,1), vgt_recon(:,:,:,2,1)-vgt_recon(:,:,:,1,2));
 
-
         %% evaluate error statistics
-        % error
+        % noise in input
+        up_noise        = up - up_ref;
+        ap_noise        = ap - ap_ref;
+        % error in output
+        up_error        = up_recon - up_ref;   % compared to reference
+        ap_error        = ap_recon - ap_ref; % compared to reconstruction
         ui_error        = ui_recon - ui_ref;
         wi_error        = wi_recon - wi_ref;
         vgt_error       = vgt_recon - vgt_ref;
         % statistics of error terms
+        up_noise_ms     = up_noise_ms   + sum(up_noise.^2,2);
+        ap_noise_ms     = ap_noise_ms   + sum(ap_noise.^2,2);
+        up_error_mean   = up_error_mean + sum(up_error,2);
+        up_error_ms     = up_error_ms   + sum(up_error.^2,2);
+        ap_error_mean   = ap_error_mean + sum(ap_error,2);
+        ap_error_ms     = ap_error_ms   + sum(ap_error.^2,2);
         vgt_error_mean  = vgt_error_mean+ vgt_error/n_samples;
         ui_error_mean   = ui_error_mean + ui_error/n_samples;
         ui_error_ms     = ui_error_ms   + ui_error.^2/n_samples;
@@ -201,6 +227,9 @@ for it = 1 : n_timestep
         wiwj_recon      = wiwj_recon    + squeeze(mean(wi_recon   .* reshape(wi_recon,[n_grid 1 3]), [2 3])) / n_samples;
         wiwj_recon_ref  = wiwj_recon_ref+ squeeze(mean(wi_recon   .* reshape(wi_ref  ,[n_grid 1 3]), [2 3])) / n_samples;
         wiwj_error      = wiwj_error    + squeeze(mean(wi_error   .* reshape(wi_error,[n_grid 1 3]), [2 3])) / n_samples;
+        % acceleration
+        ap_ms           = ap_ms         + sum(ap.^2,2);
+        ap_ms_ref       = ap_ms_ref     + sum(ap_ref.^2,2);
 
         %% power spectral density
         sz              = size(ui_ref);
@@ -212,24 +241,13 @@ for it = 1 : n_timestep
         PSD_recon       = PSD_recon     + squeeze(mean(uhat_recon .* conj(uhat_recon),3)) / n_samples;
         PSD_recon_ref   = PSD_recon_ref + squeeze(mean(uhat_ref   .* conj(uhat_recon),3)) / n_samples;
         PSD_error       = PSD_error     + squeeze(mean(uhat_error .* conj(uhat_error),3)) / n_samples;
-
-        %% PSD in 2D
-        window_x2       = reshape(windowfun(sz(2)), [1 sz(2) 1]);
-        window_x3       = reshape(windowfun(sz(3)), [1 1 sz(3)]);
-        window_x2x3     = window_x2 .* window_x3;
-        uhat_ref        = fft(fft(ui_ref   .* window_x2x3, [], 2), [], 3);
-        uhat_recon      = fft(fft(ui_recon .* window_x2x3, [], 2), [], 3);
-        uhat_error      = fft(fft(ui_error .* window_x2x3, [], 2), [], 3);
-        PSD2_ref        = PSD2_ref       + uhat_ref   .* conj(uhat_ref  ) / n_samples;
-        PSD2_recon      = PSD2_recon     + uhat_recon .* conj(uhat_recon) / n_samples;
-        PSD2_recon_ref  = PSD2_recon_ref + uhat_ref   .* conj(uhat_recon) / n_samples;
-        PSD2_error      = PSD2_error     + uhat_error .* conj(uhat_error) / n_samples;
     end
 end
 
 %% finish off averaging
 % sample array
 samples        = samples(sample_exists);
+n_p_recon      = n_p_recon(sample_exists);
 
 % number density of particles in reconstruction
 rho_p_recon     = n_p_recon / prod(domain);
@@ -242,6 +260,16 @@ Ui_recon0       = Ui_recon;
 
 profile_operator= @(f) squeeze(mean(f(:,2:end-1,2:end-1,:), [2 3]));
 
+% noise in input
+up_noise_ms     = up_noise_ms   / sum(n_p_recon);
+ap_noise_ms     = ap_noise_ms   / sum(n_p_recon);
+% error in particle velocity and acceleration
+up_error_mean   = up_error_mean / sum(n_p_recon);
+up_error_ms     = up_error_ms   / sum(n_p_recon);
+ap_error_mean   = ap_error_mean / sum(n_p_recon);
+ap_error_ms     = ap_error_ms   / sum(n_p_recon);
+ap_ms_ref       = ap_ms_ref     / sum(n_p_recon);
+ap_ms           = ap_ms         / sum(n_p_recon);
 % PDF of z-score
 z_score_pdf     = z_score_hist / midpoint(z_score_edges, z_score_hist, 2);
 % Reynolds stress
@@ -285,31 +313,33 @@ CSD_recon_ref   = abs(PSD_recon_ref) ./ sqrt(PSD_ref .* PSD_recon);
 fprintf('rms error in reconstruction:\n');
 fprintf('   %6.3f %6.3f %6.3f\n', ui_rmse_vav);
 fprintf('mean square velocity error:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', ui_mse_vav, sum(ui_mse_vav));
+fprintf('   %6.3e + %6.3e + %6.3e = %6.3e\n', ui_mse_vav, sum(ui_mse_vav));
 fprintf('mean square vorticity error:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', wi_mse_vav, sum(wi_mse_vav));
+fprintf('   %6.3e + %6.3e + %6.3e = %6.3e\n', wi_mse_vav, sum(wi_mse_vav));
 
 fprintf('mean square velocity error sampled on tracers:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', up_error_ms, sum(up_error_ms));
+fprintf('   %6.3e + %6.3e + %6.3e = %6.3e (c.f. noise = %6.3e)\n', up_error_ms, sum(up_error_ms), sum(up_noise_ms));
 fprintf('mean square acceleration error sampled on tracers:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', ap_error_ms, sum(ap_error_ms));
+fprintf('   %6.3e + %6.3e + %6.3e = %6.3e (c.f. noise = %6.3e)\n', ap_error_ms, sum(ap_error_ms), sum(ap_noise_ms));
 
 fprintf('standard uncertainty:\n');
 fprintf('   %6.3f %6.3f %6.3f\n', sqrt(ui_uncertainty_vav));
 fprintf('mean square uncertainty:\n');
-fprintf('   %6.3e + %6.3e + %6.3e = %0.3g\n', ui_uncertainty_vav, sum(ui_uncertainty_vav));
+fprintf('   %6.3e + %6.3e + %6.3e = %6.3e\n', ui_uncertainty_vav, sum(ui_uncertainty_vav));
 
 %% save 
 fprintf('saving to %s\n', stat_file);
 save(stat_file, ...
-    'src_dir', 'simname', 'recon_pat', 't_range', 'n_subdomain', 'dset', ...
+    'src_dir', 'simname', 'recon_pat', 't_range', 'n_subdomain', 'dset', 'noiselevel', ...
     'domain_lim', 'domain', 'flow', ...
     'x1vec', 'x2vec', 'x3vec', 'x1m', 'x2m', 'x3m', 'n_grid', ...
     'xp', 'up', 'ui_ref', 'ui_recon', 'ui_error', 'ui_uncertainty', ...
     'n_p_recon', 'n_p_mean', 'rho_p_recon', 'rho_p_mean', ...
     'Ui_ref', 'Ui_recon', ...
     'Wi_ref', 'Wi_recon', ...
-    'ap_error_ms', 'up_error_ms', ...
+    'up_noise_ms', 'ap_noise_ms', ...
+    'ap_error_ms', 'ap_error_mean', 'ap_ms', 'ap_ms_ref', ...
+    'up_error_ms', 'up_error_mean', ...
     'ui_error_ms', 'ui_error_mean', 'ui_mse_vav', 'ui_rmse_vav', 'ui_mse_profile', 'ui_rmse_profile', ...
     'wi_error_ms', 'wi_error_mean', 'wi_mse_vav', 'wi_rmse_vav', 'wi_mse_profile', 'wi_rmse_profile', ...
     'vgt_error_ms', 'vgt_error_mean', 'vgt_mse_profile', 'vgt_rmse_profile', ...
@@ -317,9 +347,8 @@ save(stat_file, ...
     'ui_uncertainty_mean', 'ui_uncertainty_profile', 'ui_uncertainty_vav', ...
     'uiuj_recon', 'uiuj_ref', 'uiuj_recon_ref', 'uiuj_error', 'uiuj_correl', 'uiuj_error_correl', ...
     'wiwj_recon', 'wiwj_ref', 'wiwj_recon_ref', 'wiwj_error', 'uiuj_correl', 'uiuj_error_correl', ...
-    'window', 'window_x2', 'window_x3', 'window_x2x3', 'k_PSD', 'k2_PSD', 'k3_PSD', ...
+    'window', 'k_PSD', 'k2_PSD', 'k3_PSD', ...
     'PSD_error', 'PSD_recon', 'PSD_recon_ref', 'PSD_ref', ...
-    'PSD2_error', 'PSD2_recon', 'PSD2_recon_ref', 'PSD2_ref', ...
     'z_score_bins', 'z_score_edges', 'z_score_hist', 'z_score_pdf', 'z_score_ms');
 fprintf('done\n');
 

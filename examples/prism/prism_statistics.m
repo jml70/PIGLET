@@ -17,10 +17,10 @@ src_dir             = 'L:\ptvdata\SquarePrism\';
 %sample_range        = 1:480;
 
 recon_pat           = '%s/%s/t%05d.mat';
-dset                = 'ds90/120/epoch6/';
+dset                = 'DS90_FP/120/epoch4/';
 sample_range        = 1:120;
 
-recon_stat_pat      = '%s/%s/kriging_statistics.mat';
+recon_stat_pat      = '%s/%s/statistics.mat';
 % recon_pat           = '%s/%s/../../t%05d/VIC+/B00001.mat';
 % recon_stat_pat      = '%s/%s/../../vicplus_statistics.mat';
 
@@ -146,10 +146,10 @@ for sidx = 1 : n_samples
         warning('uncertainty is missing');
         ds.u_cross_uncertainty = nan(size(u_cross_recon));
     end
-    if ~isfield(ds, 'noiseVariance')
-        ds.noiseVariance = nan(3,1);
+    if ~isfield(ds, 'velNoiseVariance')
+        ds.velNoiseVariance = ds.noiseVariance;
     end
-    noise_variance  = ds.noiseVariance;
+    noise_variance  = ds.velNoiseVariance;
 
     %% histogram of input data
     x1hist          = x1hist  + histcounts(xp(1,:), x1vec);
@@ -222,7 +222,7 @@ for sidx = 1 : n_samples
 
     %% normalised error score   
     % uncertainty in cross-validation data
-    v_cross_uncertainty = u_cross_uncertainty + ds.noiseVariance;
+    v_cross_uncertainty = u_cross_uncertainty + ds.velNoiseVariance;
     % evaluated on a per-component basis
     for c = 1 : 3
         z_score             = u_cross_error(c,:) ./ sqrt(max(0,v_cross_uncertainty(c,:)));
@@ -284,7 +284,7 @@ fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ui_mse, sum(ui_mse));
 fprintf('predicted uncertainty:\t\t');
 fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', cv_uncertainty_mean, sum(cv_uncertainty_mean));
 fprintf('model noise:\t\t\t');
-fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.noiseVariance, sum(ds.noiseVariance));
+fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.velNoiseVariance, sum(ds.velNoiseVariance));
 
 fprintf('standard uncertainty:\t\t');
 fprintf('   %6.3f %6.3f %6.3f\n', sqrt(ui_uncertainty_vav));

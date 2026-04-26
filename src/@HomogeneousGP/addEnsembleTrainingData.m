@@ -1,40 +1,43 @@
-function addEnsembleTrainingData(obj, pos, vel, ensemble)
+function addEnsembleTrainingData(obj, ensemble)
     % addEnsembleTrainingData
     % 
     % adds a set of realisations of the process weights to the training data
     % to update the estimate of model hyperparameters later
     % 
     % Input parameters:
-    %   pos        (3,P)   spatial coordinates of input points used to generate ensemble
-    %   vel        (3,P)   velocity at input points
-    %   ensemble    (1,1)   structure containing the following fields
-    %
-    %   size       (1,1)   number of realisations in the ensemble
-    %   weights    (:,T)   conditional realisations of process weights given the input data
-    %   meanWeights(:,1)   mean of the conditional distribution
+    %   ensemble    (1,1)   structure containing the following fields    %
+    %   size        (1,1)   number of realisations in the ensemble
+    %   weights     (:,T)   conditional realisations of process weights given the input data
+    %   meanWeights (:,1)   mean of the conditional distribution
+    %   input.pos   (3,P)   positions of input locations
+    %   input.vel   (3,P)   velocity observations at input locations
     arguments
-        obj         (1,1)       ChannelGP
-        pos         (3,:)       double 
-        vel         (3,:)       double
+        obj         (1,1)       HomogeneousGP
         ensemble    (1,1)       struct
     end
 
     %% validate inputs
-    weights         = obj.toTensorWeights(ensemble.weights);
-    meanWeights     = obj.toTensorWeights(ensemble.meanWeights);
-    P               = size(pos,2);
+    if size(ensemble.weights, 3) == 1
+        % if weights are given as real-valued fields, convert to Fourier coefficients
+        ensemble.weights    = obj.toTensorWeights(ensemble.weights, 'Normalised', ensemble.normalised);
+    end
+    if size(ensemble.meanWeights, 3) == 1
+        % if meanWeights are given as real-valued fields, convert to Fourier coefficients
+        ensemble.meanWeights = obj.toTensorWeights(ensemble.meanWeights, 'Normalised', ensemble.normalised);
+    end
+    P               = size(ensemble.input.pos,2);
     assert(obj.timeDimension == false, 'only single time correlation is supported')
-    assert(size(vel,2) == P, 'vel must have size (3,%d)', P);
-    assert(isequal(size(weights,3,4,5), obj.n_x), ...
-        'weights must have size (3,%d,%d,%d,%d)', size(weights,2), obj.n_x(1), obj.n_x(2), obj.n_x(3));
-    assert(isequal(size(meanWeights,3,4,5), obj.n_x), ...
-        'meanWeights must have size (3,%d,%d,%d,%d)', size(meanWeights,2), obj.n_x(1), obj.n_x(2), obj.n_x(3));
+    assert(size(ensemble.input.vel,2) == P, 'vel must have size (3,%d)', P);
+    assert(isequal(size(ensemble.weights,3,4,5), obj.n_x), ...
+        'weights must have size (3,%d,%d,%d,%d)', size(ensemble.weights,2), obj.n_x(1), obj.n_x(2), obj.n_x(3));
+    assert(isequal(size(ensemble.meanWeights,3,4,5), obj.n_x), ...
+        'meanWeights must have size (3,%d,%d,%d,%d)', size(ensemble.meanWeights,2), obj.n_x(1), obj.n_x(2), obj.n_x(3));
 
     %% evaluate noise on conditional paths
     % this takes a sample of the realisations of the Gaussian process
     % and compares their values to the observations to infer the noise
-    input               = vel; % 3,P
-    input_interp        = obj.designMatrixProduct(weights, pos);% 3,P,n_paths
+    input               = ensemble.input.vel; % 3,P
+    input_interp        = obj.designMatrixProduct(ensemble.weights, ensemble.input.pos);% 3,P,n_paths
     input_noise         = input - input_interp;% 3,P,n_paths
     % noise statistics
     input_energy        = mean(input.^2,'all');
@@ -57,12 +60,12 @@ function addEnsembleTrainingData(obj, pos, vel, ensemble)
     fprintf('      estimated SNR:      %.1f dB\n', 10*log10(input_SNR));
 
     %% add realisations to training data
-    obj.meanWeightSum = obj.meanWeightSum + meanWeights;
-    obj.nWeightSum    = obj.nWeightSum + 1;
-    % evaluate fluctuation
-    weights           = weights - meanWeights; % zero-mean fluctuations
+    obj.meanWeightSum = obj.meanWeightSum   + ensemble.meanWeights;
+    obj.nWeightSum    = obj.nWeightSum      + 1;
+    % evaluate fluctuation with respect to process mean
+    weights           = ensemble.weights - obj.meanWeights; % zero-mean fluctuations
     % convert to complex-valued weights for use with pagemtimes
     weightVar         = pagemtimes(weights, 'none', weights, 'ctranspose');
-    obj.varWeightSum  = obj.varWeightSum + weightVar;
-    obj.nWeightVarSum = obj.nWeightVarSum + size(weights,2);
+    obj.varWeightSum  = obj.varWeightSum    + weightVar;
+    obj.nWeightVarSum = obj.nWeightVarSum   + size(weights,2);
     

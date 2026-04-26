@@ -3,10 +3,10 @@
 addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
-src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\models';
-correl_pat          = '%s/IsotropicGP.mat';
-r_cut               = 0.2;% cutoff length-scale for fit
-initial_guess       = 'uniform'; % uniform, lsq or zero
+src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\models';
+correl_pat          = '%s/IsotropicGP-SP.mat';
+r_cut               = 0.05;% cutoff length-scale for fit
+initial_guess       = 'zero'; % uniform, lsq or zero
 algorithm           = 'trust-region-reflective'; % trust-region-reflective, interior-point, 'active-set';
 font_size           = 24;
 n_kappa             = 128;

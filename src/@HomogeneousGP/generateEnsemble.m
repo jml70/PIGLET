@@ -34,9 +34,12 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, options)
         vel                     (3,:)   double
         n_paths                 (1,1)   double {mustBeInteger,mustBePositive} = obj.ensembleSize
         options.CholeskyFactor  (:,:)   double = [] % lower triangular Cholesky factor input kernel, if already computed
-        options.Normalised      (1,1)   logical = true
+        options.MeanTensorWeights (3,1,:,:,:)   double = [] % mean of the conditional distribution of the weights, if already computed
+        options.MeanVectorWeights (:,1)  double = [] % mean of the conditional distribution of the weights, if already computed
+        options.Normalised      (1,1)   logical = false % whether to normalise the weights to have zero mean and unit variance
         options.Datastore       (1,:)   string = []
         options.Seed            (1,1)   double = 0; % random seed for reproducibility
+        options.Training        (1,1)   logical = false; % whether to use these realisations to update the model in an Expectation-Maximisation routine
     end
 
     %% check if we are using a tall array to store the weights
@@ -96,6 +99,28 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, options)
         ensemble.weights = zeros([weightsize n_paths]);
     end
 
+    %% mean of the conditional distribution of the weights given input data
+    if options.Training
+        if ~isempty(options.MeanTensorWeights)
+            assert(isequal(size(options.MeanTensorWeights,3,4,5), obj.n_x), ...
+                'MeanTensorWeights must have size (3,1,%d,%d,%d)', obj.n_x(1), obj.n_x(2), obj.n_x(3));
+            meanTensorWeights = options.MeanTensorWeights;
+        elseif ~isempty(options.MeanVectorWeights)
+            weightsize = 3*prod(obj.n_x);
+            assert(size(options.MeanVectorWeights,1) == weightsize && size(options.MeanVectorWeights,2) == 1, ...
+                'MeanVectorWeights must have size (%d,1)', weightsize);
+            meanTensorWeights = obj.toTensorWeights(options.MeanVectorWeights, 'Normalised', false);
+        else
+            % compute mean of the conditional distribution of the weights given input data
+            % this is used for the Matheron update rule to generate samples from the conditional distribution
+            % and also to update the model in an Expectation-Maximisation routine
+            [~, meanTensorWeights] = obj.covarianceInnerProduct(zeros(3,0), pos, vel); % 3 x 1 x n_x(1) x n_x(2) x n_x(3)
+            meanTensorWeights = meanTensorWeights + obj.meanWeights; % add unconditional mean to get conditional mean
+        end    
+        obj.meanWeightSum = obj.meanWeightSum   + meanTensorWeights;
+        obj.nWeightSum    = obj.nWeightSum      + 1;
+    end
+
     %% create a sampling of conditional weights
     % enforce complex conjugate symmetry to get real-valued weights in physical space
     ik1_conj            = [1 obj.n_x(1) : -1 : 2]; % index of conjugate pair for k1
@@ -109,11 +134,13 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, options)
         % enforce complex conjugate symmetry to get real-valued weights in physical space
         weights             = ...
                           1/2 * (weights + weights(:, 1, ik1_conj, ik2_conj, ik3_conj)) ...
-                        +1i/2 * (weights - weights(:, 1, ik2_conj, ik2_conj, ik3_conj));
+                        +1i/2 * (weights - weights(:, 1, ik1_conj, ik2_conj, ik3_conj));
         % apply kernel factor to get correct covariance structure in Fourier space
         weights             = pagemtimes(obj.kernelFactor, weights); % 3 1 n_x
         % account for Fourier normalisation
         weights             = weights * sqrt(prod(obj.n_x));
+        % add unconditional mean
+        weights             = weights + obj.meanWeights;
         
         %% generate a random sample of observations based on these weights
         input_path          = obj.designMatrixProduct(weights, pos); % 3 x P
@@ -132,8 +159,24 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, options)
         weights             = weights + weight_delta; % updated weights
         clear weight_delta; % free memory
 
-        %% add mean to weights in Fourier space    
-        weights            = weights + obj.meanWeights;
+        %% optionally, use this realisation to update the model in an Expectation-Maximisation routine
+        if options.Training
+            % evaluate noise on this relisation and update noise model
+            input_interp        = obj.designMatrixProduct(weights, pos);% 3,P
+            input_noise         = vel - input_interp;% 3,P
+            % average noise on each data point over n_paths realisations
+            input_noise_var     = mean(input_noise.^2,[2 3]);
+            % update model of noise
+            obj.CtY_noise       = obj.CtY_noise + input_noise_var * P;
+            obj.CtC_noise       = obj.CtC_noise + eye(3) * P;
+            obj.n_train_noise   = obj.n_train_noise + P;
+            % evaluate variance of fluctuation with respect to process mean
+            wprime              = weights - obj.meanWeights;
+            weightVar           = pagemtimes(wprime, 'none', wprime, 'ctranspose');
+            obj.varWeightSum    = obj.varWeightSum    + weightVar;
+            obj.nWeightVarSum   = obj.nWeightVarSum   + size(weights,2);
+            clear weightVar wprime;
+        end
 
         %% convert to (normalised) real valued vector of weights
         weights            = obj.toVectorWeights(weights, 'Normalised', options.Normalised);

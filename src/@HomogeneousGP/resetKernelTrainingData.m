@@ -1,13 +1,10 @@
-function resetKernelTrainingData(obj, epoch)
-    % resetKernelTrainingData(obj, epoch)
+function resetKernelTrainingData(obj)
+    % resetKernelTrainingData(obj)
     % reset training data for kernel hyperparameters
-    % Input:
-    %  epoch   (1,1)   double  epoch for which training data is reset
     arguments
         obj     (1,1)   HomogeneousGP
-        epoch   (1,1)   double
     end
-    obj.trainingEpoch  = epoch;
+    obj.trainingEpoch  = obj.modelEpoch; % reset training epoch to current model epoch
     obj.nWeightVarSum  = 0;
     obj.varWeightSum   = 0;
     obj.nWeightSum     = 0;

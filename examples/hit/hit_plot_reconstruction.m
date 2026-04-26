@@ -9,13 +9,13 @@ makepath;
 
 %% input parameters
 src_dir             = 'L:\turtle\p512_decay';
-src_pat             = '%s/downsample%dx/t%06d/noise1/s%04d-acc192-300.mat';
+src_pat             = '%s/downsample%dx/t%06d/noise2/s%04d-homo192.mat';
 %src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
 %src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 
-downsample          = 8;
+downsample          = 2;
 timestep            = 16416;
-sampleid            = 21;
+sampleid            = 1;
 
 font_size           = 28;
 fig_offset          = 40;

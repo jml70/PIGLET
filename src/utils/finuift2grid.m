@@ -70,13 +70,26 @@ function f = finuift2grid(kx, ky, DFT, x, tol, options)
     % opts    = struct('modeord', 0, ...
     %      'nthreads', feature('numcores')*(1+ispc));
     opts    = struct('modeord', 0, ...
-        'nthreads', feature('numcores')*(1+ispc), ...
-        'debug', 0, 'spread_debug', 0, ...
+        'nthreads', 0, ...
+        'debug', 0, ...
+        'spread_debug', 0, ...
         'spread_thread', 2, ... % parallel spreading across threads
         'spread_sort', 1, ... % 0 (don't sort NU pts), 1 (do), 2 (auto, default)
         'spread_kerevalmeth', 1, ... % 0: exp(sqrt()), 1: Horner ppval (faster)
         'maxbatchsize', 0, ... % automatic
         'fftw', 0); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc
+    if n_pts < prod(n_k)
+        % for few transforms with few data, it's better to use a one thread/transform
+        opts.nthreads       = min(n_trans, maxNumCompThreads); 
+        opts.spread_thread  = 2; % works best for smaller problems
+    else
+        % with lots of data, we become limited by spread/interpolation
+        % it's better to use as many threads as are available
+        opts.nthreads       = maxNumCompThreads;
+        opts.spread_thread  = 1; % works best for large problems
+    end
+
+
     if options.UseGPU
         x    = gpuArray(x);
         DFT  = gpuArray(DFT);

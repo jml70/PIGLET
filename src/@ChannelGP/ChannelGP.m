@@ -73,6 +73,10 @@ classdef ChannelGP < BaseGP
         n_train_hyper   (1,1)       double = 0; % number of training examples provided
     end
 
+    properties (Constant)
+        ensembleSupport (1,1)   logical = true; % model supports ensemble generation
+    end
+
     methods
         %% constructor
         function obj = ChannelGP(x1, x2, x3, xwall, tau, options)

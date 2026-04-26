@@ -7,22 +7,23 @@ addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters
-dset                = 'DA_CASE01_FP/DA_CASE01_FP_ppp_0_050/CV10-FP/';
-src_dir             = 'L:\DAChallenge\DA_CASE01\';
-src_pat             = '%s/%s/s%04d-homo256.mat';
+dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_001/CV10-SP/';
+src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\';
+src_pat             = '%s/%s/s%04d-nonlin192.mat';
 %src_pat             = '%s/%s/s%04d-linear.mat';
-tstep               = 0;
+tstep               = 24;
 
 font_size           = 28;
 fig_offset          = 30;
 b_plot_velocity     = 1;
 b_plot_pressure     = 1;
 b_plot_vorticity    = 1;
-b_plot_acceleration = 0;
+b_plot_acceleration = 1;
 b_plot_weights      = 0;
 
 %% load reconstruction
 src_file            = sprintf(src_pat, src_dir, dset, tstep);
+src_file='L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\DA_CASE01_TR_12092025_NONLIN\PIGLET-NONLIN_DA_CASE01_TR_ppp_0_200_PartFile_0024.mat';
 fprintf('------------------------------------------------------------------\n');
 fprintf('loading reconstruction from %s\n', src_file);
 ds                  = load(src_file);
@@ -64,6 +65,12 @@ ds.enstrophy = sum(ds.omega.^2,4);
 %realweights = reshape(realweights, [gpmodel.n_x 3]);
 
 %% cross-validation with reserved data points
+% exclude near edges
+ok          = ds.xp_ref{1}(1,:) > 0.0025 & ds.xp_ref{1}(1,:) < 0.975;
+ds.xp_ref{1}= ds.xp_ref{1}(:,ok);
+ds.up_ref{1}= ds.up_ref{1}(:,ok);
+ds.ap_ref{1}= ds.ap_ref{1}(:,ok);
+
 xp_cv       = ds.xp_ref{1};
 up_cv       = ds.up_ref{1};
 n_cv        = size(xp_cv,2);
@@ -157,7 +164,7 @@ if b_plot_velocity
     
     axis equal tight xy;
     cb=colorbar;
-    cmap=jet;%jet(10);
+    cmap=jet(10);%jet(10);
     cmap=cmap(:,:);
     colormap(cmap);
     caxis(clevels([1 end]));
@@ -239,7 +246,7 @@ if b_plot_acceleration
     
     c   = 1;
     ix1 = 95;
-    scale=.4;
+    scale=.04;
     bg   = squeeze(ds.p_recon(ix1,:,:));%-squeeze(dpdz(ix1,:,:));
     
     % flow.tau_nu = flow.delta_nu^2/flow.nu;
@@ -273,7 +280,7 @@ if b_plot_acceleration
     rng = abs(ds.xp{1}(1,:)-x1vec(ix1)) < dx;
     %plot(ds.xp{1}(2,rng)/flow.h, ds.xp{1}(3,rng)/flow.h, 'r.');
     quiversc(ds.xp{1}(2,rng)/flow.h, ds.xp{1}(3,rng)/flow.h, ...
-             ds.ap{1}(2,rng), ds.ap{1}(3,rng), .03, 'g-');
+             ds.ap{1}(2,rng), ds.ap{1}(3,rng), scale, 'g-');
     
     axis equal tight xy;
     cb=colorbar;
@@ -345,7 +352,10 @@ if b_plot_acceleration
     ap_meas     = ds.ap{1}(:,1:np);
     ap_recon    = ds.ap_recon(:,1:np);
     %ap_recon    = gpmodel.acceleration(xp_meas, ds.weights);
-    rms(ds.ap_recon(:,1:ds.np),2)
+    
+    fprintf('RMS acceleration:    %.4f %.4f %.4f\n', rms(ds.ap_recon(:,1:ds.np),2));
+    fprintf('RMS crossvalidation: %.4f %.4f %.4f\n', rms(ds.ap{1},2));
+
     Raa         = zeros(3,3);
     for i = 1 : 3
         for j = 1 : 3
@@ -353,6 +363,8 @@ if b_plot_acceleration
             Raa(i,j)=R(1,2);
         end
     end
+
+    fprintf('Correlation between model and measurement:\n')
     disp(Raa)
     plot(ap_meas(:,1:np)', ap_recon(:,1:np)', '.');
 end

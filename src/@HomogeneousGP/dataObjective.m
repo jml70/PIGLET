@@ -23,6 +23,8 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
         acc         (3,:)       double {mustBeReal} = [] % optional acceleration for use with Navier-Stokes model
         options.scale (:,1)    double {mustBeReal} = 1 % optional preconditioner
     end
+    
+    t_eval             = tic;
     %% check sizes
     P                  = size(pos,2); % number of data points
     assert(size(vel,2) == P, 'size(vel) should be (3,%d)', P);
@@ -59,7 +61,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     vel_model           = obj.designMatrixProduct(weights, pos);
     % normalised error of model observations, should be distributed 
     % as Gaussian with zero mean and unit variance
-    eps_model           = (vel_model - vel) / sqrt(obj.noiseVariance);
+    eps_model           = (vel_model - vel) ./ sqrt(obj.noiseVariance(:));
     
     %% evaluate log-likelhood of velocity noise
     % noise fit term: normalied error has unit variance 
@@ -69,24 +71,24 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     f_acc               = 0;
     if ~isempty(acc)
         acc_model       = obj.acceleration(pos, weights);
-        eps_acc         = (acc_model - acc) / sqrt(obj.accNoiseVariance);
+        eps_acc         = (acc_model - acc) ./ sqrt(obj.accNoiseVariance(:));
         f_acc           = 0.5 * norm(eps_acc, 'fro')^2;
     end
 
     %% combine penalties
     f                   = f_noise + f_weights + f_acc;
-    %fprintf('   HomogeneousGP.dataObjective(x) = %g at t = %0.2f s\n', f, toc);
     if nargout < 2
+        fprintf('   [f] = HomogeneousGP.dataObjective(x) = %g took %0.2f s\n', f, toc(t_eval));
         return;
     end
 
     %% evaluate gradient of noise penalty
-    % evaluate Phi' * eps, [3 1 N N N]
-    PhiEps              = obj.designMatrixTranspose(pos, eps_model); % 3,1,N,N,N
-    % find sqrt(Sigma) * Phi * eps, [3 1 N N N]
+    % evaluate Phi' * eps/sqrt(Sigma), [3 1 N N N]
+    PhiEps              = obj.designMatrixTranspose(pos, eps_model ./ sqrt(obj.noiseVariance(:))); % 3,1,N,N,N
+    % find Phi' * eps, [3 1 N N N]
     % factor of sqrt(prod(obj.n_x)) arises due to FFT normalisation
     grad_noise          = pagemtimes(obj.kernelFactor, 'ctranspose', PhiEps, 'none');
-    grad_noise          = (sqrt(prod(obj.n_x))/sqrt(obj.noiseVariance)) * grad_noise;
+    grad_noise          = (sqrt(prod(obj.n_x))) * grad_noise;
     
     % inverse transform
     grad_noise          = ifft(ifft(ifft(grad_noise,[],3),[],4),[],5);%,'symmetric');
@@ -99,7 +101,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     %% evaluate gradient of acceleration penalty, if acc is provided
     grad_acc            = 0;
     if ~isempty(acc)
-        [~,grad_acc]    = obj.acceleration(pos, weights, eps_acc/sqrt(obj.accNoiseVariance));
+        [~,grad_acc]    = obj.acceleration(pos, weights, eps_acc./sqrt(obj.accNoiseVariance(:)));
         grad_acc        = conj(grad_acc);
         grad_acc        = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'ctranspose', grad_acc, 'none');
         % inverse transform back to physical space weights
@@ -116,8 +118,11 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     grad                = grad_noise(:) + grad_weights(:) + grad_acc(:);
     grad                = grad .* options.scale;
 
+    fprintf('   [f,g] = HomogeneousGP.dataObjective(x) = %g took %0.2f s\n', f, toc(t_eval));
+
     %% return info for Hessian-vector product
     if nargout < 3
         return;
     end
     Hinfo               = pos;
+    

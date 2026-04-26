@@ -10,7 +10,7 @@ makepath;
 %% input parameters
 % Paths to data
 if isunix
-    src_dir     = '/scratch/jml1g18/turtle/p512/';
+    src_dir     = '/scratch/jml1g18/hit/';
 else
     src_dir     = 'L:/turtle/p512_decay/';
 end
@@ -18,13 +18,19 @@ input_pat       = '%s/downsample%dx/t%06d/s%04d-%s.mat';
 correl_pat      = '%s/downsample%dx/%s/HomogeneousGP192.mat';
 recon_pat       = '%s/downsample%dx/t%06d/%s/s%04d-homo192.mat';
 % What data to process
-%noiselevel      = 'noise0';
+%noiselevel      = 'noise1';
 %n_downsample    = 2;       % factor by which to downsample particles
 t_range         = 16416;    % timesteps to perform reconstructions for
-sample_range    = 1:64;%1:32;
+sample_range    = 1:64;% 1:64;
+
+if ispc
+    n_threads_per_process = 20;       % number of threads/process for parfor
+else
+    n_threads_per_process = 6;
+end
 
 % Algorithm options
-b_use_acceleration=1;       % use acceleration information?
+b_use_acceleration=0;       % use acceleration information?
 checkoutput     = false;    % check output exists before processing
 uncertainty     = false;    % evaluate GPR uncertainty
 algorithm       = 'Exact';    %  Exact, MAP, PoE, Kalman
@@ -37,8 +43,8 @@ normalised      = false;    % if true, process weights are normalised
 fourier_weights = false;    % if true, apply PoE to Fourier weights
 
 % Ensemble generation options
-ensemble_size   = 30;      % ensemble size. if empty, use model default
-ensemble_uncertainty=false;  % generate uncertainty from ensemble?
+ensemble_size   = 30;       % ensemble size. if empty, use model default
+ensemble_uncertainty=true;  % generate uncertainty from ensemble?
 ensemble_weights= false;    % save weights from ensemble?
 
 % MAP algorithm specific options
@@ -47,6 +53,7 @@ n_max_iter      = 300;       % maximum number of iterations for MAP estimate
 
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
+    fprintf('slurm task id = "%s"\n', slurm_task_id);
     slurm_task_id   = str2double(slurm_task_id);
     slurm_chunk_size= 1;
     if ~isempty(getenv('SLURM_ARRAY_CHUNK_SIZE'))
@@ -60,13 +67,18 @@ end
 if ~isempty(getenv('DOWNSAMPLE'))
     n_downsample = str2double(getenv('DOWNSAMPLE'));
 end
+if ~isempty(getenv('NOISE'))
+    noiselevel   = getenv('NOISE');
+end
 
 %% start parallel pool
 pool            = gcp('nocreate');
 if isempty(pool) 
-    pool        = parpool('Threads');
+    n_cores     = feature('numcores');
+    n_workers   = floor(n_cores / n_threads_per_process);
+    %pool        = parpool('Processes', n_workers);
 end
-setenv('OMP_NUM_THREADS', num2str(feature('numcores')));
+setenv('OMP_NUM_THREADS', num2str(maxNumCompThreads));
 
 %% load correlation from file
 model_file     = sprintf(correl_pat, src_dir, n_downsample, noiselevel);
@@ -106,19 +118,13 @@ for tstep = t_range
         ds              = load(input_file);
         n_t             = length(ds.t);
 
-        %% differentiate trajectory
-        if (length(ds.xp) == 2)
-            n_p0            = size(ds.xp{1}, 2);
-            ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
-            ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
-            ds.ap           = {};
-            ds.id           = {1:size(ds.xp{1},2)};
-            ds.t            = 1/2*(ds.t(1) + ds.t(2));
-            n_t             = 1;
-        end
-
-        if ~b_use_acceleration
-            ds.ap{1} = [];
+        %% get trajectory
+        pos                 = ds.xp{1};
+        vel                 = ds.up{1};
+        if b_use_acceleration
+            acc             = ds.ap{1};
+        else
+            acc             = [];
         end
 
         %% define grid for reconstruction
@@ -140,14 +146,14 @@ for tstep = t_range
         if strcmpi(algorithm, 'MAP')
             recon           = gpmodel.predict(...
                 xquery, ...
-                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
+                pos, vel, acc, ...
                 algorithm, ...
                 'Pmax', n_p_first_guess, ...
                 'MaxIterations', n_max_iter);
         else
             recon           = gpmodel.predict(...
                 xquery, ...
-                ds.xp{1}, ds.up{1}, ds.ap{1}, ...
+                pos, vel, acc, ...
                 algorithm, ...
                 'PartitionMethod', partition_method, ...
                 'Normalised', normalised, ...
@@ -174,18 +180,18 @@ for tstep = t_range
         else
             ds.weights  = recon.ensemble.meanWeights;
         end
-        ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, ds.xp{1});
-        fprintf('   solving for velocity gradient...\n')
-        ds.vgt          = gpmodel.vgt(ds.weights, xquery);
-        ds.vgt          = permute(reshape(ds.vgt, [3 3 n_grid]), [3 4 5 1 2]);
+        ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, pos);
         fprintf('   solving for acceleration field...\n');
         ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
         ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
         % solve for acceleration on particles
-        ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
+        ds.ap_recon     = gpmodel.acceleration(pos, ds.weights);
         fprintf('   solving for pressure field...\n')
         ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
         ds.p_recon      = reshape(ds.p_recon, n_grid);
+
+        % get rid of weights
+        ds              = rmfield(ds, 'weights');
         
         %% save reconstruction to file
         fprintf('   saving reconstruction to %s\n', recon_file);
@@ -193,7 +199,7 @@ for tstep = t_range
         if exist(recon_dir, 'dir') == 0
             mkdir(recon_dir);
         end
-        save(recon_file, '-struct', 'ds', '-v7.3');
+        save(recon_file, '-fromstruct', ds, '-v7.3');
     end
 end
 

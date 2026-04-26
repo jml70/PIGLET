@@ -36,11 +36,12 @@ function K = covarianceTensor(obj, xP, xQ, options)
     % weights with covariance defined by the kernel factorisation
     % E(k,k') = < w(k) w(k')^* > = delta(k-k') * kernelFactor(k) * kernelFactor(k)'
     
-    chunksize   = 4*prod(obj.n_x); % process in chunks to accelerate calculation
+    chunksize   = 1e8;%20*prod(obj.n_x); % process in chunks to accelerate calculation
     n_chunks    = ceil(P*Q / chunksize);
     n_Q_chunk   = ceil(Q / n_chunks);
     kernel      = obj.kernel(); % (3,3,n1,n2,n3)
-    K           = cell(1,1,1,n_Q_chunk); % preallocate covariance tensor
+    %K           = cell(1,1,1,n_Q_chunk); % preallocate covariance tensor
+    K           = zeros(3,P,3,Q);
     for q = 1 : n_Q_chunk : Q
         % evaluate covariance using property that
         %   R(x,x') = Phi(x) * kernelFactor * kernelFactor' * Phi(x')'
@@ -59,9 +60,10 @@ function K = covarianceTensor(obj, xP, xQ, options)
         K_chunk = permute(K_chunk, [1 2 4 3]); % (3,P,3,Q_chunk)
 
         chunk   = ceil(q/n_Q_chunk);
-        K{1,1,1,chunk} = K_chunk; % assign to cell array
+        %K{1,1,1,chunk} = K_chunk; % assign to cell array
+        K(:,:,:,qq)= K_chunk;
     end
-    K           = cell2mat(K); % (3,P,3,Q)
+    %K           = cell2mat(K); % (3,P,3,Q)
     
     %% format output
     if options.Matrix

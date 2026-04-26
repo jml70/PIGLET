@@ -24,17 +24,23 @@ where XXXXX corresponds to the acronym / short name of your algorithm (3 charact
 %}
 
 %% input parameters
-src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_FP\';
-src_pat             = '%s/DA_CASE01_FP_ppp_0_%03d/CV00-FP/s0000-homo256.mat';
-dst_pat             = '%s/PIGLET_DA_CASE01_FP_ppp_0_%03d.h5';
+src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\';
+src_pat             = '%s/DA_CASE01_TR_ppp_0_%03d/CV00-SP/s0024-nonlin192.mat';
+% ZZZZ_DA_CASE01_TR_ppp_0_AAA_PartFile_BBBB.h5
+dst_pat             = '%s/PIGLET-NONLIN_DA_CASE01_TR_ppp_0_%03d_PartFile_0024.h5';
+dst_mat_pat         = '%s/PIGLET-NONLIN_DA_CASE01_TR_ppp_0_%03d_PartFile_0024.mat';
 ppp_range           = [1 10 50 200];
 
 %% export data
 for ppp = ppp_range
     src_file    = sprintf(src_pat, src_dir, ppp);
     dst_file    = sprintf(dst_pat, src_dir, ppp);
+    dst_matfile = sprintf(dst_mat_pat, src_dir, ppp);
+
     fprintf('loading      %s\n', src_file);
     V           = load(src_file);
     fprintf('exporting to %s\n', dst_file);
     case1_generate_DA_output(V, dst_file);
+    fprintf('copying to %s\n', dst_matfile);
+    copyfile(src_file, dst_matfile);
 end

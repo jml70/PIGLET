@@ -12,11 +12,16 @@ function vgt = vgt(obj, weights, query)
     
     arguments
         obj         (1,1)       HomogeneousGP
-        weights     (3,1,:,:,:) double 
+        weights    
         query       (3,:)       double {mustBeReal}
     end
     Q           = size(query,2); % number of query points
     T           = size(weights,2); % number of realisations
+    
+    if size(weights,3) == 1
+        % if weights are given as real-valued fields, convert to Fourier coefficients
+        weights    = obj.toTensorWeights(weights, 'Normalised', false);
+    end
     assert(isequal(size(weights), [3, T, obj.n_x]), ...
         'size of weights should be (3,%d,%d,%d,%d)', T, obj.n_x(1), obj.n_x(2), obj.n_x(3));
     

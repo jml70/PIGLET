@@ -6,14 +6,14 @@ addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\models\';
-hit_model_pat       = '%s/IsotropicGP-FP.mat';
-hom_model_pat       = '%s/MirrorGP192-FP.mat';
+src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\';
+hit_model_pat       = '%s/models/IsotropicGP-SP.mat';
+hom_model_pat       = '%s/DA_CASE01_TR_ppp_0_200/epoch0/MirrorGP128.mat';
 font_size           = 24;
 truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
 b_incompressible    = true; % apply incompressibility to mean flow
 b_mirror            = true;
-n_grid_x            = 192;
+n_grid_x            = 128;
 
 %% load mean flow
 mean_file           = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
@@ -94,6 +94,8 @@ if b_mirror
 end
 
 fprintf('done\n');
+
+%% hack: 
 
 %% optional: apply incompressibility to mean flow
 if b_incompressible

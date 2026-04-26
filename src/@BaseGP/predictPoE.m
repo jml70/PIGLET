@@ -130,33 +130,30 @@ function poe = predictPoE(obj, query, pos, vel, options)
     % normalise combined weights by total precision
     poe.ensemble.meanWeights    = poe.ensemble.meanWeights ./ sum_precision;
     poe.ensemble.weights        = poe.ensemble.weights     ./ sum_precision;
+    poe.ensemble.input          = struct('pos', pos, 'vel', vel); % save input data for potential use in ensemble training
+    poe.ensemble.normalised     = false; % we always convert back to unnormalised weights for output
 
     % convert output to normalised format and back again
     % this ensures that output will lie within the latent space of weights
-    % and is the closest
+    % while remaining close to the PoE prediction in the input space
     if options.Normalised
-        % weights have already been normalised, so we don't need to
-        % reproject
+        % weights have already been normalised, so we don't need to reproject
+        % just need to convert to tensor format for use with designMatrixProduct
         poe.ensemble.meanWeights= obj.toTensorWeights(poe.ensemble.meanWeights, 'Normalised', true);
-        poe.ensemble.meanWeights= obj.toVectorWeights(poe.ensemble.meanWeights, 'Normalised', false);
         poe.ensemble.weights    = obj.toTensorWeights(poe.ensemble.weights    , 'Normalised', true);
-        poe.ensemble.weights    = obj.toVectorWeights(poe.ensemble.weights    , 'Normalised', false);
     else
         % weights were not normalised, so need to convert to normalised and
         % back again to complete projection step
         poe.ensemble.meanWeights= obj.toTensorWeights(poe.ensemble.meanWeights, 'Normalised', false); % to fourier space
         poe.ensemble.meanWeights= obj.toVectorWeights(poe.ensemble.meanWeights, 'Normalised', true ); % to normalised input 
         poe.ensemble.meanWeights= obj.toTensorWeights(poe.ensemble.meanWeights, 'Normalised', true ); % to fourier space
-        poe.ensemble.meanWeights= obj.toVectorWeights(poe.ensemble.meanWeights, 'Normalised', false); % to real valued coefficient
         % ensemble weights
         poe.ensemble.weights    = obj.toTensorWeights(poe.ensemble.weights    , 'Normalised', false);
         poe.ensemble.weights    = obj.toVectorWeights(poe.ensemble.weights    , 'Normalised', true );
         poe.ensemble.weights    = obj.toTensorWeights(poe.ensemble.weights    , 'Normalised', true );
-        poe.ensemble.weights    = obj.toVectorWeights(poe.ensemble.weights    , 'Normalised', false);
     end
   
     %% compute final prediction at query points from combined weights
-    %weights      = obj.toTensorWeights(poe.ensemble.meanWeights, 'Normalised', options.Normalised);
     poe.velocity            = obj.designMatrixProduct(poe.ensemble.meanWeights, query);
 
     %% optionally, compute uncertainty from ensemble of weights
@@ -165,12 +162,15 @@ function poe = predictPoE(obj, query, pos, vel, options)
         for p = 1 : poe.ensemble.size
             %weights= obj.toTensorWeights(poe.ensemble.weights(:,p), 'Normalised', options.Normalised);
             poe.uncertainty = poe.uncertainty + ...
-                (obj.designMatrixProduct(poe.ensemble.weights(:,p), query) - poe.velocity).^2 / poe.ensemble.size;
+                (obj.designMatrixProduct(poe.ensemble.weights(:,p,:,:,:), query) - poe.velocity).^2 / poe.ensemble.size;
         end
     end
 
     %% optionally, update training data with conditional ensemble for Expectation-Maximisation routine
     if options.EnsembleTraining
-        obj.addEnsembleTrainingData(pos, vel, poe.ensemble);
+        obj.addEnsembleTrainingData(poe.ensemble);
     end
-    
+
+    %% finally, return weights in vector format
+    poe.ensemble.meanWeights= obj.toVectorWeights(poe.ensemble.meanWeights, 'Normalised', false); % to real valued coefficient
+    poe.ensemble.weights    = obj.toVectorWeights(poe.ensemble.weights    , 'Normalised', false);

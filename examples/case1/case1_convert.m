@@ -6,21 +6,21 @@ makepath;
 
 %% input
 mean_file   = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
-src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_001';
-src_pat     = '%s/DA_CASE01_TR_ppp_0_001_PartFile_%04d.dat';
-dst_pat     = '%s/CV10-FP/s%04d.mat';
+src_dir     = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\DA_CASE01_TR_ppp_0_200';
+src_pat     = '%s/DA_CASE01_TR_ppp_0_200_PartFile_%04d.dat';
+dst_pat     = '%s/CV10-TR/s%04d.mat';
 delta_t     = 5.916e-3;% time step for two pulse and TR cases
-tstep_range = 0 : 45;%45;% 0:49;
+tstep_range = 2 : 47;%45;% 0:49;
 h           = 0.100; % duct size, m
 font_size   = 20;
 f_crossval  = 0.1;  % retain this fraction of the dataset for cross validation
 
 % details of stencil for velocity and acceleration
-n_stencil   = 4;%5;    % number of points in time
-it_stencil  = [0 2 3 5];%-2:2; % time steps for stencil
+n_stencil   = 5;    % number of points in time
+it_stencil  = -2:2; % time steps for stencil
 fit_order   = 2;    % order of polynomial fit for stencil differentiation   
 t_stencil   = it_stencil * delta_t; % time points for stencil, relative to central point
-t0_stencil  = 2.5*delta_t;    % 
+t0_stencil  = 0;    % 
 
 % define the grid 
 % The results need to be prescribed on a Cartesian grid with constant spacing of 1 mm in each direction. The following ranges are requested:
@@ -43,7 +43,7 @@ flow.Astencil = Astencil;
 %% load data 
 n_tstep     = length(tstep_range);
 
-for it = 1:n_tstep-1
+for it = 1:n_tstep
     %% load particle positions 
     % allocate arrays
     x_t         = cell(1,n_stencil);

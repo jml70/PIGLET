@@ -86,7 +86,7 @@ fprintf('%s\n', update_file);
 
 %% don't use masking
 if ~mask_inducing_points
-    warning('masking of inducing points is discd abled');
+    warning('masking of inducing points is disabled');
 end
 correlation.MaskInducingPoints = mask_inducing_points;
 

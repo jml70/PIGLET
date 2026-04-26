@@ -62,11 +62,18 @@ function f = finuift3grid(kx, ky, kz, DFT, x, tol)
             'maxbatchsize', 0, ... % 0=automatic
             'upsampfac', 1.25, ... %  upsampling ratio sigma: 2.0 std, 1.25 small FFT, 0.0 auto
             'fftw', 64); % FFTW plan mode, 64=FFTW_ESTIMATE (default), 0=FFTW_MEASURE, etc 
-    if size(x,1) > prod(n_k)
-        opts.spread_thread = 1; % works best for large problems
+    
+    if n_pts < prod(n_k)
+        % for few transforms with few data, it's better to use a one thread/transform
+        opts.nthreads       = min(n_trans, maxNumCompThreads); 
+        opts.spread_thread  = 2; % works best for smaller problems
     else
-        opts.spread_thread = 2; % works best for smaller problems
+        % with lots of data, we become limited by spread/interpolation
+        % it's better to use as many threads as are available
+        opts.nthreads       = maxNumCompThreads;
+        opts.spread_thread  = 1; % works best for large problems
     end
+
     f       = finufft3d2(x(:,1), x(:,2), x(:,3), +1, tol, DFT, opts);
     f       = f / prod(n_k); % account for DFT normalisation after
 

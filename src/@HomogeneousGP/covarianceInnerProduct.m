@@ -39,7 +39,7 @@ function [R_dot_w, weights] = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     % because the memory requirement for finufft3grid can become obscene
     R_dot_w= zeros(3,P,T);
     weights= zeros(3,T,obj.n_x(1),obj.n_x(2),obj.n_x(3));
-    chunksz= feature('numcores');
+    chunksz= maxNumCompThreads;
     tchunks= arrayfun(@(i) i:min(i+chunksz-1, T), 1:chunksz:T, 'UniformOutput', false);
     for c = 1 : length(tchunks)
         t = tchunks{c};
@@ -54,6 +54,11 @@ function [R_dot_w, weights] = covarianceInnerProduct(obj, xP, xQ, wQ, options)
     
         % multiply by kernel factor in Fourier space
         weights_t = pagemtimes(kernel, dft); % (3,3,n_x(1),n_x(2),n_x(3)) * (3,Nt,n_x(1),n_x(2),n_x(3)) -> (3,Nt,n_x(1),n_x(2),n_x(3))
+        % enforce conjugate symmetry
+        ik1p      = [1 obj.n_x(1):-1:2];
+        ik2p      = [1 obj.n_x(2):-1:2];
+        ik3p      = [1 obj.n_x(3):-1:2];
+        weights_t = 0.5*(weights_t + conj(weights_t(:,:,ik1p,ik2p,ik3p)));
 
         % evaluate at xP using nonuniform FFT
         R_dot_w(:,:,t) = obj.designMatrixProduct(weights_t, xP); % (3,P)

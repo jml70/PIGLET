@@ -6,11 +6,11 @@ addpath([pwd '/../../../misc']);
 
 %% input parameters
 mean_file           = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
-src_dir             = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_010';
-src_pat             = '%s/CV00-TP/s%04d.mat';
-correl_pat          = '%s/../models/IsotropicGP-TP.mat';
+src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\DA_CASE01_TR_ppp_0_010';
+src_pat             = '%s/CV00-SP/s%04d.mat';
+correl_pat          = '%s/../models/IsotropicGP-SP.mat';
 
-tstep_range         = 2:47;%hit2 : 5 : 48;
+tstep_range         = 0:49;%hit2 : 5 : 48;
 
 b_debug_plot        = true && ~isunix;
 font_size           = 24;
