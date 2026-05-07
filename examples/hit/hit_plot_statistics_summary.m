@@ -1,13 +1,13 @@
 %% input parameters
-n_downsample            = [2 8 32];
-noise_level             = 2;
+n_downsample            = [32 8 2];
+noise_level             = 1;
 nboot                   = 1000;% number of bootstrap samples
 
 src_dir                 = 'L:\turtle\p512_decay\';
-recon_stat_pat          = '%s/downsample%dx/noise%d/acc192_statistics.mat';
-fig_label_pat           = '$\\sigma_u/u'' = %0.1f\\%%$, nonlinear';
-fig_offset              = 20;
-marker                  = 's--';
+recon_stat_pat          = '%s/bigbox%dx/noise%d/linear128_statistics.mat';
+fig_label_pat           = '$\\sigma_u/u'' = %0.1f\\%%$, linear';
+fig_offset              = 30;
+marker                  = 's-';
 flow                    = turtle_parameters('L:\turtle\p512\p512.h5');
 tau_norm                = flow.tau_eta;
 u_norm                  = flow.u_prime;

@@ -9,6 +9,7 @@ function fit(obj, options)
         obj                     (1,1)      HomogeneousGP
         options.UpdateMean      (1,1)      logical = true % whether to update mean flow in M-step
         options.IsotropicNoise  (1,1)      logical = true % whether to use isotropic noise model
+        options.MirrorSymmetry  (3,1)      logical = [false; false; false] % whether to enforce mirror symmetry in each dimension
     end
 
     %% update mean flow
@@ -26,6 +27,28 @@ function fit(obj, options)
 
     %% update kernel hyperparameters
     kernel  = obj.varWeightSum / obj.nWeightVarSum;
+    % enforce mirror symmetry in each direction
+    if options.MirrorSymmetry(1)
+        % under the transformation x-> -x, u -> -u, v->v, w->w
+        % the kernel should be invariant
+        ik1p    = [1 obj.n_x(1):-1:2];
+        P       = diag([-1; 1; 1]);
+        kernel  = 0.5 * (kernel + pagemtimes(P, pagemtimes(kernel(:,:,ik1p,:,:), P)) );
+    end
+    if options.MirrorSymmetry(2)
+        % under the transformation y-> -y, u -> u, v-> -v, w->w
+        % the kernel should be invariant
+        ik2p    = [1 obj.n_x(2):-1:2];
+        P       = diag([1; -1; 1]);
+        kernel  = 0.5 * (kernel + pagemtimes(P, pagemtimes(kernel(:,:,:,ik2p,:), P)) );
+    end
+    if options.MirrorSymmetry(3)
+        % under the transformation z-> -z, u -> u, v-> v, w->-w
+        % the kernel should be invariant
+        ik3p    = [1 obj.n_x(3):-1:2];
+        P       = diag([1; 1; -1]);
+        kernel  = 0.5 * (kernel + pagemtimes(P, pagemtimes(kernel(:,:,:,:,ik3p), P)) );
+    end
     % ensure conjugate symmetry
     ik1p    = [1 obj.n_x(1):-1:2];
     ik2p    = [1 obj.n_x(2):-1:2];

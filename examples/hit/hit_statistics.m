@@ -13,10 +13,10 @@ z_score_max         = 10;
 
 src_dir             = 'L:\turtle\p512_decay\';
 simname             = 'p512';
-dset                = 'downsample2x';
-noiselevel          = 'noise0';
-recon_pat           = '%s/%s/t%06d/%s/s%04d-homo192.mat';
-recon_stat_pat      = '%s/%s/%s/homo192_statistics.mat';
+dset                = 'bigbox2x';
+noiselevel          = 'noise1';
+recon_pat           = '%s/%s/t%06d/%s/s%04d-linear128-3000.mat';
+recon_stat_pat      = '%s/%s/%s/linear128_3000_statistics.mat';
 t_range             = 16416;
 subdomain_range     = 1:64;
 

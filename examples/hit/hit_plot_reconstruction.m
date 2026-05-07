@@ -9,11 +9,12 @@ makepath;
 
 %% input parameters
 src_dir             = 'L:\turtle\p512_decay';
-src_pat             = '%s/downsample%dx/t%06d/noise2/s%04d-homo192.mat';
+src_pat             = '%s/bigbox%dx/t%06d/noise1/s%04d-exact128.mat';
+%src_pat             = '%s/downsample%dx/t%06d/noise1/s%04d-homo192.mat';
 %src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
 %src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 
-downsample          = 2;
+downsample          = 32;
 timestep            = 16416;
 sampleid            = 1;
 
@@ -86,6 +87,13 @@ for c = 1 : 3
 end
 vgt_error           = vgt_recon - vgt_ref;
 vgt_error_rms       = squeeze(rms(vgt_error,[1 2 3]));
+A_ref               = permute(vgt_ref, [4 5 1 2 3]);
+A_recon             = permute(vgt_recon,[4 5 1 2 3]);
+Q_ref               = -1/2 * ndtrace(pagemtimes(A_ref,A_ref));
+Q_recon             = -1/2 * ndtrace(pagemtimes(A_recon,A_recon));
+Q_error             = Q_recon - Q_ref;
+Q_error_rms         = rms(Q_error(:));
+Q_ref_rms           = rms(Q_ref(:));
 
 % acceleration
 ap_error            = ds.ap{1} - ds.ap_recon;
@@ -107,31 +115,37 @@ fprintf('Acceleration R^2     :   x %6.4f y %6.4f z %6.4f\n', ap_correlation);
 fprintf('Velocity gradient error: dudx %6.4f dudy %6.4f dudz %6.4f tau_eta\n', vgt_error_rms(1,:)*flow.tau_eta)
 fprintf('                         dvdx %6.4f dvdy %6.4f dvdz %6.4f tau_eta\n', vgt_error_rms(2,:)*flow.tau_eta)
 fprintf('                         dwdx %6.4f dwdy %6.4f dwdz %6.4f tau_eta\n', vgt_error_rms(3,:)*flow.tau_eta)
-fprintf('                         %6.4f tau_eta total\n', sqrt(mean(vgt_error_rms.^2,'all'))*flow.tau_eta);
+fprintf('                         %6.4f/tau_eta total\n', sqrt(mean(vgt_error_rms.^2,'all'))*flow.tau_eta);
+fprintf('Q field error:           %6.4f/tau_eta^2\n', Q_error_rms*flow.tau_eta^2);
+fprintf('Q rms                    %6.4f/tau_eta^2\n', Q_ref_rms*flow.tau_eta^2);
 
 %% display slice in 2D
+idx     = 5;
+ui_recon= ds.ui_recon;%ds.ui_ensemble(:,:,:,:,idx);
+
 figure(fig_offset+2);
-clf;
-c = 2;
-ix3=32;%find(x3vec==0);
-scale=4;
-eta_ref=ds.flow.eta;
-%bg = ui_error(:,:,ix3,c)/ds.flow.u_prime;
-bg = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ds.flow.u_prime;
-xp_sel = ds.xp{1};
-up_sel = ds.up{1};
+%clf;
+c       = 2;
+ix3     = 64;%find(x3vec==0);
+scale   = 4;
+eta_ref = ds.flow.eta;
+%bg      = sqrt(sum(ui_error(:,:,ix3,:).^2,4))/ds.flow.u_prime;
+bg      = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ds.flow.u_prime;
+xp_sel  = ds.xp{1};
+up_sel  = ds.up{1};
 
 % background
 h = pcolor(x2vec/eta_ref, x1vec/eta_ref, bg);
 set(h,'edgecolor', 'none', 'FaceColor', 'interp');
 hold on;
 % reconstructed vectors
-rx=1:2:length(x1vec);
-ry=1:2:length(x2vec);
+rx=1:4:length(x1vec);
+ry=1:4:length(x2vec);
 % reference vectors
-quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'color', [1 1 1]*.5);
+%quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'color', [1 0 0]);
 % reconstructed
-quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
+cmap=brewermap(5,'Greys');
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'color', cmap(idx,:));
 % data points
 dx3=mean(diff(x3vec));
 r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;
@@ -143,19 +157,21 @@ cb=colorbar;
 %cmap=flip(brewermap(64,'RdBu'));
 %caxis([-1 1]*0.3);
 cmap=brewermap(64,'PuBu');
-caxis([0 0.5]);
+caxis([0 .7]);
 colormap(cmap);
 xlim(x2vec([1 end])/eta_ref);
 ylim(x1vec([1 end])/eta_ref);
-%title(cb,'$\Delta u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+%title(cb,'$|\Delta u|/u''$', 'interpreter', 'latex', 'fontsize', font_size);
 title(cb,'$\sigma_u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
-set(gca,'xtick',0:20:100,'ytick',0:20:100);
+set(gca,'xtick',0:20:220,'ytick',0:20:220);
 ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 xlabel('$x_1/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 [~,titstr]=fileparts(src_file);
 title(titstr, 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+
+return;
 
 %% z-score histogram
 n_z_bins= 100;

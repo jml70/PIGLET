@@ -7,7 +7,7 @@ makepath;
 sim_dir             = 'L:\turtle\p512_decay';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-model_pat           = '%s/downsample2x/noise2/IsotropicGP.mat';
+model_pat           = '%s/bigbox32x/noise2/IsotropicGP.mat';
 
 font_size           = 24;
 
@@ -38,7 +38,7 @@ fprintf('done\n');
 
 %% override wavenumber axis
 warning('override wavenumber axis')
-gpmodel.kappa       = 2:2:256;
+gpmodel.kappa       = 1:256;
 gpmodel.n_kappa     = length(gpmodel.kappa);
 
 %% fit using log likelihood model
@@ -99,8 +99,8 @@ fprintf('tau_eta_ref   : %g\n', tau_eta_ref);
 %% save
 fs.gpmodel          = gpmodel;
 fprintf('saving to %s\n', model_file);
-save(model_file, '-v7.3', '-struct', 'fs');
-%warning('NOT SAVED')
+%save(model_file, '-v7.3', '-struct', 'fs');
+warning('NOT SAVED')
 
 %% plot the energy spectrum
 figure(5);
@@ -121,7 +121,7 @@ set(gca,'xtick',10.^(-4:1));
 %% plot the correlation functions
 figure(1);
 clf;
-eta_ref=1;
+eta_ref=flow.eta;
 plot(rvec/eta_ref, RLL / RLL(1), 'r-', 'DisplayName', '$R_{LL}$ Fit', 'LineWidth', 2);
 hold on;
 plot(rvec/eta_ref, RLL_cond_r/ RLL(1), 'r.', 'DisplayName', '$R_{LL}$ Hist.');

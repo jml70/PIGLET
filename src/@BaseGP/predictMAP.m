@@ -36,6 +36,10 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         options.m       (1,1) double {mustBePositive,mustBeInteger} = 10 % number of vectors for LBFGS-B, choose 5-20
         options.MaxPCGIter (1,1) double {mustBePositive,mustBeInteger} = 5 % maximum number of iterations for conjugate gradient solver for Hessian-vector products
         options.InitialCondition double = []; % optional initial condition for solver, should be of size compatible with number of weights
+        options.EnsembleUncertaninty (1,1) logical = false; % compute uncertainty from ensemble
+        options.EnsembleSize (1,1) double {mustBePositive,mustBeInteger} = 1; % number of ensemble members to generate for uncertainty quantification
+        options.EnsembleTraining (1,1) logical = false; % update training data with conditional ensemble
+        options.Ensemble (1,1) logical = false; % store ensemble members in output structure
     end
     P                   = size(pos,2);
     Q                   = size(query,2);
@@ -70,8 +74,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
     out.pos0            = zeros(3,0);
 
     %% subtract mean flow with Reynolds decomposition
-    vel_orig    = vel;
-    vel         = obj.reynolds(pos, vel); 
+    [u_prime, u_mean]   = obj.reynolds(pos, vel); 
 
     %% construct initial guess based on a subset of the data
     if isempty(options.InitialCondition)
@@ -79,13 +82,13 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
         tic;
         P0          = min(P, options.Pmax); % limit initial guess
         i0          = randperm(P, P0); % choose Psubset particles at random
-        vel0        = vel(:, i0); 
+        u_prime0    = u_prime(:, i0); 
         pos0        = pos(:, i0);
         out.pos0    = pos0;
 
         ksize       = 3*P0;
         fprintf('   constructing %d x %d covariance kernel from %d/%d data points\n', ksize*[1 1], P0, P);
-        yvec        = vel0(:);  % flatten with component as fastest increasing
+        yvec        = u_prime0(:);  % flatten with component as fastest increasing
         
         % evaluate kernel and noise
         [Kyy,Knoise]= obj.inputKernel(pos0, 'Approximate', false); % [3*P0 3*P0]
@@ -162,7 +165,7 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
     scale           = obj.dataObjectivePreconditioner(pos);
     normweights     = normweights ./ scale;
     % objective function, with preconditioner
-    objective       = @(X) obj.dataObjective(X, pos, vel_orig, acc, 'scale', scale);
+    objective       = @(X) obj.dataObjective(X, pos, vel, acc, 'scale', scale);
 
     %% refine solution using gradient descent
     if strcmpi(options.MAPAlgorithm, "ADAM")
@@ -260,10 +263,10 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
     
     %% store weights in ensemble
     out.ensemble        = struct();
-    out.ensemble.size   = 1; % one realisation only: the mean
-    out.ensemble.weights= weights;
+    out.ensemble.size   = options.EnsembleSize; % one realisation only: the mean
+    out.ensemble.weights= []; % leave empty for now, as these can be very large. store mean weights in separate field;
     out.ensemble.meanWeights= weights;
-    out.ensemble.input  = struct('pos', pos, 'vel', vel_orig, 'acc', acc);
+    out.ensemble.input  = struct('pos', pos, 'vel', vel, 'acc', acc);
 
     %% evaluate solution on query points
     fprintf('   evaluating solution at %d query points ...', Q);
@@ -271,4 +274,72 @@ function out = predictMAP(obj, query, pos, vel, acc, options)
     out.velocity        = obj.designMatrixProduct(weights, query);
     out.uncertainty     = nan([3 Q]);
     fprintf('took %0.2fs\n', toc);
+
+    %% compute uncertainty if requested
+    GenerateEnsemble = options.EnsembleUncertaninty || options.EnsembleTraining || options.Ensemble;
+    GenerateEnsemble = GenerateEnsemble && options.EnsembleSize > 1;
+    if ~GenerateEnsemble
+        return;
+    end
+
+    %% generate ensemble of conditional paths
+    % use Matheron update rule to generate ensemble of paths conditioned on the data
+    % the solution of K\y is approximated using the MAP objective
+    fprintf('   generating ensemble of %d conditional paths ...\n', options.EnsembleSize);
+    out.ensemble.weights= nan(size(weights)); % preallocate
+    out.uncertainty     = zeros([3 Q]); % initialise uncertainty
+    for p = 1 : options.EnsembleSize
+        %% generate a random path and condition on the data using the Matheron update rule
+        t_path          = tic;
+        % generate a random realisation of the process weights
+        w_path_norm     = randn(size(normweights));
+        w_path          = obj.toTensorWeights(w_path_norm, 'Normalised', true);
+        % evaluate path at the input points
+        vel_path        = obj.designMatrixProduct(w_path, pos);
+        % add noise to the path to generate a realisation of the data
+        vel_path_noisy  = vel_path + diag(sqrt(obj.noiseVariance))*randn(size(vel_path));
+        % look at change in path
+        % the expected value of this change is
+        % E[vel_delta] = E[vel - vel_path_noisy + u_mean] 
+        %              = E[vel] - E[vel_path_noisy] + E[vel]
+        %              = E[vel]
+        vel_delta       = vel - vel_path_noisy + u_mean;
+        % solve for weights corresponding to the change in path
+        fprintf('   path %d of %d ...\n', p, options.EnsembleSize);
+        % solve with fminunc
+        fminunc_opts    = optimoptions('fminunc', ...
+            'Algorithm', 'quasi-newton', ...
+            'HessianApproximation', {'lbfgs',options.m}, ...
+            'SpecifyObjectiveGradient', true, ...
+            'MaxIterations', options.MaxIterations, ...
+            'MaxFunctionEvaluations', options.MaxIterations*3, ...
+            'OptimalityTolerance', options.pgtol, ...
+            'StepTolerance', options.pgtol, ...
+            'Display', 'final');
+        % objective function, no acceleration data, no preconditioner
+        objective       = @(X) obj.dataObjective(X, pos, vel_delta);
+
+        [w_delta_norm, res1, exitflag, output] = fminunc(objective, normweights-w_path_norm, fminunc_opts);
+        w_path_norm     = w_path_norm + w_delta_norm;
+        w_path          = obj.toTensorWeights(w_path_norm, 'Normalised', true);
+        fprintf('   took %0.2fs, flag %d, residual %10.3g\n', toc(t_path), exitflag, res1);
+
+        %% optionally, compute uncertainty from ensemble
+        if options.EnsembleUncertaninty
+            % evaluate solution at query points
+            vel_ensemble    = obj.designMatrixProduct(w_path, query);
+            % update uncertainty with ensemble variance
+            out.uncertainty = out.uncertainty + (vel_ensemble - out.velocity).^2 / options.EnsembleSize;
+        end
+
+        %% optionally, store ensemble members in output structure
+        if options.Ensemble || options.EnsembleTraining
+            out.ensemble.weights(:,p,:,:,:) = w_path;
+        end
+    end
+
+    %% if requested, update training data with conditional ensemble
+    if options.EnsembleTraining
+        obj.addEnsembleTrainingData(ensemble)
+    end
 end

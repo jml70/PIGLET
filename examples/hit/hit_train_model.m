@@ -11,11 +11,13 @@ else
 end
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-input_pat           = '%s/downsample%dx/t%06d/s%04d-noise2.mat';
-model_pat           = '%s/downsample%dx/noise2/IsotropicGP.mat';
+input_pat           = '%s/bigbox%dx/t%06d/s%04d-noise%d.mat';
+model_pat           = '%s/bigbox%dx/noise%d/IsotropicGP.mat';
 
+noise_level         = 1;
 n_downsample        = 2;
-sample_range        = 1:512;
+sample_range        = 1:64;
+n_p_train           = 16e3; % use fewer particles for training
 iter0               = 16416;             % iteration to begin with
 iter1               = 16416;
 iter0_range         = iter0 : 1024 : iter1;
@@ -45,7 +47,7 @@ n_iter	            = flow.iteration;
 N		            = flow.N;
 
 %% load prototype velocity field
-input_file          = sprintf(input_pat, sim_dir, n_downsample, iter0, sample_range(1));
+input_file          = sprintf(input_pat, sim_dir, n_downsample, iter0, sample_range(1), noise_level);
 fprintf('loading %s\n', input_file);
 ds                  = load(input_file);
 delta_iter          = ds.tstep - ds.tstep0;
@@ -86,7 +88,7 @@ xvec                = -r_max : dx : r_max;
 n_x                 = length(xvec);
 
 %n_k                 = ceil(r_max/dx);%1 + N/n_box_per_side;
-kvec                = 2:2:256;%(0:n_k-1).'/(n_k-1) * kmax;
+kvec                = 1:256;%(0:n_k-1).'/(n_k-1) * kmax;
 
 %% define isotropic model
 gpmodel             = IsotropicGP(r_edges, tau, kvec);
@@ -98,7 +100,7 @@ gpmodel.flow        = flow;
 gpmodel.nu          = flow.nu;% Kinematic viscosity
 
 % where to save data?
-model_file          = sprintf(model_pat, sim_dir, n_downsample);
+model_file          = sprintf(model_pat, sim_dir, n_downsample, noise_level);
 model_dir           = fileparts(model_file);
 if exist(model_dir, 'dir') == 0
     mkdir(model_dir);
@@ -111,7 +113,7 @@ for n = 1 : n_timestep
     for s = sample_range
         %% load particle velocity
         tic;
-        input_file  = sprintf(input_pat, sim_dir, n_downsample, it0, s);
+        input_file  = sprintf(input_pat, sim_dir, n_downsample, it0, s, noise_level);
         fprintf('loading %s\n', input_file);
         ds          = load(input_file);
         n_t         = length(ds.t);
@@ -126,7 +128,8 @@ for n = 1 : n_timestep
         end
 
         %% add to correlation
-        gpmodel.addTrainingData(ds.xp{1}, ds.up{1}, ds.id{1});
+        rng = 1 : min(size(ds.xp{1},2), n_p_train);
+        gpmodel.addTrainingData(ds.xp{1}(:,rng), ds.up{1}(:,rng), ds.id{1}(:,rng));
         fprintf('[%3d / %3d] %d particles, took %0.2f s\n', ...
             s, length(sample_range), length(ds.xp{1}), toc);
     end

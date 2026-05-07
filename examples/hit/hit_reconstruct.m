@@ -14,19 +14,20 @@ if isunix
 else
     src_dir     = 'L:/turtle/p512_decay/';
 end
-input_pat       = '%s/downsample%dx/t%06d/s%04d-%s.mat';
-correl_pat      = '%s/downsample%dx/%s/HomogeneousGP192.mat';
-recon_pat       = '%s/downsample%dx/t%06d/%s/s%04d-homo192.mat';
+input_pat       = '%s/bigbox%dx/t%06d/s%04d-%s.mat';
+correl_pat      = '%s/bigbox%dx/%s/HomogeneousGP128.mat';
+initial_pat     = '%s/bigbox%dx/t%06d/%s/s%04d-linear128-1000.mat';
+recon_pat       = '%s/bigbox%dx/t%06d/%s/s%04d-exact128.mat';
 % What data to process
-%noiselevel      = 'noise1';
-%n_downsample    = 2;       % factor by which to downsample particles
+noiselevel      = 'noise1';
+n_downsample    = 32;       % factor by which to downsample particles
 t_range         = 16416;    % timesteps to perform reconstructions for
-sample_range    = 1:64;% 1:64;
+sample_range    = 1:64;
 
 if ispc
     n_threads_per_process = 20;       % number of threads/process for parfor
 else
-    n_threads_per_process = 6;
+    n_threads_per_process = 3;
 end
 
 % Algorithm options
@@ -48,8 +49,10 @@ ensemble_uncertainty=true;  % generate uncertainty from ensemble?
 ensemble_weights= false;    % save weights from ensemble?
 
 % MAP algorithm specific options
-n_p_first_guess = 1e4;      % maximum number of particles to use in initial guess
-n_max_iter      = 300;       % maximum number of iterations for MAP estimate
+b_use_initial_condition=1;  % load initial condition from previous calculation?
+n_p_first_guess = 5000;      % maximum number of particles to use in initial guess
+n_max_iter      = 1000;       % maximum number of iterations for MAP estimate
+lbfgs_modes     = 5;        % number of vectors to use with lbfgs
 
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
@@ -76,7 +79,8 @@ pool            = gcp('nocreate');
 if isempty(pool) 
     n_cores     = feature('numcores');
     n_workers   = floor(n_cores / n_threads_per_process);
-    %pool        = parpool('Processes', n_workers);
+    pool        = parpool('Processes', n_workers);
+    maxNumCompThreads(n_threads_per_process);
 end
 setenv('OMP_NUM_THREADS', num2str(maxNumCompThreads));
 
@@ -104,6 +108,7 @@ end
 for tstep = t_range
     %% iterate over subdomains
     for s = sample_range(:)'
+        maxNumCompThreads(n_threads_per_process);
         %% check output
         recon_file      = sprintf(recon_pat, src_dir, n_downsample, t_range, noiselevel, s);
         if checkoutput && exist(recon_file, 'file') ~= 0
@@ -144,12 +149,26 @@ for tstep = t_range
         ds.gpmodel.accNoiseVariance = gpmodel.accNoiseVariance;
         t_interp        = tic;
         if strcmpi(algorithm, 'MAP')
+            %% optionally, load initial condition
+            weights0 = [];
+            if b_use_initial_condition
+                icfile   = sprintf(initial_pat, src_dir, n_downsample, tstep, noiselevel, s);
+                fprintf('loading initial condition from %s\n', icfile);
+                try
+                    ic       = load(icfile);
+                    weights0 = ic.weights;
+                catch
+                    warning('failed to load initial condition');
+                end
+            end
             recon           = gpmodel.predict(...
                 xquery, ...
                 pos, vel, acc, ...
                 algorithm, ...
                 'Pmax', n_p_first_guess, ...
-                'MaxIterations', n_max_iter);
+                'm', lbfgs_modes, ...
+                'MaxIterations', n_max_iter, ...
+                'InitialCondition', weights0);
         else
             recon           = gpmodel.predict(...
                 xquery, ...
@@ -158,6 +177,7 @@ for tstep = t_range
                 'PartitionMethod', partition_method, ...
                 'Normalised', normalised, ...
                 'MaxInputSize', poe_expert_size, ...
+                'Ensemble', ensemble_uncertainty, ...
                 'EnsembleUncertainty', ensemble_uncertainty, ...
                 'EnsembleSize', ensemble_size, ...
                 'Uncertainty', uncertainty);
@@ -165,7 +185,7 @@ for tstep = t_range
 
         ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
         ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
-        if false% recon.options.Ensemble
+        if recon.options.Ensemble
             ds.ui_ensemble=reshape(recon.ensemble.output, 3, n_grid(1), n_grid(2), n_grid(3), []);
             ds.ui_ensemble=permute(ds.ui_ensemble, [2 3 4 1 5]);% nx,ny,nz,3,T
         else
@@ -191,7 +211,9 @@ for tstep = t_range
         ds.p_recon      = reshape(ds.p_recon, n_grid);
 
         % get rid of weights
-        ds              = rmfield(ds, 'weights');
+        if ~trcmpi(algorithm, 'MAP') == false
+            ds          = rmfield(ds, 'weights');
+        end
         
         %% save reconstruction to file
         fprintf('   saving reconstruction to %s\n', recon_file);

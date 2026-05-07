@@ -9,8 +9,8 @@ makepath;
 sim_dir             = 'L:\turtle\p512_decay\';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-hit_model_pat       = '%s/downsample2x/noise1/IsotropicGP.mat';
-hom_model_pat       = '%s/downsample2x/noise1/HomogeneousGP192.mat';
+hit_model_pat       = '%s/bigbox2x/noise1/IsotropicGP.mat';
+hom_model_pat       = '%s/bigbox2x/noise1/HomogeneousGP96.mat';
 font_size           = 24;
 truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
 
@@ -34,9 +34,9 @@ fprintf('done\n');
 
 %% create homogeneous GP model
 % increase resolution to account for periodicity of the homogeneous GP model
-n_grid              = 3*hit.n_x; 
+n_grid              = 1.5/2 * hit.n_x; 
 % spacing between grid elements
-dx                  = hit.domainSize ./ (hit.n_x-1);
+dx                  = 2 * hit.domainSize ./ (hit.n_x-1);
 domainSize          = n_grid .* dx;
 domainSize0         = hit.n_x .* dx; % original periodic box size
 % create uniform grid 
@@ -51,11 +51,24 @@ hom.fromIsotropicGP(hit, 'Truncate', truncate);
 fprintf('done\n');
 
 %% compare two-point correlation
-rvec                = [1;0;0]*hom.x1vec;
+rvec                = [1;0;0]*(hom.x1vec - hom.x1vec(1));
 R_hom               = hom.covarianceTensor(rvec, [0;0;0]); % 3,n1,3,1
 R_hom               = permute(R_hom, [2 1 3 4]); % n1,3,3
 R_hit               = hit.covarianceTensor(rvec, [0;0;0]); % 3,1,3,n1
 R_hit               = permute(R_hit, [2 1 3 4]); % n1,3,3
+
+%% compute energy spectral density
+delta_k             = hom.k1vec(2); % spectral resolution
+E11_hom             = abs(fft(R_hom(:,1,1))) / delta_k / n_grid(1);
+kappa               = hom.k1vec(hom.k1vec > 0);
+kfine               = logspace(log10(hom.k1vec(2)), log10(max(hom.k1vec)), 1000);
+E3D_hit             = hit.energySpectralDensity(kappa);
+E3D_fine            = hit.energySpectralDensity(kfine);
+
+% check: compute TKE from spectra
+E3D_tke             = trapz(kfine, E3D_fine); 
+E11_tke             = 3/2 * sum(E11_hom * delta_k);
+hom_tke             = 1/2 * trace(hom.R00);
 
 %% check incompressibility
 u_weights           = randn(2*prod(hom.n_x), 1);
@@ -94,9 +107,9 @@ for i = 1 : 3
             nexttile(3+i, [1 1]);
             disp([i j])
         end
-        plot(rvec(1,:), R_hom(:,i,j)/u_var, 'o-', 'DisplayName', 'Hom');
+        plot(rvec(1,:)/flow.eta, R_hom(:,i,j)/u_var, '-', 'DisplayName', 'Hom','Linewidth',2);
         hold on;
-        plot(rvec(1,:), R_hit(:,i,j)/u_var, 'x-', 'DisplayName', 'HIT');
+        plot(rvec(1,:)/flow.eta, R_hit(:,i,j)/u_var, 'x-', 'DisplayName', 'HIT');
     
         plot([1 1]*domainSize0(1), [-1 1], 'k--', 'HandleVisibility','off')
     
@@ -108,3 +121,21 @@ for i = 1 : 3
         ylim([-0.2 1]);
     end
 end
+
+%% plot energy spectral density
+figure(11);
+clf;
+
+loglog(kfine * flow.eta, E3D_fine, 'k-', 'DisplayName', '$E_{3D}$ fit', 'linewidth',2);
+hold on;
+loglog(hom.k1vec(hom.k1vec>0) * flow.eta, E11_hom(hom.k1vec>0), 'k--', 'DisplayName', '$E_{11}$ fit', 'linewidth',2);
+E_k41 = 1.5 * flow.epsilon^(2/3)*kfine.^(-5/3); % Equation 6.239 from Pope(2000) with C=1.5
+loglog(kfine * flow.eta, E_k41, 'k--', 'DisplayName', '$1.5 \epsilon^{2/3}\kappa^{-5/3}$')
+ylabel('$E_{11}(\kappa)$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
+ylim([1e-10 1]);
+xlim([k1vec(2)*flow.eta max(k1vec)*flow.eta]);
+set(legend,'interpreter','latex','location','south')
+pbaspect([4/3 1 1]);
+set(gca,'ytick',10.^(-12:2:0));
+set(gca,'xtick',10.^(-4:1));
