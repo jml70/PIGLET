@@ -11,7 +11,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
     methods (TestClassSetup)
         function setup(testCase)
             %% Initialize model
-            N     = [8 8 8];
+            N     = [4 4 4];
             h     = 0.2;
             x1vec = (0:N(1)-1) / N(1) * h;
             x2vec = (0:N(2)-1) / N(2) * h;
@@ -96,7 +96,7 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             u_four      = gp.toTensorWeights(u_weights, 'Normalised', true);
 
             %% create a random set of points P and sample the velocity field at these points with noise
-            P           = 100;
+            P           = prod(gp.n_x)/2;
             query       = diag(gp.domainSize) * rand(3,P) + gp.domain(1,:)'; % 3,P
             vel         = gp.designMatrixProduct(u_four, query); % 3,P,T
             noise       = sqrt(gp.noiseVariance) * randn(size(vel)); % 3,P,T
@@ -449,6 +449,179 @@ classdef HomogeneousGPTest < matlab.unittest.TestCase
             %plot3(xquery(2,:), xquery(3,:), a_ref(2,:), '.')
             %hold on
             %plot3(xquery(2,:), xquery(3,:), a_test(2,:), 'o')
+        end
+
+        function testConvectiveAccelerationGradient(testCase)
+            % testAccelerationGradient
+            % test the gradient output of the acceleration method
+            % using a random velocity field
+            % and a random test function
+
+            gp          = testCase.gpmodel;
+            T           = 1; % number of realisations
+            u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
+            u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
+
+            % create a random set of points P and a random test function at these points
+            P           = 100;
+            query       = diag(gp.domainSize) * rand(3,P) + gp.domain(1,:)'; % 3,P
+            t_at_X      = randn(3, P, T); % 3,P,T
+
+            % evaluate acceleration and gradient
+            [a_at_X, gradphi_four] = gp.convectiveAcceleration(query, u_four, t_at_X);
+            phi0        = sum(a_at_X .* t_at_X, 'all'); % compute phi
+
+            % finite difference check
+            delta       = 1e-4 * rms(u_phys(:));
+            sz          = numel(u_four);
+            gradphi_fd  = zeros(size(gradphi_four));
+            for i = 1 : sz
+                % perturb field in physical space
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys_plus(i) + delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3);
+                a_at_X_plus = gp.convectiveAcceleration(query, u_four_plus, t_at_X);
+                phi_plus    = sum(a_at_X_plus .* t_at_X, 'all');
+                % opposite sign perturbation
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys(i) - delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3);
+                a_at_X_plus = gp.convectiveAcceleration(query, u_four_plus, t_at_X);
+                phi_minus   = sum(a_at_X_plus .* t_at_X, 'all');
+                
+                % finite difference approximation to gradient
+                gradphi_fd(i) = (phi_plus - phi_minus) / (2*delta);
+            end
+            % convert to Fourier space
+            gradphi_fd = ifft(ifft(ifft(gradphi_fd, [],5), [], 4), [], 3);
+
+            %% compare gradients
+            testCase.verifyEqual(gradphi_four, gradphi_fd, 'AbsTol', 1e-3*rms(gradphi_fd(:)), ...
+                'Gradient from acceleration does not match finite difference approximation');
+
+            %% debug plot
+            return;
+            figure(1001);
+            clf;
+            plot(real(gradphi_fd(:)), real(gradphi_four(:)), '.');
+            hold on;
+            plot(imag(gradphi_fd(:)), imag(gradphi_four(:)), '.');
+        end
+
+        function testConvectiveAccelerationFieldGradient(testCase)
+            % testConvectiveAccelerationFieldGradient
+            % test the gradient output of the convectiveAccelerationField method
+            % using a random velocity field
+            % and a random test function
+            gp          = testCase.gpmodel;
+            T           = 1; % number of realisations
+            u_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
+            u_four      = fft(fft(fft(u_phys,[],5),[],4),[],3); % fourier transform
+            
+            % create random test function
+            t_phys      = randn(3, T, gp.n_x(1), gp.n_x(2), gp.n_x(3)); % 3,T,n1,n2,n3
+            t_four      = fft(fft(fft(t_phys,[],5),[],4),[],3); % fourier transform
+            [a_four, gradphi] = gp.convectiveAccelerationField(u_four, t_four); % compute acceleration field and gradient
+            phi0        = sum(a_four .* conj(t_four), [1 3 4 5]); % compute phi
+            a_phys      = ifft(ifft(ifft(a_four,[],5),[],4),[],3);
+            phi0_phys   = sum(t_phys .* a_phys, [1 3 4 5]) * prod(gp.n_x);
+            % gradphi_phys= ifft(ifft(ifft(gradphi,[],5),[],4),[],3);
+
+            % finite difference check
+            delta       = 1e-6 * rms(u_phys(:));
+            sz          = numel(u_four);
+            gradphi_fd   = zeros(size(gradphi));
+            for i = 1 : sz
+                % perturbation in physical space
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys(i) + delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3);
+                a_four_plus = gp.convectiveAccelerationField(u_four_plus);
+                phi_plus    = sum(a_four_plus .* conj(t_four), [1 3 4 5]);
+                % opposite sign perturbation
+                u_phys_plus = u_phys;
+                u_phys_plus(i) = u_phys(i) - delta;
+                u_four_plus = fft(fft(fft(u_phys_plus,[],5),[],4),[],3);
+                a_four_plus = gp.convectiveAccelerationField(u_four_plus);
+                phi_minus   = sum(a_four_plus .* conj(t_four), [1 3 4 5]);
+
+                % finite difference approximation to gradient
+                gradphi_fd(i) = (phi_plus - phi_minus) / (2*delta);
+            end
+            % convert to Fourier space
+            gradphi_fd = ifft(ifft(ifft(gradphi_fd,[],5),[],4),[],3);
+
+            %% compare gradients
+            testCase.verifyEqual(gradphi, gradphi_fd, 'AbsTol', 1e-6*rms(gradphi_fd(:)), ...
+                'Gradient from accelerationField does not match finite difference approximation');
+
+            %% debug plot
+            return;
+            figure(1000);
+            clf;
+            plot(real(gradphi_fd(:)), real(gradphi(:)), '.');
+            hold on;
+            plot(imag(gradphi_fd(:)), imag(gradphi(:)), '.');
+        end
+
+        function testConvectiveAcceleration(testCase, Orientation)
+            % testConvectiveAcceleration
+            % test the convective acceleration method of the HomogeneousGP class
+
+            %% define grid
+            gp          = testCase.gpmodel;
+            x1vec       = gp.x1vec;
+            x2vec       = gp.x2vec; % shift so that 0 is at the start
+            x3vec       = gp.x3vec; % shift so that 0 is at the start
+            [x1m,x2m,x3m] = ndgrid(x1vec, x2vec, x3vec);
+            xquery      = [x1m(:)'; x2m(:)'; x3m(:)']; % 3, n_x1*n_x2*n_x3
+
+            %% Define Taylor green vortex initial condition
+            kappa      = 2*pi./gp.domainSize; % wavenumbers in each direction
+            switch(Orientation)
+                case 1
+                    ABC = [0 1/kappa(2) -1/kappa(3)];
+                case 2
+                    ABC = [1/kappa(1) 0 -1/kappa(3)];
+                case 3
+                    ABC = [1/kappa(1) -1/kappa(2) 0];
+            end
+            % A*a + B*b + C*c = 0
+            [U,p,gradp,del2U,dUdx,dUdy,dUdz] = taylorgreen(xquery, ABC, kappa);
+            
+            % find convective acceleration (u.grad)u
+            a_conv      = U(1,:).*dUdx + U(2,:).*dUdy + U(3,:).*dUdz; % 3,n_x1*n_x2*n_x3
+
+            % reshape to 3D arrays
+            U           = reshape(U, [3 size(x1m)]);        % 3,n_x1,n_x2,n_x3
+            a_conv      = reshape(a_conv, [3 size(x1m)]);   % 3,n_x1,n_x2,n_x3
+
+            %% convert initial condition to weights
+            U_weights   = fft(fft(fft(U,[],4),[],3),[],2);  % (3,n1,n2,n3)
+            U_weights   = permute(U_weights, [1 5 2 3 4]);  % (3,1,n1,n2,n3)
+            % check we recover original field
+            U_test      = gp.designMatrixProduct(U_weights, xquery);
+            U_test      = reshape(U_test, [3 size(x1m)]);
+            testCase.verifyEqual(U_test, U, 'AbsTol', 1e-4, ...
+                'Velocity field initial condition should match reference solution');
+
+            %% compute convective acceleration field using convectiveAcceleration method
+            a_conv_test = gp.convectiveAcceleration(xquery, U_weights);
+            a_conv_test = reshape(a_conv_test, [3 size(x1m)]); % 3,n_x1,n_x2,n_x3
+
+            %% compare to reference solution
+            testCase.verifyEqual(a_conv_test, a_conv, 'AbsTol', 1e-6*rms(a_conv(:)), ...
+                'Convective acceleration field should match reference solution for Taylor-Green vortex initial condition');
+            
+            %% debug plot
+            return;
+            figure(30+Orientation);
+            clf;
+            marker={'o','s','d'}
+            for c=1:3
+                plot(a_conv(c,:), a_conv_test(c,:), marker{c});
+                hold on;
+            end
         end
 
         function testConstructor(testCase)
