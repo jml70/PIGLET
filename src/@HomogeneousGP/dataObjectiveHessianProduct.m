@@ -40,7 +40,7 @@ function Hv = dataObjectiveHessianProduct(obj, pos, v)
     %   Hv = L' * Phi' * Phi * L * v
     % we can evaluate this efficiently using the design matrix product and its transpose, without explicitly forming
     % the Hessian matrix.
-    Hv                  = obj.toProcessWeights(v); % 3,T,n1,n2,n3
+    Hv                  = obj.toTensorWeights(v, 'Normalised', true); % 3,T,n1,n2,n3
     Hv                  = obj.designMatrixProduct(Hv, pos); % 3,T
     Hv                  = obj.designMatrixTranspose(pos, Hv); % 3,T,n1,n2,n3
     Hv                  = pagemtimes(obj.kernelFactor * sqrt(prod(obj.n_x)), 'ctranspose', Hv, 'none'); % 3,T,n1,n2,n3
