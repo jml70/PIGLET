@@ -53,7 +53,7 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
     k1vec       = reshape(obj.k1vec, [1,1,obj.n_x(1),1,1]); % 1,1,n1,1,1
     k2vec       = reshape(obj.k2vec, [1,1,1,obj.n_x(2),1]); % 1,1,1,n2,1
     k3vec       = reshape(obj.k3vec, [1,1,1,1,obj.n_x(3)]); % 1,1,1,1,n3
-    Dx          = {1i*k1vec,1i*k2vec,1i*k3vec};
+    Dx          = {1i*k1vec;1i*k2vec;1i*k3vec};
     % zero component at Nyquist frequency if even
     % if mod(obj.n_x(1),2) == 0
     %     Dx{1}(obj.n_x(1)/2+1) = 0;
