@@ -205,11 +205,11 @@ def partitionTrackSet(source_path, output_path, timestep0, f_crossval, new_bound
 def main():
     ## input parameters
     f_cross_val = 0.5 # fraction of tracks to retain for cross-validation
-    src_dir     = '/mnt/l/ptvdata/SquarePrism/ShakeTheBox tr 545 x 100/'
+    src_dir     = '/mnt/l/ptvdata/SquarePrism/ShakeTheBox tr 25x1000 Part 1/'
     src_pat     = '%s/loop=%d/'
     loop        = 1
-    tstep_range = range(0,545)
-    dst_dir     = '/mnt/l/ptvdata/SquarePrism/ds50_ts1/'
+    tstep_range = range(0,480)
+    dst_dir     = '/mnt/l/ptvdata/SquarePrism/DS50_FP4/'
     dst_pat     = '%s/t%05d'
     new_bound   = ((96.0, 96.0, -352.0), (2016.0, 1296.0, 128.0))
 
