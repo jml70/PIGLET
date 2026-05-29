@@ -43,7 +43,7 @@ function Rij = covarianceTensor(obj, xp, xq, m, n, options)
     %% exact method: evaluate feature vector for each position q
     n_spline    = obj.n_basis(1);
     B0_q        = obj.splinebasis(xq(1,:),0);
-    maxchunk    = feature('numcores')*16;
+    maxchunk    = maxNumCompThreads*16;
     n_chunks    = ceil(Q/maxchunk);
     Rij         = cell(1,1,1,n_chunks);
 
