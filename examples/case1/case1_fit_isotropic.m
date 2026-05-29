@@ -7,7 +7,7 @@ src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\models';
 correl_pat          = '%s/IsotropicGP-SP.mat';
 r_cut               = 0.05;% cutoff length-scale for fit
 initial_guess       = 'zero'; % uniform, lsq or zero
-algorithm           = 'trust-region-reflective'; % trust-region-reflective, interior-point, 'active-set';
+algorithm           = 'sqp';%'trust-region-reflective'; % trust-region-reflective, interior-point, 'active-set';
 font_size           = 24;
 n_kappa             = 128;
 
@@ -91,8 +91,8 @@ fprintf('kmax eta      : %g \n', max(kappa)*eta_ref);
 %% save
 fs.gpmodel      = gpmodel;
 fprintf('saving to %s\n', correl_file);
-save(correl_file, '-v7.3', '-struct', 'fs');
-%warning('NOT SAVED')
+%save(correl_file, '-v7.3', '-struct', 'fs');
+warning('NOT SAVED')
 
 %% plot the energy spectrum
 figure(2);

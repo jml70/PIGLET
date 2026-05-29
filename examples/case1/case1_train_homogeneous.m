@@ -9,36 +9,33 @@ src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\';
 if isunix
     src_dir         = '/scratch/jml1g18/DAChallenge/DA_CASE01_12092025/DA_CASE01_TR/';
 end
-src_dset            = 'DA_CASE01_TR_ppp_0_200\CV10-SP\';
+src_dset            = 'DA_CASE01_TR_ppp_0_010/CV10-SP/';
 src_pat             = '%s/%s/s%04d.mat';
-src_range           = 0 : 1 : 49;
+src_range           = 0 : 49;% [4 : 4 : 49, 50 : 99];
 model_pat           = '%s/%s/epoch0/HomogeneousGP.mat';
 
 font_size           = 24;
-truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
-b_incompressible    = true; % apply incompressibility to mean flow
-b_mirror            = true;
-n_grid_x            = 128;
-sigma_rbf           = 0.005; % length-scale for Gaussian RBF 
-n_max_iter          = 10;
+n_grid_x            = 32;
+sigma_rbf           = 2*0.1/32;% 6*0.1/128; % length-scale for Gaussian RBF 
+n_max_iter          = 200;
 
 % obtained from rms residual of spline filtering
 u_noise_var         = [1.92e-7; 1.92e-7; 6.31e-7];
 a_noise_var         = [4.60e-3; 4.60e-3; 15.1e-3];
 
-%% define flow object
-flow                = struct();
-flow.h              = 0.1;
-flow.U_bulk         = 0.2;
-flow.u_tau          = 0.0105;
-flow.nu             = 1e-6;
-flow.delta_nu       = 9.5379e-5;
-flow.epsilon        = 4.3970e-4;
-flow.eta            = 2.1838e-4;
-flow.rho            = 1000;
+%% load reference mean flow from file
+mean_file           = 'plotyz_Retau1000.dat';
+[Vmean, flow]       = case1_loadmean(mean_file);
+% Taylor microscale estimate
+Vmean.k             = 1/2 * Vmean.uu(:,:,1,1) + Vmean.uu(:,:,2,2) + Vmean.uu(:,:,3,3); % TKE
+flow.tke            = trapz(Vmean.y, trapz(Vmean.z, Vmean.k, 2), 1)/(2*flow.h)^2; % average TKE
+flow.lambda_f       = sqrt(15 * flow.nu * (flow.tke/3*2) / flow.epsilon);
+% integral lengthscale estimate based on dissipation rate
+C_epsilon           = 0.4; % high Re asymptote
+flow.L_int          = C_epsilon * sqrt(flow.tke/3*2)^3 / flow.epsilon;
 
 %% create minimal homogeneous GP model
-n_grid              = [n_grid_x 2*n_grid_x 2*n_grid_x];
+n_grid              = [1 2 2] * n_grid_x;
 dx                  = [2 4 4] * flow.h ./ n_grid;
 domainSize          = n_grid .* dx;
 % create uniform grid 
@@ -86,6 +83,7 @@ for sidx = 1 : n_samples
     % mirror in y=z
     pos_mirror      = cat(2, pos_mirror, pos_mirror([1 3 2], :));
     vel_mirror      = cat(2, vel_mirror, vel_mirror([1 3 2], :));
+
     %% create mirror copies to expand to antisymmetric [-2h,2h), [-2h,2h) domain
     % antisymmetric mirror image in y=0 plane
     % pos_mirror      = cat(2, pos_mirror, diag([1 -1 1]) * pos_mirror);
@@ -130,39 +128,68 @@ gpmodel.noiseVariance    = u_noise_var;
 gpmodel.accNoiseVariance = a_noise_var;
 
 %% save fitted model
-model_file = sprintf(model_pat, src_dir, src_dset);
+model_file      = sprintf(model_pat, src_dir, src_dset);
+fprintf('saving model to %s ... ', model_file);
+fs              = struct();
+fs.gpmodel      = gpmodel;
+fs.flow         = flow;
+fs.src_dir      = src_dir;
+fs.src_pat      = src_pat;
+fs.src_dset     = src_dset;
+fs.tstep_range = src_range;
+save(model_file, '-fromstruct', fs, '-v7.3');
+fprintf('done...\n');
 
-
+if isunix
+    return;
+end
 %% check mean flow
 % sample a set of grid points in the measurement domain
-x2pad               = [gpmodel.x2vec 4*flow.h];
-x3pad               = [gpmodel.x3vec 4*flow.h];
+x2pad               = [gpmodel.x2vec 2*flow.h];
+x3pad               = [gpmodel.x3vec 2*flow.h];
 [x2m,x3m]           = ndgrid(x2pad,x3pad);
 query               = [rand()*flow.h*2+0*x2m(:) x2m(:) x3m(:)]';
 U_mean              = gpmodel.meanFlow(query);
 U_mean              = permute(reshape(U_mean, [3 size(x2m)]), [2 3 1]);
+% interpolate reference
+U_ref               = zeros(size(query));
+for c = 1 : 3
+    U_ref(c,:)      = interpn(Vmean.y, Vmean.z, Vmean.U(:,:,c), query(2,:), query(3,:), 'linear');
+end
+U_ref               = permute(reshape(U_ref, [3 size(x2m)]), [2 3 1]);
+% diffrence
+U_diff              = U_ref - U_mean;
 
 % plot mean flow
 figure();
-ry = 1 : 1 : n_grid(2);
-rz = 1 : 1 : n_grid(3);
 clf;
-S = pcolor(x2pad/flow.h, x3pad/flow.h, U_mean(:,:,1)/flow.U_bulk, 'EdgeColor','none');
-set(S,'FaceColor','interp');
-hold on;
-scale = 1;
-quiver(x2m(ry,rz)/flow.h, x3m(ry,rz)/flow.h, U_mean(ry,rz,2), U_mean(ry,rz,3), scale, 'k');
 
-axis equal tight xy;
-%clim([-1.2 1.2]);
-cb=colorbar;
-title(cb,'$U/U_b$','interpreter','latex','fontsize',font_size)
-set(cb,'TickLabelInterpreter','latex')
-colormap(brewermap(64,'RdBu'));
-xlim([0 4]);
-ylim([0 4]);
-xlabel('$y/h$','interpreter','latex','fontsize',font_size);
-ylabel('$z/h$','interpreter','latex','fontsize',font_size);
+layout  = tiledlayout(1,3,'Padding','Compact','TileSpacing','Compact');
+ry      = 1 : 2 : n_grid(2);
+rz      = 1 : 2 : n_grid(3);
+scale   = 10;
+U_plot  = {U_mean, U_ref, U_diff};
+titstr  = {'Estimated', 'Ground Truth', 'Difference'};
 
-set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+for p = 1 : 3
+    % plot estimated mean flow
+    nexttile;
+    S = pcolor(x2pad/flow.h, x3pad/flow.h, U_plot{p}(:,:,1)/flow.U_bulk, 'EdgeColor','none');
+    set(S,'FaceColor','interp');
+    hold on;
+    quiversc(x2m(ry,rz)/flow.h, x3m(ry,rz)/flow.h, U_plot{p}(ry,rz,2), U_plot{p}(ry,rz,3), scale, 'k');
 
+    axis equal tight xy;
+    clim([0 1.2]);
+    cb=colorbar;
+    title(cb,'$U/U_b$','interpreter','latex','fontsize',font_size)
+    set(cb,'TickLabelInterpreter','latex')
+    colormap(brewermap(64,'RdBu'));
+    xlim([0 2]);
+    ylim([0 2]);
+    xlabel('$y/h$','interpreter','latex','fontsize',font_size);
+    ylabel('$z/h$','interpreter','latex','fontsize',font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    title(titstr{p});
+end
+clim([-1 1]*0.1)

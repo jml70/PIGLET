@@ -4,6 +4,7 @@
 % based on previous reconstructions using Gaussian process regression
 
 addpath([pwd '/../../']);
+addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters
@@ -26,11 +27,12 @@ b_fit           = true;%false & ispc;
 b_save          = true;
 
 % range of data to process
-epoch           = 1;           % index of epoch, or -1 to use latest
+epoch           = 3;           % index of epoch, or -1 to use latest
 
 % fitting parameters
-b_update_mean   = false;     % iteratively update estimate of mean flow?
-b_isotropic_noise=false;    % use isotropic noise model?
+b_update_mean   = true;     % iteratively update estimate of mean flow?
+b_isotropic_noise=false;     % use isotropic noise model?
+b_symmetry      = false;      % apply symmetry in y and z plane?
 
 % debug plot options
 font_size       = 20;
@@ -126,8 +128,10 @@ disp(fs.tstep_range);
 %% fit new model
 if b_fit
     %% fit two point velocity correlation
+    % if b_symmetry is true, apply symmetry in y and z planes
     gpmodel.fit('IsotropicNoise', b_isotropic_noise, ...
-        'UpdateMean', b_update_mean);
+        'UpdateMean', b_update_mean, ...
+        'MirrorSymmetry', [false b_symmetry b_symmetry]);
     
     %% save to file
     % create model corresponding to the next epoch

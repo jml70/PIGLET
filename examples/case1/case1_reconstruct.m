@@ -11,21 +11,21 @@ if isunix
 else
     src_dir     = 'L:\DAChallenge\DA_CASE01_12092025\';
 end
-dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_200/CV10-SP/';
+dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/';
 input_pat       = '%s/%s/s%04d.mat';
-recon_pat       = '%s/%s/epoch%d/s%04d-PoE.mat';
-initial_pat     = '%s/%s/epoch%d/s%04d-PoE.mat';
+recon_pat       = '%s/%s/epoch%d/s%04d-newmean.mat';
+initial_pat     = '%s/%s/epoch%d/s%04d-nonlin.mat';
 model_pat       = '%s/%s/../epoch%d/MirrorGP128.mat';
 train_pat       = '%s/%s/../epoch%d/MirrorGP128-t00000.mat';
-tstep_range     = 2:5:49;
-epoch           = 0;    % epoch of model to use for reconstruction
+tstep_range     = 24;%2:5:49;
+epoch           = 4;    % epoch of model to use for reconstruction
 
 % boundary conditions
 b_apply_bc      = 1;    % apply no slip boundary condition?
 n_bc_skip       = 4;    % skip every nth vector in applying bc
 
 % reconstruction method
-algorithm       = 'PoE';    % algorithm for reconstruction: Exact, PoE or MAP
+algorithm       = 'MAP';    % algorithm for reconstruction: Exact, PoE or MAP
 
 % options for PoE and Exact GPR methods
 checkoutput     = false;    % check output exists before processing
@@ -36,8 +36,8 @@ ensemble_size   = 30;       % if empty, use model default
 % options for MAP method
 b_use_acceleration=0;       % use acceleration information?
 b_use_initial    = 0;       % use initial condition loaded from file
-n_p_max_kernel  = 50e3;   % maximum number of particles to for kernel with MAP/PoE method
-n_max_iter      = 300;      % maximum number of iterations for MLE
+n_p_max_kernel  = 50e3/4;   % maximum number of particles to for kernel with MAP/PoE method
+n_max_iter      = 2000;      % maximum number of iterations for MLE
 
 font_size       = 20;
 
@@ -75,6 +75,12 @@ fprintf('model size %d x %d x %d\n', gpmodel.n_x);
 % this accelerates calls to pagemtimes, which are 10x slower when
 % kernelFactor is real-valued
 gpmodel.kernelFactor = complex(gpmodel.kernelFactor);
+
+% override noise
+warning('manual override of noise');
+% obtained from rms residual of spline filtering
+gpmodel.noiseVariance       = [1.92e-7; 1.92e-7; 6.31e-7];
+gpmodel.accNoiseVariance    = [4.60e-3; 4.60e-3; 15.1e-3];
 
 % reset training data
 gpmodel.resetKernelTrainingData();
@@ -152,8 +158,7 @@ for tstep = tstep_range
         recon       = gpmodel.predict(xquery, pos, vel, acc, 'Exact', ...
             'EnsembleUncertainty', ensemble_uncertainty, ...
             'EnsembleTraining', ensemble_training, ...
-            'EnsembleSize', ensemble_size, ...
-            'Uncertainty', uncertainty);
+            'EnsembleSize', ensemble_size);
     elseif strcmpi(algorithm, 'PoE')
         % product of experts estimate
         recon      = gpmodel.predict(xquery, pos, vel, acc, 'PoE', ...
@@ -183,6 +188,7 @@ for tstep = tstep_range
         ds.pos0 = recon.pos0; % positions used for initial MAP estimate
     end
     ds.weights      = recon.ensemble.meanWeights;
+    ds.options      = recon.options;
 
     %% store in structure
     ds.ui_recon     = permute(reshape(recon.velocity   , [3   n_grid]), [2 3 4 1]);
@@ -209,7 +215,10 @@ for tstep = tstep_range
     ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
     ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
     % solve for acceleration on particles
+    % bug in DA challenge data means (u.grad u) is better predictor of
+    % acceleration measured on trajectory
     ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
+    ds.ac_recon     = gpmodel.convectiveAcceleration(ds.xp{1}, ds.weights);
     fprintf('   solving for pressure field...\n')
     ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
     ds.p_recon      = reshape(ds.p_recon, n_grid);
@@ -238,7 +247,7 @@ for tstep = tstep_range
 end
 
 %% save updated model with training data from all reconstructions
-if ensemble_training
+if ensemble_training && strcmpi(algorithm, 'MAP') == false
     train_file      = sprintf(train_pat, src_dir, dset, epoch);
     fs.gpmodel      = gpmodel;
     fs.src_range    = tstep_range;

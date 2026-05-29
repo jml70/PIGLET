@@ -7,14 +7,14 @@ addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters
-dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_001/CV10-SP/';
+dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/epoch4/';
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\';
-src_pat             = '%s/%s/s%04d-nonlin192.mat';
+src_pat             = '%s/%s/s%04d-newmean.mat';
 %src_pat             = '%s/%s/s%04d-linear.mat';
 tstep               = 24;
 
 font_size           = 28;
-fig_offset          = 30;
+fig_offset          = 20;
 b_plot_velocity     = 1;
 b_plot_pressure     = 1;
 b_plot_vorticity    = 1;
@@ -23,7 +23,6 @@ b_plot_weights      = 0;
 
 %% load reconstruction
 src_file            = sprintf(src_pat, src_dir, dset, tstep);
-src_file='L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\DA_CASE01_TR_12092025_NONLIN\PIGLET-NONLIN_DA_CASE01_TR_ppp_0_200_PartFile_0024.mat';
 fprintf('------------------------------------------------------------------\n');
 fprintf('loading reconstruction from %s\n', src_file);
 ds                  = load(src_file);
@@ -78,10 +77,19 @@ x1vec       = ds.x1vec;
 x2vec       = ds.x2vec;
 x3vec       = ds.x3vec;
 up_interp   = zeros(size(xp_cv));
+u_dudx_interp=zeros(size(ds.xp{1}));
+Ub11113     = zeros(1,1,1,1,3);
+Ub11113(1)  = flow.U_bulk;
+u_dudx      = sum(reshape(ds.ui_recon, [n_grid 1 3]) .* ds.vgt, 5);
+%u_dudx      = sum(Ub11113 .* ds.vgt, 5);
 for c=1:3
     up_interp(c,:) = interpn(ds.x1vec, ds.x2vec, ds.x3vec, ...
         ds.ui_recon(:,:,:,c), ...
         xp_cv(1,:), xp_cv(2,:), xp_cv(3,:), 'spline');
+
+    u_dudx_interp(c,:) = interpn(ds.x1vec, ds.x2vec, ds.x3vec, ...
+        u_dudx(:,:,:,c), ...
+        ds.xp{1}(1,:), ds.xp{1}(2,:), ds.xp{1}(3,:), 'spline');
 end
 ui_error    = up_interp - up_cv;
 ui_error_rms= sqrt(mean(ui_error.^2, 2));
@@ -93,6 +101,35 @@ fprintf('         : %6.4f %6.4f %6.4f = %6.4f U_bulk\n', ui_error_rms/flow.U_bul
 
 fprintf('RMS divergence: %g\n', rms_divergence);
 fprintf('enstrophy:      %g\n', mean(ds.enstrophy,'all'));
+
+%% acceleration statistics
+a_corrected = 0.5 * ds.ap_recon + 0.5 * u_dudx_interp;
+a_meas_rms  = rms(ds.ap{1}, 2);
+a_recon_rms = rms(ds.ap_recon,2);
+a_plus      = flow.u_tau^3/flow.nu;
+R_a_ap      = zeros(3,3);
+R_a_ududx   = zeros(3,3);
+for i = 1 : 3
+    for j = 1 : 3
+        R   = corrcoef(ds.ap{1}(i,:), ds.ap_recon(j,:));
+        R_a_ap(i,j) = R(1,2);
+        R   = corrcoef(ds.ap{1}(i,:), u_dudx_interp(j,:));
+        R_a_ududx(i,j) = R(1,2);
+    end
+end
+
+fprintf('RMS acceleration: %6.3f %6.3f %6.3f m/s^2\n', a_meas_rms);
+fprintf('                  %6.3f %6.3f %6.3f + units\n', a_meas_rms/a_plus);
+fprintf('RMS model accn:   %6.3f %6.3f %6.3f m/s^2\n', a_recon_rms);
+fprintf('                  %6.3f %6.3f %6.3f + units\n', a_recon_rms/a_plus);
+fprintf('RMS accn noise:   %6.3f %6.3f %6.3f m/s^2\n', sqrt(ds.a_noise_var));
+fprintf('                  %6.3f %6.3f %6.3f + units\n', sqrt(ds.a_noise_var)/a_plus);
+
+fprintf('correlation between measured acceleration and model acceleration:\n')
+disp(R_a_ap);
+fprintf('correlation between measured acceleration and convective acceleration:\n')
+disp(R_a_ududx);
+
 
 %% extract autocorrelation of accn field
 a_prime     = ds.a_recon - mean(ds.a_recon, [1 2 3]);
@@ -281,6 +318,9 @@ if b_plot_acceleration
     %plot(ds.xp{1}(2,rng)/flow.h, ds.xp{1}(3,rng)/flow.h, 'r.');
     quiversc(ds.xp{1}(2,rng)/flow.h, ds.xp{1}(3,rng)/flow.h, ...
              ds.ap{1}(2,rng), ds.ap{1}(3,rng), scale, 'g-');
+
+    quiversc(ds.xp{1}(2,rng)/flow.h, ds.xp{1}(3,rng)/flow.h, ...
+             u_dudx_interp(2,rng), u_dudx_interp(3,rng), scale, 'k-');
     
     axis equal tight xy;
     cb=colorbar;
@@ -345,28 +385,32 @@ end
 
 %% compare acceleration
 if b_plot_acceleration
-    figure(fig_offset+7);
-    clf;
     np          = ds.np;
     xp_meas     = ds.xp{1}(:,1:np);
     ap_meas     = ds.ap{1}(:,1:np);
     ap_recon    = ds.ap_recon(:,1:np);
-    %ap_recon    = gpmodel.acceleration(xp_meas, ds.weights);
     
-    fprintf('RMS acceleration:    %.4f %.4f %.4f\n', rms(ds.ap_recon(:,1:ds.np),2));
-    fprintf('RMS crossvalidation: %.4f %.4f %.4f\n', rms(ds.ap{1},2));
+    % fit a linear model of the form
+    % fm(x,y) = p00 + p10*x + p01*y
+    fm          = fit([ap_recon(:) u_dudx_interp(:)], ap_meas(:), 'poly11');
 
-    Raa         = zeros(3,3);
-    for i = 1 : 3
-        for j = 1 : 3
-            R   = (corrcoef(ap_meas(i,:),ap_recon(j,:)));
-            Raa(i,j)=R(1,2);
-        end
+    figure(fig_offset+7);
+    clf;
+    for c = 1 : 3
+        legstr = sprintf('$a_%d$', c);
+        plot3(ap_recon(c,1:np)', u_dudx_interp(c,:)', ap_meas(c,1:np)', '.', 'DisplayName', legstr);
+        hold on;
     end
-
-    fprintf('Correlation between model and measurement:\n')
-    disp(Raa)
-    plot(ap_meas(:,1:np)', ap_recon(:,1:np)', '.');
+    a_range = 1*[-1 -1 +1 +1]';
+    ac_range= 5*[-1 +1 +1 -1]';
+    legstr = sprintf('%0.3f(-\\nabla p + \\nu\\nabla^2 u) + %0.3f (u\\cdot\\nabla)u + %0.3f', fm.p10, fm.p01, fm.p00);
+    patch(a_range, ac_range, fm(a_range,ac_range), [0;0;0;0], 'DisplayName', legstr)
+    axis equal tight xy;
+    view(3);
+    xlabel('$-\nabla p + \nu\nabla^2 u$', 'Interpreter', 'latex', 'fontsize', font_size);
+    ylabel('$u \cdot \nabla u$', 'Interpreter', 'latex', 'fontsize', font_size);
+    zlabel('$a$', 'Interpreter', 'latex', 'fontsize', font_size);
+    set(legend,'interpreter','latex','fontsize',font_size);
 end
 
 %% display reconstruction in 3D

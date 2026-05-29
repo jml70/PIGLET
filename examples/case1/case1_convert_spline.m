@@ -6,8 +6,8 @@ makepath;
 
 %% input
 mean_file   = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
-src_dir     = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\DA_CASE01_TR_ppp_0_001';
-src_pat     = '%s/DA_CASE01_TR_ppp_0_001_PartFile_%04d.dat';
+src_dir     = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\DA_CASE01_TR_ppp_0_200';
+src_pat     = '%s/DA_CASE01_TR_ppp_0_200_PartFile_%04d.dat';
 dst_pat     = '%s/CV10-SP/s%04d.mat';
 delta_t     = 5.916e-3;% time step for two pulse and TR cases
 tstep_range = 0 : 49;
@@ -233,5 +233,5 @@ for it = 1 : n_tstep
         mkdir(dst_dir);
     end
     fprintf('   saving to %s\n', dst_file);
-    save(dst_file, '-struct', 'fs', '-v7.3');
+    %save(dst_file, '-struct', 'fs', '-v7.3');
 end
