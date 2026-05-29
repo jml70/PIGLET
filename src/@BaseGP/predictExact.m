@@ -164,7 +164,7 @@ function out = predictExact(obj, query, pos, vel, acc, options)
             new_options = options;
             new_options.Robust = false; % avoid infinite loop of robust regression
             new_options  = namedargs2cell(new_options);
-            out         = obj.predict(query, pos, vel, acc, ...
+            out         = obj.predictExact(query, pos, vel, acc, ...
                 new_options{:});
             out.outlier  = b_outlier;
             return
