@@ -13,10 +13,10 @@ z_score_max         = 10;
 
 src_dir             = 'L:\turtle\p512_decay\';
 simname             = 'p512';
-dset                = 'bigbox2x';
+%dset                = 'bigbox32x';
 noiselevel          = 'noise1';
-recon_pat           = '%s/%s/t%06d/%s/s%04d-linear128-3000.mat';
-recon_stat_pat      = '%s/%s/%s/linear128_3000_statistics.mat';
+recon_pat           = '%s/%s/t%06d/%s/s%04d-exact128.mat';
+recon_stat_pat      = '%s/%s/%s/exact128_statistics.mat';
 t_range             = 16416;
 subdomain_range     = 1:64;
 
@@ -87,6 +87,9 @@ ap_error_mean   = zeros(3,1);                       % mean acceleration error on
 ap_error_ms     = zeros(3,1);                       % mean square acceleration error on tracers
 ap_ms           = zeros(3,1);                       % mean square acceleration measurement 
 ap_ms_ref       = zeros(3,1);                       % mean square acceleration ground truth
+p_ref_ms        = 0;                                % mean square pressure fluctuation of reference
+p_recon_ms      = 0;                                % mean square pressure fluctuation of reconstruction
+p_error_ms      = 0;                                % mean square pressure error
 % vorticity
 Wi_recon        = zeros([n_grid(1) 3]);             % mean vorticity profile, reconstruction
 Wi_ref          = zeros([n_grid(1) 3]);             % mean vorticity profile, reference
@@ -94,16 +97,11 @@ wiwj_recon      = zeros([n_grid(1),3,3]);           % vorticity variance, recons
 wiwj_ref        = zeros([n_grid(1),3,3]);           % vorticity variance, reference
 wiwj_recon_ref  = zeros([n_grid(1),3,3]);           % covariance between reference and reconstruction
 wiwj_error      = zeros([n_grid(1),3,3]);           % vorticity error covariance
-% PSD is evaluated along x2 axis, at different heights x1
-PSD_recon       = zeros([n_grid(1:2),3]);
-PSD_ref         = zeros([n_grid(1:2),3]);
-PSD_recon_ref   = zeros([n_grid(1:2),3]);
-PSD_error       = zeros([n_grid(1:2),3]);
-% 2D PSD is evaluated along x2 and x3 axis, at different heights x1
-PSD2_recon      = zeros([n_grid,3]);
-PSD2_ref        = zeros([n_grid,3]);
-PSD2_recon_ref  = zeros([n_grid,3]);
-PSD2_error      = zeros([n_grid,3]);
+% PSD is evaluated along x1 axis, averaged over x2 and x3
+PSD_recon       = zeros([n_grid(1),3]);
+PSD_ref         = zeros([n_grid(1),3]);
+PSD_recon_ref   = zeros([n_grid(1),3]);
+PSD_error       = zeros([n_grid(1),3]);
 % wavenumber for PSD
 k2_PSD          = [0:floor(n_grid(2)/2), floor(-n_grid(2)/2+1):-1] / n_grid(2) * 2*pi/dx2;
 k3_PSD          = [0:floor(n_grid(3)/2), floor(-n_grid(3)/2+1):-1] / n_grid(3) * 2*pi/dx3;
@@ -148,15 +146,26 @@ for it = 1 : n_timestep
         ap_recon    = ds.ap_recon; % acceleration sampled on tracers
         ui_recon    = ds.ui_recon;
         ui_ref      = ds.ui_ref;
+        p_recon     = ds.p_recon*1e-3;% correct for density  
         if isfield(ds, 'ui_uncertainty')
             ui_uncertainty=ds.ui_uncertainty;
         else
             ui_uncertainty=nan*ui_recon;
         end
+        if isfield(ds, 'p_ref')
+            p_ref   = ds.p_ref;
+        else
+            p_ref   = nan(size(ui_recon(:,:,:,1)));
+        end
         if any(isnan(ui_uncertainty(:)))
             warning('uncertainty is missing');
         end
-        
+        if any(isnan(p_ref(:)))
+            warning('pressure reference is missing');
+        end
+        % pressure is relative to centre
+        p_recon = p_recon - p_recon(64,64,64);
+        p_ref   = p_ref   - p_ref(64,64,64);
 
         %% interpolate reconstruction if necessary
         if ~isequal(ds.x1vec,ds.x1ref) || ~isequal(ds.x2vec,ds.x2ref) || ~isequal(ds.x3vec,ds.x3ref)
@@ -187,18 +196,25 @@ for it = 1 : n_timestep
         up_noise        = up - up_ref;
         ap_noise        = ap - ap_ref;
         % error in output
+        p_error         = p_recon  - p_ref; 
         up_error        = up_recon - up_ref;   % compared to reference
         ap_error        = ap_recon - ap_ref; % compared to reconstruction
         ui_error        = ui_recon - ui_ref;
         wi_error        = wi_recon - wi_ref;
         vgt_error       = vgt_recon - vgt_ref;
-        % statistics of error terms
+        
+        % velocity and acceleration sampled on tracers
         up_noise_ms     = up_noise_ms   + sum(up_noise.^2,2);
         ap_noise_ms     = ap_noise_ms   + sum(ap_noise.^2,2);
         up_error_mean   = up_error_mean + sum(up_error,2);
         up_error_ms     = up_error_ms   + sum(up_error.^2,2);
         ap_error_mean   = ap_error_mean + sum(ap_error,2);
         ap_error_ms     = ap_error_ms   + sum(ap_error.^2,2);
+        % statistics of pressure and its error
+        p_error_ms      = p_error_ms    + p_error.^2 / n_samples;
+        p_ref_ms        = p_ref_ms      + p_ref.^2 / n_samples;
+        p_recon_ms      = p_recon_ms    + p_recon.^2 / n_samples;
+        % statistics of velocity reconstruction error
         vgt_error_mean  = vgt_error_mean+ vgt_error/n_samples;
         ui_error_mean   = ui_error_mean + ui_error/n_samples;
         ui_error_ms     = ui_error_ms   + ui_error.^2/n_samples;
@@ -233,14 +249,14 @@ for it = 1 : n_timestep
 
         %% power spectral density
         sz              = size(ui_ref);
-        window          = windowfun(sz(2));
-        uhat_ref        = fft(ui_ref   .* window(:)', [], 2);
-        uhat_recon      = fft(ui_recon .* window(:)', [], 2);
+        window          = windowfun(sz(1));
+        uhat_ref        = fft(ui_ref   .* window(:), [], 1);
+        uhat_recon      = fft(ui_recon .* window(:), [], 1);
         uhat_error      = uhat_recon - uhat_ref;
-        PSD_ref         = PSD_ref       + squeeze(mean(uhat_ref   .* conj(uhat_ref  ),3)) / n_samples;
-        PSD_recon       = PSD_recon     + squeeze(mean(uhat_recon .* conj(uhat_recon),3)) / n_samples;
-        PSD_recon_ref   = PSD_recon_ref + squeeze(mean(uhat_ref   .* conj(uhat_recon),3)) / n_samples;
-        PSD_error       = PSD_error     + squeeze(mean(uhat_error .* conj(uhat_error),3)) / n_samples;
+        PSD_ref         = PSD_ref       + squeeze(mean(uhat_ref   .* conj(uhat_ref  ),[2 3])) / n_samples;
+        PSD_recon       = PSD_recon     + squeeze(mean(uhat_recon .* conj(uhat_recon),[2 3])) / n_samples;
+        PSD_recon_ref   = PSD_recon_ref + squeeze(mean(uhat_ref   .* conj(uhat_recon),[2 3])) / n_samples;
+        PSD_error       = PSD_error     + squeeze(mean(uhat_error .* conj(uhat_error),[2 3])) / n_samples;
     end
 end
 
@@ -340,6 +356,7 @@ save(stat_file, ...
     'up_noise_ms', 'ap_noise_ms', ...
     'ap_error_ms', 'ap_error_mean', 'ap_ms', 'ap_ms_ref', ...
     'up_error_ms', 'up_error_mean', ...
+    'p_ref_ms', 'p_recon_ms', 'p_error_ms', ...
     'ui_error_ms', 'ui_error_mean', 'ui_mse_vav', 'ui_rmse_vav', 'ui_mse_profile', 'ui_rmse_profile', ...
     'wi_error_ms', 'wi_error_mean', 'wi_mse_vav', 'wi_rmse_vav', 'wi_mse_profile', 'wi_rmse_profile', ...
     'vgt_error_ms', 'vgt_error_mean', 'vgt_mse_profile', 'vgt_rmse_profile', ...

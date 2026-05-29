@@ -9,12 +9,12 @@ makepath;
 
 %% input parameters
 src_dir             = 'L:\turtle\p512_decay';
-src_pat             = '%s/bigbox%dx/t%06d/noise1/s%04d-exact128.mat';
+src_pat             = '%s/bigbox%dx/t%06d/noise1/s%04d-linear128-2000.mat';
 %src_pat             = '%s/downsample%dx/t%06d/noise1/s%04d-homo192.mat';
 %src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
 %src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
 
-downsample          = 32;
+downsample          = 2;
 timestep            = 16416;
 sampleid            = 1;
 
@@ -27,6 +27,10 @@ src_file            = sprintf(src_pat, src_dir, downsample, timestep, sampleid);
 fprintf('------------------------------------------------------------------\n');
 fprintf('loading reconstruction from %s\n', src_file);
 ds                  = load(src_file);
+ds.p_recon          = 1e-3*ds.p_recon;% fix pressure
+% set datum for pressure
+ds.p_recon          = ds.p_recon - mean(ds.p_recon,'all');%ds.p_recon(64,64,64);
+ds.p_ref            = ds.p_ref   - mean(ds.p_ref,'all');%ds.p_ref(64,64,64);
 
 %% load grid
 % details of the grid for reference velocity field
@@ -61,6 +65,7 @@ ui_ref              = zeros([n_grid 3]);
 for component = 1 : 3
     ui_ref(:,:,:,component) = interpn(x1ref, x2ref, x3ref, ds.ui_ref(:,:,:,component), x1m, x2m, x3m, 'spline');
 end
+
 %% load metadata about the flow
 flow                = ds.flow;
 flow.u_prime        = sqrt(2/3*flow.moments.tke(end));
@@ -68,6 +73,11 @@ flow.tau_eta        = flow.moments.enstrophy(end).^-0.5;
 flow.eta            = sqrt(flow.parameters.nu*flow.tau_eta);
 
 %% calculate statistics of error
+% pressure error
+p_error             = ds.p_recon - ds.p_ref;
+p_error_ms          = mean(p_error.^2,'all');
+p_ref_ms            = mean(ds.p_ref.^2,'all');
+% velocity error
 ui_error            = ui_recon-ui_ref;
 ui_mse_profile      = squeeze(mean(ui_error.^2,[2 3]));
 ui_uncertainty_profile=squeeze(mean(ui_uncertainty,[2 3]));
@@ -94,6 +104,7 @@ Q_recon             = -1/2 * ndtrace(pagemtimes(A_recon,A_recon));
 Q_error             = Q_recon - Q_ref;
 Q_error_rms         = rms(Q_error(:));
 Q_ref_rms           = rms(Q_ref(:));
+Q_error_mean        = mean(Q_error,'all');
 
 % acceleration
 ap_error            = ds.ap{1} - ds.ap_recon;
@@ -117,10 +128,14 @@ fprintf('                         dvdx %6.4f dvdy %6.4f dvdz %6.4f tau_eta\n', v
 fprintf('                         dwdx %6.4f dwdy %6.4f dwdz %6.4f tau_eta\n', vgt_error_rms(3,:)*flow.tau_eta)
 fprintf('                         %6.4f/tau_eta total\n', sqrt(mean(vgt_error_rms.^2,'all'))*flow.tau_eta);
 fprintf('Q field error:           %6.4f/tau_eta^2\n', Q_error_rms*flow.tau_eta^2);
+fprintf('Q mean error:            %6.4f/tau_eta^2\n', Q_error_mean*flow.tau_eta^2);
 fprintf('Q rms                    %6.4f/tau_eta^2\n', Q_ref_rms*flow.tau_eta^2);
+fprintf('p rms error              %6.4f u''^2\n', sqrt(p_error_ms) / (0.5*flow.u_prime^2));
+fprintf('p rms fluctuation        %6.4f u''^2\n', sqrt(p_ref_ms) / (0.5*flow.u_prime^2));
+
 
 %% display slice in 2D
-idx     = 5;
+idx     = 1;
 ui_recon= ds.ui_recon;%ds.ui_ensemble(:,:,:,:,idx);
 
 figure(fig_offset+2);
@@ -129,10 +144,11 @@ c       = 2;
 ix3     = 64;%find(x3vec==0);
 scale   = 4;
 eta_ref = ds.flow.eta;
-%bg      = sqrt(sum(ui_error(:,:,ix3,:).^2,4))/ds.flow.u_prime;
-bg      = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ds.flow.u_prime;
+bg      = sqrt(sum(ui_error(:,:,ix3,:).^2,4))/ds.flow.u_prime;
+%bg      = sqrt(sum(ui_uncertainty(:,:,ix3,:),4))/ds.flow.u_prime;
 xp_sel  = ds.xp{1};
 up_sel  = ds.up{1};
+ap_sel  = ds.ap{1};
 
 % background
 h = pcolor(x2vec/eta_ref, x1vec/eta_ref, bg);
@@ -142,14 +158,14 @@ hold on;
 rx=1:4:length(x1vec);
 ry=1:4:length(x2vec);
 % reference vectors
-%quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'color', [1 0 0]);
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'color', [1 0 0]);
 % reconstructed
-cmap=brewermap(5,'Greys');
+cmap=0*brewermap(5,'Greys');
 quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'color', cmap(idx,:));
 % data points
 dx3=mean(diff(x3vec));
 r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;
-plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko', 'markerfacecolor', 'k', 'markersize', 8);
+plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko', 'markerfacecolor', 'k', 'markersize', 4);
 %quiversc(xp_sel(2,:), xp_sel(1,:), up_sel(2,:), up_sel(1,:), scale, 'r');
 
 axis equal tight xy;
@@ -157,12 +173,12 @@ cb=colorbar;
 %cmap=flip(brewermap(64,'RdBu'));
 %caxis([-1 1]*0.3);
 cmap=brewermap(64,'PuBu');
-caxis([0 .7]);
+caxis([0 .2]);
 colormap(cmap);
 xlim(x2vec([1 end])/eta_ref);
 ylim(x1vec([1 end])/eta_ref);
-%title(cb,'$|\Delta u|/u''$', 'interpreter', 'latex', 'fontsize', font_size);
-title(cb,'$\sigma_u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+title(cb,'$|\Delta u|/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+%title(cb,'$\sigma_u/u''$', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 set(gca,'xtick',0:20:220,'ytick',0:20:220);
 ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
@@ -171,7 +187,52 @@ xlabel('$x_1/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 title(titstr, 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 
-return;
+%% pressure field
+figure(fig_offset+3);
+clf;
+bg_ary       = {ds.p_recon, ds.p_ref - ds.p_recon};
+cbtitle      = {'$p$', '$\Delta p$'};
+for tile = 1 : 2
+    nexttile;
+    bg           = bg_ary{tile}(:,:,ix3);
+    scale        = 1;
+    
+    % background
+    h = pcolor(x2vec/eta_ref, x1vec/eta_ref, bg);
+    set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+    hold on;
+    % data points
+    dx3=mean(diff(x3vec));
+    r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;
+    plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko',...
+        'markerfacecolor', 'k', 'markersize', 4);
+    % reference acceleration
+    quiversc(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, ...
+        ds.ap_ref{2}(2,r), ds.ap_ref{2}(1,r), scale, 'b');
+    % reconstructed
+    quiversc(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, ...
+        ds.ap_recon(2,r), ds.ap_recon(1,r), scale, 'k');
+    % measured acceleration
+    % quiversc(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, ...
+    %     ds.ap{1}(2,r), ds.ap{1}(1,r), scale, 'r');
+    
+    cmap=brewermap(64,'RdBu');
+    clim([-1 1]);
+    colormap(cmap);
+    axis equal;
+    xlim(x2vec([1 end])/eta_ref);
+    ylim(x1vec([1 end])/eta_ref);
+    cb=colorbar;
+    
+    title(cb,cbtitle{tile}, 'interpreter', 'latex', 'fontsize', font_size);
+    set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(gca,'xtick',0:20:220,'ytick',0:20:220);
+    ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+    xlabel('$x_1/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+    [~,titstr]=fileparts(src_file);
+    title(titstr, 'interpreter', 'latex', 'fontsize', font_size);
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+end
 
 %% z-score histogram
 n_z_bins= 100;
@@ -197,19 +258,19 @@ return;
 figure(fig_offset+1);
 clf;
 % select which field to plot
-ui_plot     = ui_recon; 
+ui_plot     = Q_recon*flow.tau_eta^2; 
 
 % options for velocity field visualisation
 scale       = 2; % scale factor for vectors
 rng         = 1:n_p_recon; % subset of particles to plot
 showvec     = false; % show vector field
-showpart    = true; % show particle cloud 
+showpart    = false; % show particle cloud 
 showpartvec = true;% show particle vectors
 showslice   = true; % show slice through velocity field
 component   = 1;    % velocity component to show on slices
-r1slice     = 1;floor(n_grid(1)/2);
-r2slice     = 1;floor(n_grid(2)/2);
-r3slice     = 1;floor(n_grid(3)/2);
+r1slice     = [1 64];floor(n_grid(1)/2);
+r2slice     = [1 64];floor(n_grid(2)/2);
+r3slice     = [1 64];floor(n_grid(3)/2);
 
 xp_hat      = xp/flow.eta;
 x1m_hat     = x1m/flow.eta;
@@ -265,7 +326,7 @@ ylabel('$x/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 zlabel('$z/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 set(gcf,'color','w');
-
+colormap(brewermap(64,'RdBu'))
 camlight headlight;
 lighting gouraud;
 axis tight;
@@ -293,3 +354,54 @@ ylabel('RMS error $\langle\Delta u^2\rangle^{1/2}$','interpreter','latex','fonts
 xlim(x1vec([1 end])/flow.eta);
 pbaspect([4/3 1 1]);
 ylim([0 1].*ylim);
+
+%% extrapolate
+fprintf('extrapolating velocity field...\n')
+[x1e,x2e,x3e] = ndgrid(gpmodel.x1vec, gpmodel.x2vec, gpmodel.x3vec);
+x_extrap = [x1e(:) x2e(:) x3e(:)]';
+u_extrap = gpmodel.designMatrixProduct(ds.weights, x_extrap);
+u_extrap = reshape(u_extrap', [gpmodel.n_x 3]);
+
+%% display slice in 2D
+figure(fig_offset+4);
+clf;
+c       = 2;
+ix3     = 32;%find(x3vec==0);
+scale   = 5;
+eta_ref = ds.flow.eta;
+bg      = u_extrap(:,:,ix3,3) / ds.flow.u_prime;
+xp_sel  = ds.xp{1};
+up_sel  = ds.up{1};
+ap_sel  = ds.ap{1};
+
+% background
+h = pcolor(gpmodel.x2vec/eta_ref, gpmodel.x1vec/eta_ref, bg);
+set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+hold on;
+% reconstructed vectors
+rx=1:4:length(gpmodel.x1vec);
+ry=1:4:length(gpmodel.x2vec);
+quiversc(x2e(rx,ry,ix3)/eta_ref, x1e(rx,ry,ix3)/eta_ref, ...
+    u_extrap(rx,ry,ix3,2), u_extrap(rx,ry,ix3,1), scale, 'color', 'k');
+% data points
+dx3=mean(diff(x3vec));
+r=abs(xp_sel(3,:) - x3vec(ix3)) < dx3;
+plot(xp_sel(2,r)/eta_ref, xp_sel(1,r)/eta_ref, 'ko', 'markerfacecolor', 'k', 'markersize', 3);
+% domain
+plot(ds.domain_lim([1 2 2 1 1],2)/eta_ref, ds.domain_lim([1 1 2 2 1],1)/eta_ref, 'k-', 'LineWidth', 2);
+
+axis equal tight xy;
+cb=colorbar;
+cmap=flip(brewermap(64,'RdBu'));
+clim([-1 1]*2);
+colormap(cmap);
+xlim(gpmodel.x2vec([1 end])/eta_ref);
+ylim(gpmodel.x1vec([1 end])/eta_ref);
+title(cb,'$u_3/u''$', 'interpreter', 'latex', 'fontsize', font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+set(gca,'xtick',0:40:440,'ytick',0:40:440);
+ylabel('$x_2/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x_1/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
+[~,titstr]=fileparts(src_file);
+title(titstr, 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);

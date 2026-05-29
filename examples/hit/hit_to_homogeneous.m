@@ -9,8 +9,8 @@ makepath;
 sim_dir             = 'L:\turtle\p512_decay\';
 sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
-hit_model_pat       = '%s/bigbox2x/noise1/IsotropicGP.mat';
-hom_model_pat       = '%s/bigbox2x/noise1/HomogeneousGP96.mat';
+hit_model_pat       = '%s/bigbox8x/noise1/IsotropicGP.mat';
+hom_model_pat       = '%s/bigbox8x/noise1/HomogeneousGP128_3x3.mat';
 font_size           = 24;
 truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
 
@@ -34,7 +34,7 @@ fprintf('done\n');
 
 %% create homogeneous GP model
 % increase resolution to account for periodicity of the homogeneous GP model
-n_grid              = 1.5/2 * hit.n_x; 
+n_grid              = hit.n_x; 
 % spacing between grid elements
 dx                  = 2 * hit.domainSize ./ (hit.n_x-1);
 domainSize          = n_grid .* dx;
@@ -58,7 +58,8 @@ R_hit               = hit.covarianceTensor(rvec, [0;0;0]); % 3,1,3,n1
 R_hit               = permute(R_hit, [2 1 3 4]); % n1,3,3
 
 %% compute energy spectral density
-delta_k             = hom.k1vec(2); % spectral resolution
+k1vec               = hom.k1vec;
+delta_k             = diff(k1vec(1:2)); % spectral resolution
 E11_hom             = abs(fft(R_hom(:,1,1))) / delta_k / n_grid(1);
 kappa               = hom.k1vec(hom.k1vec > 0);
 kfine               = logspace(log10(hom.k1vec(2)), log10(max(hom.k1vec)), 1000);
@@ -71,7 +72,7 @@ E11_tke             = 3/2 * sum(E11_hom * delta_k);
 hom_tke             = 1/2 * trace(hom.R00);
 
 %% check incompressibility
-u_weights           = randn(2*prod(hom.n_x), 1);
+u_weights           = randn(3*prod(hom.n_x), 1);
 u_weights           = hom.toTensorWeights(u_weights, 'Normalised', true);
 u_phys              = ifft(ifft(ifft(u_weights,[],5),[],4),[],3);
 u_phys              = permute(u_phys,[3 4 5 1 2]);

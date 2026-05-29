@@ -16,13 +16,13 @@ else
 end
 input_pat       = '%s/bigbox%dx/t%06d/s%04d-%s.mat';
 correl_pat      = '%s/bigbox%dx/%s/HomogeneousGP128.mat';
-initial_pat     = '%s/bigbox%dx/t%06d/%s/s%04d-linear128-1000.mat';
-recon_pat       = '%s/bigbox%dx/t%06d/%s/s%04d-exact128.mat';
+initial_pat     = '%s/bigbox%dx/t%06d/%s/s%04d-linear0ic-%d.mat';
+recon_pat       = '%s/bigbox%dx/t%06d/%s/s%04d-linear0ic-%d.mat';
 % What data to process
 noiselevel      = 'noise1';
 n_downsample    = 32;       % factor by which to downsample particles
 t_range         = 16416;    % timesteps to perform reconstructions for
-sample_range    = 1:64;
+sample_range    = 1;%1:64;
 
 if ispc
     n_threads_per_process = 20;       % number of threads/process for parfor
@@ -34,7 +34,7 @@ end
 b_use_acceleration=0;       % use acceleration information?
 checkoutput     = false;    % check output exists before processing
 uncertainty     = false;    % evaluate GPR uncertainty
-algorithm       = 'Exact';    %  Exact, MAP, PoE, Kalman
+algorithm       = 'MAP';    %  Exact, MAP, PoE, Kalman
 font_size       = 20;       % font size for plots
 
 % PoE specific options
@@ -50,8 +50,8 @@ ensemble_weights= false;    % save weights from ensemble?
 
 % MAP algorithm specific options
 b_use_initial_condition=1;  % load initial condition from previous calculation?
-n_p_first_guess = 5000;      % maximum number of particles to use in initial guess
-n_max_iter      = 1000;       % maximum number of iterations for MAP estimate
+n_p_first_guess = 1;      % maximum number of particles to use in initial guess
+%n_max_iter      = 1000;       % maximum number of iterations for MAP estimate
 lbfgs_modes     = 5;        % number of vectors to use with lbfgs
 
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
@@ -79,7 +79,7 @@ pool            = gcp('nocreate');
 if isempty(pool) 
     n_cores     = feature('numcores');
     n_workers   = floor(n_cores / n_threads_per_process);
-    pool        = parpool('Processes', n_workers);
+    %pool        = parpool('Processes', n_workers);
     maxNumCompThreads(n_threads_per_process);
 end
 setenv('OMP_NUM_THREADS', num2str(maxNumCompThreads));
@@ -110,7 +110,7 @@ for tstep = t_range
     for s = sample_range(:)'
         maxNumCompThreads(n_threads_per_process);
         %% check output
-        recon_file      = sprintf(recon_pat, src_dir, n_downsample, t_range, noiselevel, s);
+        recon_file      = sprintf(recon_pat, src_dir, n_downsample, t_range, noiselevel, s, iter0+n_max_iter);
         if checkoutput && exist(recon_file, 'file') ~= 0
             warning('output %s already exists, skipping', recon_file);
             continue;
@@ -152,7 +152,7 @@ for tstep = t_range
             %% optionally, load initial condition
             weights0 = [];
             if b_use_initial_condition
-                icfile   = sprintf(initial_pat, src_dir, n_downsample, tstep, noiselevel, s);
+                icfile   = sprintf(initial_pat, src_dir, n_downsample, tstep, noiselevel, s, iter0);
                 fprintf('loading initial condition from %s\n', icfile);
                 try
                     ic       = load(icfile);
@@ -211,7 +211,7 @@ for tstep = t_range
         ds.p_recon      = reshape(ds.p_recon, n_grid);
 
         % get rid of weights
-        if ~trcmpi(algorithm, 'MAP') == false
+        if strcmpi(algorithm, 'MAP') == false
             ds          = rmfield(ds, 'weights');
         end
         

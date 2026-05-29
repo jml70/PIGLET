@@ -1,4 +1,6 @@
 addpath([pwd '/../../'])
+addpath([pwd '/../../../misc'])
+
 makepath;
 
 %% input parameters
@@ -7,9 +9,10 @@ cmap                    = brewermap(6, 'Dark2');
 
 src_dir                 = 'L:\turtle\p512_decay\';
 dset_list               = ...
-    {'bigbox32x/noise1', '$\ell_p = 13.6\eta$ full', 'o-', cmap(1,:), 40;
-     'bigbox8x/noise1', '$\ell_p = 8.6\eta$ full', 'o-', cmap(2,:), 40;
-     'bigbox2x/noise1', '$\ell_p = 5.4\eta$ full', 'o-', cmap(3,:), 40};
+    {'bigbox32x/noise1', '$\ell_p = 13.6\eta$ nonlinear', 's-', cmap(1,:), 40;
+     'bigbox8x/noise1', '$\ell_p = 8.6\eta$ nonlinear', 's-', cmap(2,:), 40;
+     'bigbox2x/noise1', '$\ell_p = 5.4\eta$ nonlinear', 's-', cmap(3,:), 40;
+     'downsample32x/noise1', '$\ell_p = 13.6\eta$ full', 'o-', cmap(1,:), 50;};
 dset                    = dset_list{dset_id,1};
 dset_name               = dset_list{dset_id,2};
 marker                  = dset_list{dset_id,3};
@@ -17,13 +20,13 @@ markercolour            = dset_list{dset_id,4};
 fig_offset              = dset_list{dset_id,5};
 
 fig_dir                 = sprintf('./lisbon/hit/%s', strrep(dset,'/','_'));
-stat_file               = sprintf('%s/%s/exact128_statistics.mat', src_dir, dset);
+stat_file               = sprintf('%s/%s/nonlin128_statistics.mat', src_dir, dset);
 
 maybeclf                = @() gcf;
 
 font_size               = 20;
 b_plot_reconstruction_3D= false;
-b_plot_reconstruction_2D= true;
+b_plot_reconstruction_2D= false;
 b_plot_mean_velocity    = false;
 b_plot_coherence        = false;
 b_plot_PSD_SNR          = false;
@@ -33,7 +36,8 @@ b_plot_tke_variance     = false;
 b_plot_vorticity_variance=false;
 b_plot_snr              = false;
 b_plot_correlation      = false;
-b_plot_z_score          = true;
+b_plot_z_score          = false;
+b_plot_pressure         = true;
 
 %% create figure directory
 fprintf('Statistics for case: %s\n', dset);
@@ -338,7 +342,7 @@ if b_plot_tke_variance
              'LineWidth', 1.5);
         hold on;
     end
-
+    xlim(xplus([1 end]));
     pbaspect([4/3 1 1]);
     xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
     %xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
@@ -466,58 +470,28 @@ if b_plot_coherence
     jetmap  = brewermap(6,'Dark2');
 
     % average coherence across measurement domain
-    avg_coherence   = abs(mean(PSD_recon_ref, [1 3])).^2 ./ (mean(PSD_recon,[1 3]) .* mean(PSD_ref,[1 3]));
-    avg_coherence   = squeeze(avg_coherence);
+    %avg_coherence   = abs(mean(PSD_recon_ref.^2,2)) ./ (mean(PSD_recon,2) .* mean(PSD_ref,2));
+    coherence       = abs(PSD_recon_ref).^2 ./ (PSD_recon .* PSD_ref);
+    avg_coherence   = mean(coherence,2);
     avg_coherence   = double(avg_coherence);
     % find -3dB point of coherence
     l_seeding       = rho_p_mean.^(-1/3);
-    k_seeding       = 1/l_seeding;
+    k_seeding       = pi/l_seeding;
     objective       = @(k) interp1(k_pos, avg_coherence(pos), k, 'spline')-0.5;
     k_cutoff        = fsolve(objective, k_seeding);
     fprintf('cutoff wavenumber: %g\n', k_cutoff);
     fprintf('seeding wavenumber:%g\n', k_seeding);
 
-    % fit average coherence
-    expmodel        = fittype('exp(-abs(k/k0)^4)', 'independent', 'k', 'coefficients', {'k0'});
-    expfit          = fit(k_PSD(:), avg_coherence(:), expmodel, 'StartPoint', 30);
-
-    
-    semilogx(k_seeding*flow.eta*[1 1], [0 1], ':', 'color', markercolour, 'HandleVisibility','off');
+    % plot coherence
+    semilogx(k_PSD*flow.eta, avg_coherence, marker, 'color', markercolour, 'DisplayName', dset)
     hold on;
+    % plot cutoff wavenumber
+    semilogx(k_seeding*flow.eta*[1 1], [0 1], ':', 'color', markercolour, 'HandleVisibility','off');
 
-    % show average coherence and its fit
-    legstr  = sprintf('Vol. Avg. %s', dset_name);
-%     semilogx(k_pos*flow.eta, avg_coherence(pos), marker, ...
-%         'color', markercolour, ...
-%         'markerfacecolor', markercolour, ...
-%         'DisplayName', legstr, ...
-%         'linewidth',1.5);
-%     hold on;
-    %legstr  = sprintf('$k_{c} = %0.1f$', expfit.k0);
-    %semilogx(k_pos*flow.eta, expfit(k_pos), 'k--', 'LineWidth', 2, 'DisplayName', legstr);
-
-    for plt = 1 : length(ix1_range)
-        ix1     = ix1_range(plt);   
-        %legstr  = sprintf('$y/h=%0.2f$ %s', 1+x1vec(ix1)/flow.eta, dset);
-        %legstr  = sprintf('$y^+=%0.0f$, %s', x1target(plt)/flow.eta, dset_name);
-        legstr = dset_name;
-
-        %coherence = abs(PSD_recon_ref).^2 ./ (PSD_recon.*PSD_ref);
-        coherence = abs(mean(PSD_recon_ref, 3)).^2 ./ (mean(PSD_recon,3) .* mean(PSD_ref, 3));
-        coherence0= interp1(k_pos, coherence(ix1, pos, 1), k_seeding);
-        
-        semilogx(k_pos*flow.eta, coherence(ix1, pos, 1), marker, ...
-            'color', markercolour, ...
-            'DisplayName', legstr, ...
-            'linewidth',1.5);
-        hold on;
-        %semilogx(k_seeding*flow.eta, coherence0, 'o', 'markerfacecolor', color, 'color', color, 'HandleVisibility', 'off');
-    end
-    %xlim([1e-1 5])
-    xlim([1e0 50]);
+    ylim([0 1]);
+    xlim([1e-2 2])
     pbaspect([4/3 1 1]);
-    xlabel('$\kappa_1 h$','Interpreter','latex','fontsize',font_size);
-    %xlabel('$\kappa_1 \ell_p^{1/3}$','Interpreter','latex','fontsize',font_size);
+    xlabel('$\kappa_1 \eta$','Interpreter','latex','fontsize',font_size);
     ylabel('$|E_{u\hat{u}}|^2 / E_{uu}E_{\hat{u}\hat{u}}$','Interpreter','latex','fontsize',font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(legend,'interpreter','latex','fontsize',font_size,'location','southwest');
@@ -591,4 +565,36 @@ if b_plot_z_score
     ylabel('$F(z)$','Interpreter','latex','fontsize',font_size);
     set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
     set(legend,'interpreter','latex','fontsize',font_size,'location','west');
+end
+
+%% absolute error in pressure
+if b_plot_pressure
+    figure(fig_offset+16);
+    maybeclf;
+    cmap = brewermap(5,'Dark2');
+    if isempty(findobj(gcf,'type','TiledLayout'))
+        layout=tiledlayout(1,3,'TileSpacing','Compact','Padding','Compact');
+    end
+    %yplus= (x1vec+flow.eta)/flow.eta;
+    xplus = x1vec/flow.eta;
+
+    legstr = dset_name;%sprintf('%s, $N_p \\approx %0.0f$', dset, round(n_p_mean/100)*100);
+    plot(xplus, mean(p_error_ms,[2 3])/mean(p_ref_ms,'all'), marker, ...
+        'color', markercolour, ...
+        'DisplayName', legstr, ...
+        'LineWidth', 1.5);
+    hold on;
+
+    xlim(xplus([1 end]));
+    ylim([0 0.1])
+    pbaspect([4/3 1 1]);
+    xlabel('$x_2/h$', 'interpreter', 'latex', 'fontsize', font_size);
+    %xlabel('$y^+$', 'interpreter', 'latex', 'fontsize', font_size);
+    ystr='$\langle \Delta p^2 \rangle/{p_{rms}}^2$';
+    ylabel(ystr, 'interpreter', 'latex', 'fontsize', font_size);
+    
+    set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+    set(legend, 'interpreter', 'latex', 'location', 'northwest', 'fontsize', font_size);
+    
+    savefig(gcf, [fig_dir 'pressure_mean_square_error.fig']);
 end
