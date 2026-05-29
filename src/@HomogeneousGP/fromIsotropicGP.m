@@ -36,7 +36,7 @@ function fromIsotropicGP(obj, hit, options)
 
     %% get 3D energy spectral density from isotropic GP
     [k1m,k2m,k3m]   = ndgrid(obj.k1vec, obj.k2vec, obj.k3vec);
-    kmat            = permute(cat(4, k1m, k2m, k3m), [4 5 1 2 3]);
+    kmat            = permute(cat(4, k1m, k2m, k3m), [4 5 1 2 3]); % 3,1,n1,n2,n3
     % magnitude of wavenumber vector
     k2              = sum(kmat.^2,1);
     % 3D energy spectral density
@@ -45,6 +45,7 @@ function fromIsotropicGP(obj, hit, options)
     %kcut        = max([obj.k1vec, obj.k2vec, obj.k3vec]); % whichever dim is largest wavenumber
     %E_k(k2>=kcut^2)=0;
     % reshape
+    
     %% update spectral density tensor
     % see equation 6.193 in Pope (2000)
     % definition of wavenumber vector does not have conjugate symmetry
@@ -53,6 +54,8 @@ function fromIsotropicGP(obj, hit, options)
     ik2p        = [1 obj.n_x(2):-1:2];
     ik3p        = [1 obj.n_x(3):-1:2];
     % factorise spectral density tensor to get kernel factor
+    
+    %{
     % construct a matrix U U' so that UU' * k = 0
     % we also require that U' * k^* = 0, where k^* is the conjugate
     % wavenumber to k. Usuually k^*=-k, but at the folding frequency the 
@@ -79,14 +82,30 @@ function fromIsotropicGP(obj, hit, options)
     check       = max(abs(obj.kernelFactor - obj.kernelFactor(:,:,ik1p,ik2p,ik3p)), [], 'all');
     assert(check < 1e-10, 'kernel factorisation does not have conjugate symmetry')
     clear U;
+    %}
 
-    % kikj        = kmat .* permute(kmat, [2 1 3 4 5]); % 3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    % clear kmat;
-    % kikj        = kikj ./ k2; 
-    % % factorise spectral density tensor to get kernel factor
-    % obj.kernelFactor= sqrt(E_k ./ (4*pi*k2)) .* (eye(3) - kikj); % (3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3))
-    % obj.kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
-    % clear kikj;
+    % find projection operator P_ij = delta_ij - k_i k_j / k^2, which projects onto the plane perpendicular to k
+    Pmat            = kmat .* permute(kmat, [2 1 3 4 5]) ./ k2; % 3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3)
+    Pmat            = eye(3) - Pmat;
+    clear kmat;    
+    % factorise spectral density tensor to get kernel factor
+    obj.kernelFactor= sqrt(E_k ./ (4*pi*k2)) .* Pmat; % (3,3,obj.n_x(1), obj.n_x(2), obj.n_x(3))
+    obj.kernelFactor(:,:,1,1,1) = 0; % zero mode has zero energy
+    clear kikj;
+    % exclude Nyquist frequency for even DFT
+    if mod(obj.n_x(1),2) == 0
+        obj.kernelFactor(:,:,obj.n_x(1)/2+1,:,:) = 0;
+    end
+    if mod(obj.n_x(2),2) == 0
+        obj.kernelFactor(:,:,:,obj.n_x(2)/2+1,:) = 0;
+    end
+    if mod(obj.n_x(3),2) == 0
+        obj.kernelFactor(:,:,:,:,obj.n_x(3)/2+1) = 0;
+    end
+    % check: does the solution have conjugate symmetry?
+    check       = max(abs(obj.kernelFactor - obj.kernelFactor(:,:,ik1p,ik2p,ik3p)), [], 'all');
+    assert(check < 1e-10, 'kernel factorisation does not have conjugate symmetry')
+    clear U;
 
     %% optionally, truncate high-frequency modes
     % truncate the high wavenumber modes using the 2/3 rule

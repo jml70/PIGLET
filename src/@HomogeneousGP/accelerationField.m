@@ -54,16 +54,6 @@ function [a_four, gradphi] = accelerationField(obj, u_four, t_four)
     k2vec       = reshape(obj.k2vec, [1,1,1,obj.n_x(2),1]); % 1,1,1,n2,1
     k3vec       = reshape(obj.k3vec, [1,1,1,1,obj.n_x(3)]); % 1,1,1,1,n3
     Dx          = {1i*k1vec;1i*k2vec;1i*k3vec};
-    % zero component at Nyquist frequency if even
-    % if mod(obj.n_x(1),2) == 0
-    %     Dx{1}(obj.n_x(1)/2+1) = 0;
-    % end
-    % if mod(obj.n_x(2),2) == 0
-    %     Dx{2}(obj.n_x(2)/2+1) = 0;
-    % end
-    % if mod(obj.n_x(3),2) == 0
-    %     Dx{3}(obj.n_x(3)/2+1) = 0;
-    % end
     % define function to compute derivative in physical space
     function dudx = Dx_operator(u_phys, i)
         dudx = fft(u_phys, [], i+2);

@@ -130,7 +130,7 @@ function ensemble = generateEnsemble(obj, pos, vel, n_paths, options)
     for p = 1 : n_paths % loop to reduce memory footprint
         %% generate a single path of weights in Fourier space
         rng(options.Seed + p); % set random seed for reproducibility
-        weights             = randn([2 1 obj.n_x]); % 3 x 1 x n_x(1) x n_x(2) x n_x(3)
+        weights             = randn([size(obj.kernelFactor,2) 1 obj.n_x]); % 3 x 1 x n_x(1) x n_x(2) x n_x(3)
         % enforce complex conjugate symmetry to get real-valued weights in physical space
         weights             = ...
                           1/2 * (weights + weights(:, 1, ik1_conj, ik2_conj, ik3_conj)) ...

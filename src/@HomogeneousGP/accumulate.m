@@ -2,8 +2,8 @@ function accumulate(obj, other)
     % accumulate   Accumulate training data from another GP object
     % accumulate(obj, other)
     arguments
-        obj     (1,1)   BaseGP
-        other   (1,1)   BaseGP
+        obj     (1,1)   HomogeneousGP
+        other   (1,1)   HomogeneousGP
     end
 
     %% check compatibility

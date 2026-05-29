@@ -18,12 +18,15 @@ function tensorWeights = toTensorWeights(obj, vectorWeights, options)
     % determine odd-sized wavenumber grid
     k_nyq           = ceil((obj.n_x+1)/2);
     n_kappa         = obj.n_x;% + mod(obj.n_x+1,2); % add another wavenumber slice to make n_kappa odd
+    
     if options.Normalised
-        assert(size(vectorWeights,1) == prod(n_kappa)*2, ...
-            'size(vectorWeights,1) should match 2*prod(obj.n_x+mod(obj.n_x+1,2)) when using normalised weights');
+        weightsize      = numel(obj.kernelFactor(1,:));
+        assert(size(vectorWeights,1) == weightsize, ...
+            'size(vectorWeights,1) should match numel(obj.kernelFactor(1,:)) for normalised weight format');
     else
-        assert(size(vectorWeights,1) == prod(n_kappa)*3, ...
-            'size(vectorWeights,1) should match 3*prod(obj.n_x+mod(obj.n_x+1,2))');
+        weightsize      = 3*prod(obj.n_x);
+        assert(size(vectorWeights,1) == weightsize, ...
+            'size(vectorWeights,1) should match 3*prod(obj.n_x)');
     end
     
     %% convert to tensor-valued weights

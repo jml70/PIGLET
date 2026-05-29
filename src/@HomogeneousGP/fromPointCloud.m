@@ -18,6 +18,8 @@ function obj = fromPointCloud(obj, pos, vel, options)
         options.pgtol    (1,1)      = 1e-6
         options.m        (1,1)      = 10;     % memory for L-BFGS approximation
         options.noiseVariance       = [];      % initial estimate of noise variance
+        options.Homogeneity (1,3) logical  = false(1,3); % flag to indicate homogeneous dimensions of mean flow
+        options.MirrorSymmetry (1,3) logical = false(1,3); % flag to indicate dimensions with mirror symmetry
     end
 
     %% check input sizes
@@ -27,6 +29,11 @@ function obj = fromPointCloud(obj, pos, vel, options)
     %% prior mean and variance
     u_mean      = mean(vel,2);           % uniform mean flow
     u_var       = mean(var(vel,[],2));   % isotropic variance
+    % mirror anti-symmetry in any direction implies DC mode is zero
+    if any(options.MirrorSymmetry)
+        u_mean  = zeros(3,1);
+        u_var   = mean(vel.^2,2);
+    end
 
     %% initialise with isotropic energy spectral density
     % the isotropic model is used as an intermediate step to initialise the energy spectral density
@@ -41,7 +48,44 @@ function obj = fromPointCloud(obj, pos, vel, options)
     U_mean      = repmat(U_mean, obj.n_x);      % replicate to grid size
     hit.setMeanFlow(U_mean, obj.x1vec, obj.x2vec, obj.x3vec);
     obj.fromIsotropicGP(hit);
-
+    
+    %% impose symmetries
+    if options.Homogeneity(1)
+        % apply statistical homogeneity of mean flow in x direction
+        % this means that energy in all wavenumbers with kx > 0 are zero
+        obj.kernelFactor(:,:,2:end,:,:) = 0;
+    end
+    if options.Homogeneity(2)
+        % apply statistical homogeneity of mean flow in y direction
+        % this means that energy in all wavenumbers with ky > 0 is zero
+        obj.kernelFactor(:,:,:,2:end,:) = 0;
+    end
+    if options.Homogeneity(3)
+        % apply statistical homogeneity of mean flow in y direction
+        % this means that energy in all wavenumbers with ky > 0 is zero
+        obj.kernelFactor(:,:,:,:,2:end) = 0;
+    end
+    if options.MirrorSymmetry(1)
+        % Mirror symmetry in x direction means only odd kx wavenumbers have
+        % non-zero contributions
+        obj.kernelFactor(:,:,1:2:end,:,:) = 0;
+    end
+    if options.MirrorSymmetry(2)
+        % Mirror symmetry in y direction means only odd ky wavenumbers have
+        % non-zero contributions
+        obj.kernelFactor(:,:,:,1:2:end,:) = 0;
+    end
+    if options.MirrorSymmetry(3)
+        % Mirror symmetry in z direction means only odd kz wavenumbers have
+        % non-zero contributions
+        obj.kernelFactor(:,:,:,:,1:2:end) = 0;
+    end
+    % re-calculate scale of kernel
+    uvar_model   = obj.updateVariance();
+    scale        = sqrt(sum(u_var) ./ sum(uvar_model));
+    obj.kernelFactor = obj.kernelFactor * scale;
+    uvar_model   = obj.updateVariance(); % updated variance for scaled kernel
+    
     %% fit mean flow to data
     % fit using the dataObjective function, which minimises a cost function of the form
     %  J = sum(Phi(x_i)*L*eta - u(x_i)) / sigma^2 + sum(eta.^2)
@@ -61,7 +105,8 @@ function obj = fromPointCloud(obj, pos, vel, options)
         'StepTolerance', options.pgtol, ...
         'Display', 'iter');
     objective       = @(X) obj.dataObjective(X, pos, vel, []);
-    [normweights, res1, exitflag, output] = fminunc(objective, zeros(2*prod(obj.n_x),1), fminunc_opts);
+    weightsize      = numel(obj.kernelFactor(1,:));
+    [normweights, res1, exitflag, output] = fminunc(objective, zeros(weightsize,1), fminunc_opts);
     fprintf('   fminunc exited with flag %d\n', exitflag);
     fprintf('   final residual:  %10.3g\n', res1);
     disp(output);

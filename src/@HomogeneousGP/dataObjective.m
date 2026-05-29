@@ -28,10 +28,11 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     
     t_eval             = tic;
     %% check sizes
+    weightsize         = numel(obj.kernelFactor(1,:));
     P                  = size(pos,2); % number of data points
     assert(size(vel,2) == P, 'size(vel) should be (3,%d)', P);
-    assert(numel(weightvec) == 2*prod(obj.n_x), ...
-        'size(weights) should be (%d,1)', 2*prod(obj.n_x));
+    assert(numel(weightvec) == weightsize, ...
+        'size(weights) should be (%d,1)', weightsize);
     if ~isempty(acc)
         assert(size(acc,2) == P, 'size(acc) should be (3,%d)', P);
     end
@@ -103,7 +104,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     grad_vel           = real(grad_vel) * sqrt(prod(obj.n_x));
     % permute to (n1,n2,n3,3,1)
     grad_vel           = permute(grad_vel, [3 4 5 1 2]); % n1,n2,n3,3,T
-    % flatten to (2*n1*n2*n3,1)
+    % flatten to (3*n1*n2*n3,1)
     grad_vel           = grad_vel(:);
 
     %% evaluate gradient of acceleration penalty, if acc is provided

@@ -26,7 +26,8 @@ function vectorWeights = toVectorWeights(obj, tensorWeights, options)
         tensorWeights     = tensorWeights - obj.meanWeights;
         % normalise by standard deviation
         % factor of prod(obj.n_x) appears due to dft normalisation
-        tensorWeights     = pagelsqminnorm(obj.kernelFactor * sqrt(prod(obj.n_x)), tensorWeights);
+        ranktol           = 1e-6; % tolerance for rank deficiency in least squares solve, used when the kernel is not full rank
+        tensorWeights     = pagelsqminnorm(obj.kernelFactor * sqrt(prod(obj.n_x)), tensorWeights, ranktol);
     end
 
     %% convert from complex tensor to real vector format
