@@ -11,27 +11,35 @@ src_dir         = 'L:\ptvdata\SquarePrism\';
 if isunix
     src_dir     = '/scratch/jml1g18/SquarePrism/';
 end
-src_range       = 1:120;              % range of datasets to process, leave empty if obtained from model
+src_range       = 1;%:120;              % range of datasets to process, leave empty if obtained from model
 input_pat       = '%s/%s/../t%05d.mat';
-recon_pat       = '%s/%s/epoch%d/t%05d.mat';
+recon_pat       = '%s/%s/epoch%d/t%05d-robust.mat';
 model_pat       = '%s/%s/epoch%d/HomogeneousGP.mat';
 update_pat      = '%s/%s/epoch%d/HomogeneousGP-t%05d.mat';
 
-epoch           = -1;                % training epoch
-%dset            = 'DS90_FP/120/';
+epoch           = 5;                % training epoch
+dset            = 'DS50_FP10/120L25/';
 
 font_size       = 20;
 
 use_acceleration= false;            % use acceleration?
 n_max_iter      = 1000;             % maximum number of iterations for MAP estimate
 n_p_max         = 12e3;            % max number of particles for MAP first guesss
+n_edge          = 10;              % number of points used to represent prism edge
 
+addbc           = false;           % add points on boundary?
 ensemble_size   = 30;              % number of realisations for ensemble
-robust          = false;           % use robust regression?
+robust          = true;           % use robust regression?
 robust_threshold= 4;               % z-score threshold for robust regression
-training        = true;            % update training data?
+training        = isunix;            % update training data?
 update_after    = true;            % update the model after training complete?
 uncertainty     = true;            % evaluate regression uncertainty
+
+if ispc
+    n_threads_per_process = 20;       % number of threads/process for parfor
+else
+    n_threads_per_process = 3;
+end
 
 %% check compatibility of options
 if use_acceleration
@@ -52,9 +60,13 @@ end
 
 %% start parallel pool
 pool            = gcp('nocreate');
-if isempty(pool)
-    pool        = parpool('Threads');
+if isempty(pool) 
+    n_cores     = feature('numcores');
+    n_workers   = floor(n_cores / n_threads_per_process);
+    pool        = parpool('Processes', n_workers);
+    maxNumCompThreads(n_threads_per_process);
 end
+setenv('OMP_NUM_THREADS', num2str(maxNumCompThreads));
 
 %% load gaussian process model from file
 model_file_fun = @(epoch) sprintf(model_pat, src_dir, dset, epoch);
@@ -95,14 +107,12 @@ update_file     = sprintf(update_pat, src_dir, dset, epoch, src_range(1));
 fprintf('%s\n', update_file);
 
 %% override noise variance
-% warning('manual override of noise variance')
-% correlation.noiseVariance=[25;25;100];
 input_file      = sprintf(input_pat, src_dir, dset, src_range(1));
 fprintf('   loading prototype field %s\n', input_file);
 ds              = load(input_file);
 % acceleration noise cannot exceed acceleration variance
 a_rms           = rms(ds.ap{1},2);
-gpmodel.accNoiseVariance = a_rms.^2;
+gpmodel.accNoiseVariance = [6.764e+04; 7.752e+04; 9.596e+05];
 %[Xstencil,Vstencil,Astencil] = ppstencil(ds.t, mean(ds.t), 2);
 %gpmodel.accNoiseVariance = sum(Astencil.^2)/sum(Vstencil.^2) * gpmodel.noiseVariance;
 
@@ -113,116 +123,168 @@ gpmodel.resetKernelTrainingData();
 fprintf('reconstructing %d samples:\n', length(src_range));
 disp(src_range);
 
-%% iterate over subdomains
-for s = src_range
-    %% load input
-    t_sample        = tic;
-    input_file      = sprintf(input_pat, src_dir, dset, s);
-    fprintf('sample=%3d\n', s);
-    fprintf('   loading particle cloud: %s\n', input_file);
-    ds              = load(input_file);
-    ds.model_file   = model_file;% save which correlation object was used for Kriging
-    ds.input_file   = input_file;
-    n_p_train       = size(ds.xp{1}, 2);
+%% launch multiple processes 
+trained_models          = [];
+%spmd(pool)
+    %% initialise parallel environment
+    maxNumCompThreads(n_threads_per_process);
 
-    %% define grid for reconstruction
-    ds.x1vec        = x1vec;
-    ds.x2vec        = x2vec;
-    ds.x3vec        = x3vec;
-    [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
-    n_grid          = size(x1m);
-    xquery          = [x1m(:) x2m(:) x3m(:)].';
-
-    %% reconstruct
-    fprintf('   Gaussian process reconstruction:\n');
-    t_interp        = tic;
-    % cross-validation data
-    n_cross         = size(ds.xp_ref{1}, 2);
-    x_cross         = ds.xp_ref{1};
-    u_cross_ref     = ds.up_ref{1};
-    % reconstruct
-    if use_acceleration
-        % reconstruct using MAP algorithm
-        recon       = gpmodel.predict(...
-            [x_cross, xquery], ...
-            ds.xp{1}, ds.up{1}, ds.ap{1}, ...
-            'MAP', ...
-            'MaxIterations', n_max_iter, ...
-            'Pmax', n_p_max);
-    else
-        % reconstruct using exact algorithm
-        recon           = gpmodel.predict([x_cross, xquery], ...
-             ds.xp{1}, ds.up{1}, [], ...
-            'Exact', ...
-            'Robust', robust, 'RobustThreshold', robust_threshold, ...
-            'EnsembleSize', ensemble_size, ...
-            'EnsembleUncertainty', uncertainty, ...
-            'EnsembleTraining', training);
-    end
-    ds.velNoiseVariance= gpmodel.noiseVariance;
-    ds.accNoiseVariance= gpmodel.accNoiseVariance;
-    % extract cross validation data
-    ds.x_cross      = x_cross;
-    ds.u_cross_ref  = u_cross_ref;
-    ds.n_cross      = n_cross;
-    ds.u_cross_recon= recon.velocity(:, 1:n_cross);
-    ds.u_cross_uncertainty= recon.uncertainty(:, 1:n_cross);
-    recon.velocity(:,1:n_cross) = [];
-    recon.uncertainty(:,1:n_cross)=[];
+    %% iterate over samples
+    for sidx = spmdIndex : spmdSize : length(src_range)
+        s               = src_range(sidx);
+        %% load input
+        t_sample        = tic;
+        input_file      = sprintf(input_pat, src_dir, dset, s);
+        fprintf('sample=%3d\n', s);
+        fprintf('   loading particle cloud: %s\n', input_file);
+        ds              = load(input_file);
+        ds.model_file   = model_file;% save which correlation object was used for Kriging
+        ds.input_file   = input_file;
+        n_p_train       = size(ds.xp{1}, 2);
+        pos             = ds.xp{1};
+        vel             = ds.up{1};
+        acc             = ds.ap{1};
     
-    % extract velocity field reconstruction
-    ds.ui_recon      = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]); % estimated velocity field
-    ds.ui_uncertainty= permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]); % uncertainty in estimated field
+        %% define grid for reconstruction
+        ds.x1vec        = x1vec;
+        ds.x2vec        = x2vec;
+        ds.x3vec        = x3vec;
+        [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
+        n_grid          = size(x1m);
+        xquery          = [x1m(:) x2m(:) x3m(:)].';
 
-    % save options in structure
-    ds.options      = recon.options;      % optional arguments passed to reconstruction
-    ds.velNoiseVariance= gpmodel.noiseVariance;
-    ds.accNoiseVariance= gpmodel.accNoiseVariance;
-    ds.outlier      = recon.outlier;      % flag indicating if input is deemed an outlier
-
-    %% solve for extras
-    fprintf('   solving for velocity on tracers...\n');
-    if isvector(recon.ensemble.meanWeights)
-        ds.weights  = gpmodel.toTensorWeights(recon.ensemble.meanWeights, 'Normalised', false);
-    else
-        ds.weights  = recon.ensemble.meanWeights;
-    end
-    ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, ds.xp{1});
-    fprintf('   solving for acceleration field...\n');
-    ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
-    ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
-    % solve for acceleration on particles
-    ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
-    fprintf('   solving for pressure field...\n')
-    ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
-    ds.p_recon      = reshape(ds.p_recon, n_grid);
-    % comment this line if you want to save the weights
-    ds              = rmfield(ds, 'weights');
-
-    %% report cross-validation statistics
-    u_cross_error   = ds.u_cross_recon - ds.u_cross_ref;
-    u_cross_rms     = rms(u_cross_error,2);
+        %% add prism boundary condition
+        if addbc
+            % add points on edge of square at [-H/2,+H/2],[-H/2,+H/2]
+            [x1bc,x2bc,x3bc]= ndgrid(linspace(-H/2,H/2,n_edge), -H/2, gpmodel.x3vec);
+            x_bc1           = [x1bc(:) x2bc(:) x3bc(:)]';
+            [x1bc,x2bc,x3bc]= ndgrid(linspace(-H/2,H/2,n_edge), +H/2, gpmodel.x3vec);
+            x_bc2           = [x1bc(:) x2bc(:) x3bc(:)]';
+            [x1bc,x2bc,x3bc]= ndgrid(-H/2, linspace(-H/2,H/2,n_edge), gpmodel.x3vec);
+            x_bc3           = [x1bc(:) x2bc(:) x3bc(:)]';
+            [x1bc,x2bc,x3bc]= ndgrid(+H/2, linspace(-H/2,H/2,n_edge), gpmodel.x3vec);
+            x_bc4           = [x1bc(:) x2bc(:) x3bc(:)]';
+            x_bc            = [x_bc1, x_bc2, x_bc3, x_bc4];
+            u_bc            = zeros(size(x_bc));
+            a_bc            = zeros(size(x_bc));
+            n_bc            = size(x_bc, 2);
+            % concatenate
+            pos             = cat(2, pos, x_bc);
+            vel             = cat(2, vel, u_bc);
+            acc             = cat(2, acc, a_bc);
+            fprintf('   added %d points to represent prism boundary at [-H/2,H/2],[-H/2,H/2]\n', n_bc);
+        end
     
-    fprintf('   cross-validation error %0.2f %0.2f %0.2f mm/s (%d particles)\n', u_cross_rms, n_cross);
-    for i = 1 : 3
-       R_cross      = corrcoef(ds.u_cross_ref(i,:), ds.u_cross_recon(i,:)); 
-       p_cross      = polyfit(ds.u_cross_recon(i,:), ds.u_cross_ref(i,:), 1);
-       fprintf('   u_%d: u_ref = %+0.2f u_recon + %+0.2f (R^2 = %0.3f)\n', i, p_cross, R_cross(1,2));
+        %% reconstruct
+        fprintf('   Gaussian process reconstruction:\n');
+        t_interp        = tic;
+        % cross-validation data
+        n_cross         = size(ds.xp_ref{1}, 2);
+        x_cross         = ds.xp_ref{1};
+        u_cross_ref     = ds.up_ref{1};
+        % reconstruct
+        if use_acceleration
+            % reconstruct using MAP algorithm
+            recon       = gpmodel.predict(...
+                [x_cross, xquery], ...
+                pos, vel, acc, ...
+                'MAP', ...
+                'm', 5, ...
+                'MaxIterations', n_max_iter, ...
+                'Pmax', n_p_max);
+        else
+            % reconstruct using exact algorithm
+            recon           = gpmodel.predict([x_cross, xquery], ...
+                pos, vel, [], ...
+                'Exact', ...
+                'Robust', robust, 'RobustThreshold', robust_threshold, ...
+                'EnsembleSize', ensemble_size, ...
+                'EnsembleUncertainty', uncertainty, ...
+                'EnsembleTraining', training);
+        end
+        ds.velNoiseVariance= gpmodel.noiseVariance;
+        ds.accNoiseVariance= gpmodel.accNoiseVariance;
+        % extract cross validation data
+        ds.x_cross      = x_cross;
+        ds.u_cross_ref  = u_cross_ref;
+        ds.n_cross      = n_cross;
+        ds.u_cross_recon= recon.velocity(:, 1:n_cross);
+        ds.u_cross_uncertainty= recon.uncertainty(:, 1:n_cross);
+        recon.velocity(:,1:n_cross) = [];
+        recon.uncertainty(:,1:n_cross)=[];
+        
+        % extract velocity field reconstruction
+        ds.ui_recon      = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]); % estimated velocity field
+        ds.ui_uncertainty= permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]); % uncertainty in estimated field
+    
+        % save options in structure
+        ds.options      = recon.options;      % optional arguments passed to reconstruction
+        ds.velNoiseVariance= gpmodel.noiseVariance;
+        ds.accNoiseVariance= gpmodel.accNoiseVariance;
+        ds.outlier      = recon.outlier;      % flag indicating if input is deemed an outlier
+    
+        %% solve for extras
+        fprintf('   solving for velocity on tracers...\n');
+        if isvector(recon.ensemble.meanWeights)
+            ds.weights  = gpmodel.toTensorWeights(recon.ensemble.meanWeights, 'Normalised', false);
+        else
+            ds.weights  = recon.ensemble.meanWeights;
+        end
+        ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, ds.xp{1});
+        fprintf('   solving for acceleration field...\n');
+        ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
+        ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
+        % solve for acceleration on particles
+        ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
+        fprintf('   solving for pressure field...\n')
+        % pressure is specified as p/rho
+        ds.p_recon      = gpmodel.pressure(ds.weights, xquery);
+        ds.p_recon      = reshape(ds.p_recon, n_grid);
+        % comment this line if you want to save the weights
+        %ds              = rmfield(ds, 'weights');
+    
+        %% report cross-validation statistics
+        u_cross_error   = ds.u_cross_recon - ds.u_cross_ref;
+        u_cross_rms     = rms(u_cross_error,2);
+        
+        fprintf('   cross-validation error %0.2f %0.2f %0.2f mm/s (%d particles)\n', u_cross_rms, n_cross);
+        for i = 1 : 3
+           R_cross      = corrcoef(ds.u_cross_ref(i,:), ds.u_cross_recon(i,:)); 
+           p_cross      = polyfit(ds.u_cross_recon(i,:), ds.u_cross_ref(i,:), 1);
+           fprintf('   u_%d: u_ref = %+0.2f u_recon + %+0.2f (R^2 = %0.3f)\n', i, p_cross, R_cross(1,2));
+        end
+    
+        %% save reconstruction to file
+        recon_file      = sprintf(recon_pat, src_dir, dset, epoch, s);
+        fprintf('   saving reconstruction to %s\n', recon_file);
+        fprintf('   sample %d took %0.3fs\n', s, toc(t_sample));
+        recon_dir       = fileparts(recon_file);
+        if exist(recon_dir, 'dir') == 0
+            mkdir(recon_dir);
+        end
+        save(recon_file, '-fromstruct', ds);
     end
 
-    %% save reconstruction to file
-    recon_file      = sprintf(recon_pat, src_dir, dset, epoch, s);
-    fprintf('   saving reconstruction to %s\n', recon_file);
-    fprintf('   sample %d took %0.3fs\n', s, toc(t_sample));
-    recon_dir       = fileparts(recon_file);
-    if exist(recon_dir, 'dir') == 0
-        mkdir(recon_dir);
+    if training
+        trained_models = gpmodel;
     end
-    save(recon_file, '-fromstruct', ds);
-end
+%end
 
 %% save to file
 if training
+    % accumulate 
+    ds             = gather(ds); % an example field
+    ds             = ds{1};
+    trained_models = gather(trained_models);
+    gpmodel        = trained_models{1};
+    for i = 2 : length(trained_models)
+        if isa(trained_models{i}, 'HomogeneousGP')
+            gpmodel.accumulate(trained_models{i});
+        else
+            warning('not a HomogeneousGP at index %d', i);
+            disp(trained_models{i});
+        end
+    end
     % create model corresponding to the next epoch
     update_dir      = fileparts(update_file);
     if ~exist(update_dir,'dir')

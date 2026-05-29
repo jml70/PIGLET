@@ -12,12 +12,12 @@ if strcmp(dataset,'vic')
     dset            = 'ds50_ts1/';
 else
     recon_pat       = '%s/%s/t%05d.mat';
-    vid_file        = './DS50_GPR_particles_withprism.mp4';
-    vid_title       = '';%'PI-GPR, 10\%';
-    dset            = 'ds50_ts1/epoch0/';
+    vid_file        = './DS50_HomogeneousGP_nonlinear.mp4';
+    vid_title       = 'Nonlinear PI-GPR, 50\%';
+    dset            = 'DS50_TR/120L25/epoch0/';
 end
 
-src_range           = 0 : 134;
+src_range           = 1 : 145;
 fig_offset          = 100;
 
 % settings for video output
@@ -65,7 +65,6 @@ for sampleid = src_range
     x_cross             = ds.x_cross;
     u_cross_ref         = ds.u_cross_ref;
     u_cross_recon       = ds.u_cross_recon;
-    u_cross_uncertainty = ds.u_cross_uncertainty + ds.noiseVariance;
     
     n_p_recon           = size(xp,2);
     n_p_cross           = size(x_cross,2);

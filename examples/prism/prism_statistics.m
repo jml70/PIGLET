@@ -2,9 +2,9 @@
 %
 % evaluate statistics of gaussian process regression reconstruction 
 % of the flow behind a square prism
-makepath;
-addpath([pwd '/../misc'])
-
+addpath([pwd '/../../']);
+addpath([pwd '/../../../misc']);
+%makepath;
 %% input parameters
 % bins for z-score statistics
 n_z_bins            = 200;
@@ -12,17 +12,14 @@ z_score_max         = 10;
 
 src_dir             = 'L:\ptvdata\SquarePrism\';
 
-%recon_pat           = '%s/%s/t%05d.mat';
-%dset                = 'ds50/120/epoch5/';
-%sample_range        = 1:480;
-
-recon_pat           = '%s/%s/t%05d.mat';
-dset                = 'DS90_FP/120/epoch4/';
+recon_pat           = '%s/%s/t%05d-nonlin.mat';
+recon_stat_pat      = '%s/%s/nonlin_statistics.mat';
+dset                = 'DS10_FP10/120L25/epoch5/';
 sample_range        = 1:120;
 
-recon_stat_pat      = '%s/%s/statistics.mat';
-% recon_pat           = '%s/%s/../../t%05d/VIC+/B00001.mat';
-% recon_stat_pat      = '%s/%s/../../vicplus_statistics.mat';
+% dset                = 'DS90_FP10/';
+% recon_stat_pat      = '%s/%s/VIC/statistics.mat';
+% recon_pat           = '%s/%s/t%05d/VIC/B00001.mat';
 
 % maximum error, voxel
 u_max_error_vx      = inf; % 
@@ -83,6 +80,7 @@ Ui_mean         = zeros([n_grid 3]);   % mean velocity field, reconstruction
 uiuj_mean       = zeros([n_grid,3,3]); % Reynolds stress, reconstruction
 ui_uncertainty_mean=zeros([n_grid 3]); % mean uncertainty
 ui_mse_sample   = zeros(3,n_samples);  % mean square cross-validation error per sample 
+ap_residual_ms  = zeros(3,n_samples);  % mean square acceleration residual, sampled on particle
 cv_uncertainty_sample=zeros(3,n_samples);% mean cross-validation uncertainty per sample
 
 % histogram bins for seeding concentration and cross-validation statistics
@@ -128,10 +126,19 @@ for sidx = 1 : n_samples
         continue;
     end
     ds          = load(recon_file);
+    % fix
+    %ds.ap{1}    = nan(size(ds.up{1}));
     % input to reconstruction
     xp          = ds.xp{1};
     up          = ds.up{1};
+    ap          = ds.ap{1};
     n_p_recon(sidx) = size(xp,2);
+    % acceleration cross-validation
+    if ~isfield(ds, 'ap_recon')
+        ds.ap_recon = nan(size(ds.up{1}));
+    end
+    ap_recon    = ds.ap_recon;
+    ap_residual = ap - ap_recon;
     % cross-validation
     n_cross     = size(ds.x_cross,2);
     x_cross     = ds.x_cross;
@@ -218,7 +225,7 @@ for sidx = 1 : n_samples
 
     % average over all cross-validation points for this sample
     ui_mse_sample(:,sidx)= mean(u_cross_error.^2,2);
-    
+    ap_residual_ms(:,sidx)= mean(ap_residual.^2,2);
 
     %% normalised error score   
     % uncertainty in cross-validation data
@@ -250,6 +257,7 @@ x1x3density     = (x1x3_error_hist + x1x3hist) ./ (diff(x1vec(:)) .* diff(x3vec)
 x2x3density     = (x2x3_error_hist + x2x3hist) ./ (diff(x2vec(:)) .* diff(x3vec)) / n_samples;
 % average cross-validation error
 ui_mse          = mean(ui_mse_sample,2);
+ap_mse          = mean(ap_residual_ms,2);
 cv_uncertainty_mean=mean(cv_uncertainty_sample,2);
 ui_rmse         = sqrt(ui_mse);
 ui_uncertainty_vav=squeeze(mean(ui_uncertainty_mean, [1 2 3]));
@@ -292,6 +300,10 @@ fprintf('mean square uncertainty:\t');
 fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ui_uncertainty_vav, sum(ui_uncertainty_vav));
 
 %% save 
+stat_dir = fileparts(stat_file);
+if exist(stat_dir, 'dir') == 0
+    mkdir(stat_dir);
+end
 fprintf('saving to %s\n', stat_file);
 save(stat_file, ...
     'src_dir', 'recon_pat', 'n_samples', 'sample_range', 'dset', ...
@@ -302,6 +314,7 @@ save(stat_file, ...
     'Ui_mean', 'uiuj_mean', 'ui_uncertainty_mean', 'noise_variance', ...
     'n_p_recon', 'n_p_mean', 'n_p_cross', 'n_p_total', 'rho_p_recon', 'rho_p_mean', 'rho_p_total', ...
     'ui_mse', 'ui_rmse', 'ui_uncertainty_vav', 'ui_mse_sample', ...
+    'ap_mse', 'ap_residual_ms', ...
     'x1hist', 'x2hist', 'x3hist', ...
     'x1density', 'x2density', 'x3density', ...
     'x1x2hist', 'x1x3hist', 'x2x3hist', ...

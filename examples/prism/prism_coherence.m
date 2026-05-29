@@ -1,9 +1,10 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
 % evaluate temporal coherence of flow fields 
-makepath;
-addpath([pwd '/../misc'])
 
+addpath([pwd '/../..']);
+addpath([pwd '/../../../misc']);
+makepath;
 %% input parameters
 % bins for z-score statistics
 n_z_bins            = 200;
@@ -11,17 +12,14 @@ z_score_max         = 10;
 
 src_dir             = 'L:\ptvdata\SquarePrism\';
 
-recon_pat           = '%s/%s/t%05d.mat';
-stat_pat            = '%s/%s/kriging_coherence.mat';
+recon_pat           = '%s/%s/t%05d-nonlin.mat';
+stat_pat            = '%s/%s/coherence-nonlin.mat';
 
-recon_pat           = '%s/%s/../t%05d/VIC+/B00001.mat';
-stat_pat            = '%s/%s/vicplus_coherence.mat';
-
-dset0               = 'ds10_tstep16/epoch0';
-dset1               = 'ds10_tstep18/epoch0';
+dset0               = 'DS10_FP10/120L25/epoch5';
+dset1               = 'DS10_FP11/120L25/epoch5';
 sample_range        = 1:120;
 
-fig_offset          = 0;
+fig_offset          = 20;
 font_size           = 20;
 
 %% create flow object
@@ -63,6 +61,14 @@ omega01_var     = zeros([3 n_grid]);
 n_p_mean        = 0;
 delta_var       = zeros([3 n_grid]);
 
+p0_mean         = zeros(n_grid);
+p1_mean         = zeros(n_grid);
+deltap_var      = zeros(n_grid);
+p0_var          = zeros(n_grid);
+p1_var          = zeros(n_grid);
+p01_var         = zeros(n_grid);
+
+
 for sidx = 1 : n_samples
     %% load reconstruction from file
     recon_file0= sprintf(recon_pat, src_dir, dset0, sample_range(sidx));
@@ -73,6 +79,14 @@ for sidx = 1 : n_samples
     fprintf('   %s\n', recon_file1);
     ds1         = load(recon_file1);
 
+    % measure pressure relative to point on edge of domain
+    if ~isfield(ds0, 'p_recon')
+        ds0.p_recon = nan(n_grid);
+        ds1.p_recon = nan(n_grid);
+    end
+    ds0.p_recon = ds0.p_recon - mean(ds0.p_recon,'all');%ds0.p_recon(1, 1, 1);
+    ds1.p_recon = ds1.p_recon - mean(ds1.p_recon,'all');%ds1.p_recon(1, 1, 1);
+    
     %% evaluate vorticity field
     V0               = struct('winCtrsX', ds0.x1vec, 'winCtrsY', ds0.x2vec, 'winCtrsZ', ds0.x3vec, ...
             'ux', ds0.ui_recon(:,:,:,1), 'uy', ds0.ui_recon(:,:,:,2), 'uz', ds0.ui_recon(:,:,:,3)); 
@@ -90,6 +104,15 @@ for sidx = 1 : n_samples
     delta_var       = delta_var   + delta.^2/n_samples;
     omega01_var     = omega01_var + V0.omega.*V1.omega / n_samples;
     n_p_mean        = n_p_mean + ds0.np / n_samples;
+
+    %% compute pressure variation
+    deltap          = ds1.p_recon - ds0.p_recon;
+    p0_mean         = p0_mean     + ds0.p_recon    / n_samples;
+    p1_mean         = p1_mean     + ds1.p_recon    / n_samples;
+    p0_var          = p0_var      + ds0.p_recon.^2 / n_samples;
+    p1_var          = p1_var      + ds1.p_recon.^2 / n_samples;
+    p01_var         = p01_var     + ds0.p_recon .* ds1.p_recon / n_samples;
+    deltap_var      = deltap_var  + deltap.^2 / n_samples;
 end
 
 % 
@@ -104,6 +127,11 @@ omega0_var      = omega0_var - omega0_mean.^2;
 omega1_var      = omega1_var - omega1_mean.^2;
 omega01_var     = omega01_var- omega0_mean .* omega1_mean;
 omega_R01       = omega01_var ./ sqrt(omega0_var .* omega1_var);
+% pressure fluctuations and coherence
+p0_var          = p0_var - p0_mean.^2;
+p1_var          = p1_var - p1_mean.^2;
+p01_var         = p01_var - p0_mean .* p1_mean;
+p_R01           = p01_var ./ sqrt(p0_var .* p1_var);
 
 % correlation 
 omega0_var_vavg = mean(omega0_var,[2 3 4]);
@@ -130,6 +158,7 @@ save(stat_file, ...
     'domain_lim', 'domain', 'flow', 'ds0', 'ds1', ...
     'x1vec', 'x2vec', 'x3vec', 'x1m', 'x2m', 'x3m', 'n_grid', ...
     'n_p_mean', 'rho_p_mean', ...
+    'p0_mean', 'p1_mean', 'p0_var', 'p1_var', 'p01_var', 'deltap_var', ...
     'omega0_mean', 'omega1_mean', 'omega0_var', 'omega1_var', 'omega01_var', ...
     'enst0_mean', 'enst1_mean', 'enst_mean', 'delta_var', ...
     'enst0_vavg', 'enst1_vavg', 'enst_vavg', 'delta_vavg', 'delta_var_vavg', ...
@@ -145,10 +174,10 @@ fprintf('<w ^2>: %0.3f\n', sum(omega_var_vavg));
 fprintf('<dw^2>: %0.3f = %0.3f <w^2>\n', sum(delta_var_vavg), sum(delta_var_vavg)/sum(omega_var_vavg));
 
 %% show 
-figure(fig_offset+1);
+figure(fig_offset+2);
 clf;
 %bg = squeeze(omega_R01(3,:,:,16));
-bg = enst_R01_xy;
+bg = p_R01(:,:,5);
 clevel = -1:.05:1;
 %P = pcolor(x2vec/flow.H, x1vec/flow.H, bg, 'FaceColor', 'interp', 'EdgeColor', 'none');
 %hold on;

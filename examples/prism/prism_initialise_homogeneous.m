@@ -6,14 +6,14 @@ addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters
-src_dir         = 'L:\ptvdata\SquarePrism\DS10_FP\';
+src_dir         = 'L:\ptvdata\SquarePrism\DS50_TR10\';
 input_pat       = '%s/t%05d.mat';
 input_range     = 1 : 120;
-model_pat       = '%s/120/epoch0/HomogeneousGP.mat';
-u_noise_var     = [25 25 100];   % estimated noise variance, mm^2/s^2
+model_pat       = '%s/120L25/epoch0/HomogeneousGP.mat';
+u_noise_var     = [50 50 200];   % estimated noise variance, mm^2/s^2
 H               = 50;   % prism height, mm
-%sigma_rbf       = 20;   % characteristic width of Gaussian blob model
-model_resolution= [38 60 15]*2; % grid resolution for reconstruction
+sigma_rbf       = 25;   % characteristic width of Gaussian blob model
+model_resolution= [50 80 20];%[38 60 15]*2; % grid resolution for reconstruction
 n_max_iter      = 50;  % maximum number of iterations for fminunc
 
 font_size       = 20;
@@ -42,21 +42,6 @@ input_file      = sprintf(input_pat, src_dir, input_range(1));
 fprintf('loading prototype particle cloud from %s\n', input_file);
 ds              = load(input_file);
 
-rho_p           = ds.np / prod(ds.domain);
-ell_p           = rho_p^(-1/3);% mean particle spacing, mm
-k_cut           = pi / ell_p;
-dx_cut          = pi/k_cut;
-
-fprintf('measurement domain:\n');
-fprintf('   %5d x %5d x %5d voxel\n', ds.domain_vx);
-fprintf('   %5.1f x %5.1f x %5.1f mm\n', ds.domain);
-fprintf('   dt = %0.2f ms\n', 1e3*ds.dt);
-fprintf('particle concentration:\n')
-fprintf('   %d particles\n', ds.np);
-fprintf('   mean particle spacing   = %0.2f mm\n', ell_p);
-fprintf('   cutoff wavenumber k_max = %0.2f mm^{-1}\n', k_cut);
-fprintf('   cutoff grid spacing dx_min = %0.2f mm\n', dx_cut);
-
 % define grid over twice the size of the measurement domain, allowing padding to account for periodicity
 domain_lim      = ds.domain_lim;
 x1model         = domain_lim(1,1) + (0 : model_resolution(1)-1) / model_resolution(1) * 2*ds.domain(1);
@@ -69,7 +54,7 @@ x2vec           = (16:32:ds.domain_vx(2)) / ds.domain_vx(2) * ds.domain(2) + ds.
 x3vec           = ( 0:32:ds.domain_vx(3)) / ds.domain_vx(3) * ds.domain(3) + ds.domain_lim(1,3);
 recon_resolution= [length(x1vec) length(x2vec) length(x3vec)];
 
-dx              = [diff(x1vec(1:2)) diff(x2vec(1:2)) diff(x3vec(1:2))];
+dx              = [diff(x1model(1:2)) diff(x2model(1:2)) diff(x3model(1:2))];
 
 % create two point correlation object
 gpmodel         = HomogeneousGP(x1model, x2model, x3model);
@@ -78,6 +63,24 @@ gpmodel.nu      = flow.nu;
 % reset training data
 % specify nufft tolerance
 gpmodel.nufft_tolerance= 1e-7;
+
+%% report 
+rho_p           = ds.np / prod(ds.domain);
+ell_p           = rho_p^(-1/3);% mean particle spacing, mm
+k_cut           = pi / ell_p;
+k_max           = pi ./ dx;
+dx_cut          = pi/k_cut;
+
+fprintf('measurement domain:\n');
+fprintf('   %5d x %5d x %5d voxel\n', ds.domain_vx);
+fprintf('   %5.1f x %5.1f x %5.1f mm\n', ds.domain);
+fprintf('   dt = %0.2f ms\n', 1e3*ds.dt);
+fprintf('particle concentration:\n')
+fprintf('   %d particles\n', ds.np);
+fprintf('   mean particle spacing   = %0.2f mm\n', ell_p);
+fprintf('   cutoff wavenumber k_cut = %0.2f mm^{-1}\n', k_cut);
+fprintf('   maximum wavenumber k_max= %0.2f %0.2f %0.2f mm^{-1}\n', k_max);
+
 
 %% gather training data for mean flow field
 fprintf('------------------------------------------------------------------\n');
@@ -104,7 +107,7 @@ n_p_mean    = size(pos,2) / n_samples;
 
 %% evaluate fit to mean flow
 gpmodel.fromPointCloud(pos, vel, ...
-    'Scale', 1.5*ell_p, 'noiseVariance', u_noise_var, ...
+    'Scale', sigma_rbf, 'noiseVariance', u_noise_var, ...
     'MaxIterations', n_max_iter, 'm', 10, 'pgtol', 1e-6);
 
 % evaluate mean flow on fine grid for plotting

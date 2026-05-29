@@ -1,24 +1,30 @@
-addpath([pwd '/../misc/']);
-addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
+addpath([pwd '/../../../misc/']);
+addpath([pwd '/../../']);
+makepath;
 
 %% input parameters
-dataset='gpr';
+dataset             = 'gpr';
 src_dir             = 'L:\ptvdata\SquarePrism\';
 if strcmp(dataset,'vic')
-    recon_pat       = '%s/%s/t%05d/VIC+/B00001.mat';
-    dset            = 'ds50_ts1/';
+    recon_pat       = '%s/%s/t%05d/VIC/B00001.mat';
+    dset            = 'DS90_FP10';
     fig_offset      = 100;
     maybeclf        = @() gcf;
-else
+elseif strcmp(dataset, 'tcf')
     recon_pat       = '%s/%s/t%05d.mat';
-    dset            = 'ds50_FP/120/epoch5/';
-    fig_offset      = 200;
+    dset            = 'ds50_tstep18/epoch0/';
+    fig_offset      = 110;
+    maybeclf        = @() glf;
+elseif strcmp(dataset, 'gpr')
+    recon_pat       = '%s/%s/t%05d-nonlin.mat';
+    dset            = 'DS10_FP10/120L25/epoch5/';
+    fig_offset      = 100;
     maybeclf        = @() glf;
 end
 
-sampleid            = 1;
+sampleid            = 3;
 
-font_size           = 28;
+font_size           = 20;
 b_plot_uncertainty  = 0;
 
 origin              = [-13.0281 0 0]; % shift of origin
@@ -32,6 +38,10 @@ H=flow.H;
 src_file            = sprintf(recon_pat, src_dir, dset, sampleid);
 fprintf('loading reconstruction from %s\n', src_file);
 ds                  = load(src_file);
+
+if ~isfield(ds,'velNoiseVariance')
+    ds.velNoiseVariance=ds.noiseVariance;
+end
 
 if strcmpi(dataset,'vic')
     % hack to make same 
@@ -72,7 +82,6 @@ mm_per_vx           = ds.domain(1)/ds.domain_vx(1);
 dt                  = ds.dt;
 
 
-
 %% evaluate cross-validation error
 u_cross_error       = u_cross_recon - u_cross_ref;
 z_cross             = u_cross_error ./ sqrt(u_cross_uncertainty);
@@ -102,7 +111,6 @@ V               = struct('winCtrsX', x1vec, 'winCtrsY', x2vec, 'winCtrsZ', x3vec
 V               = gradient_fun(V, @gradient_o2, {'QA', 'QW'});
                     
 %% display reconstruction in 3D
-%{
 xp_sel  = ds.xp{1};
 up_sel  = ds.up{1};
 scale   = 0.001;
@@ -115,6 +123,7 @@ enst    = squeeze(sum(V.omega.^2,1));
 w_hat   = sqrt(enst) * flow.H / flow.U0;
 Q_hat   = V.QA / (flow.U0/flow.H)^2;
 u_hat   = ui_recon(:,:,:,c)/flow.U0;
+%u_hat   = squeeze(V.omega(3,:,:,:))*flow.H/flow.U0;
 
 figure(fig_offset+10);
 maybeclf;
@@ -170,7 +179,7 @@ end
 
 if showsurf
     c_field = Q_hat;
-    c_levels= [.5];%[.2 .5]* enst_max;
+    c_levels= [.6];%[.2 .5]* enst_max;
     h_surf  = [];
     for n = 1 : length(c_levels)
         fv      = isosurfacend(x1m/flow.H, x2m/flow.H, x3m/flow.H, c_field, c_levels(n));
@@ -205,39 +214,47 @@ set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 clim([-1 1]*.8);
 
 set(gca,'ytick',3:8,'xtick',-2:0.5:2,'ztick',-1:.5:0)
-set(cb,'Location','eastoutside','ytick',-0.8:.2:.8)
+set(cb,'Location','eastoutside','ytick',-.8:.4:.8)
 titstr=sprintf('(%c)', 'a' + tilenum(gca)-1);
 title(titstr,'interpreter','latex','fontsize',font_size)
 camlight;
 lighting gouraud;
 return;
-%}
 
 %% display slice in 2D
 figure(fig_offset+11);
-%clf;
+maybeclf;
 nexttile;
 
 xp_sel  = ds.xp{1};
 up_sel  = ds.up{1};
 c       = 1;
-scale   =.001;
+scale   = 10e-4;
 skip    = 2;
 ix3     = round(length(x3vec)/2);
 %bg      = ui_recon(:,:,ix3,c)/flow.U0;
-bg      = squeeze(V.omega(3,:,:,ix3))/flow.U0 * flow.H;%
+%bg       = squeeze(V.QA(:,:,ix3)) / (flow.U0 / flow.H)^2;%
+%bg      = ds.p_recon(:,:,ix3) / (0.5 * (flow.U0)^2);
+bg      = squeeze(V.omega(3,:,:,ix3)) / (flow.U0 / flow.H);%
 % background
 h = pcolor(x2vec/flow.H, x1vec/flow.H, bg);
 set(h,'edgecolor', 'none', 'FaceColor', 'interp');
 hold on;
 % reconstructed vectors
-
 quiversc(x2m(1:skip:end,1:skip:end,ix3)/flow.H, x1m(1:skip:end,1:skip:end,ix3)/flow.H, ...
     ui_recon(1:skip:end,1:skip:end,ix3,2), ui_recon(1:skip:end,1:skip:end,ix3,1), scale, 'k');
-% data points
-%rng = (xp_sel(3,:)<x3vec(ix3+1)) & (xp_sel(3,:)>x3vec(ix3-1));
-%plot((xp_sel(2,rng)-origin(2))/flow.H, (xp_sel(1,rng)-origin(1))/flow.H, 'ko', 'markerfacecolor', 'k', 'markersize', 6);
-%quiversc(xp_sel(2,:), xp_sel(1,:), up_sel(2,:), up_sel(1,:), scale, 'r');
+
+% velocity data points
+hold on;
+rng = (xp_sel(3,:)<x3vec(ix3+1)) & (xp_sel(3,:)>x3vec(ix3-1));
+plot(xp_sel(2,rng)/flow.H, xp_sel(1,rng)/flow.H, 'ko', 'markerfacecolor', 'k', 'markersize', 3);
+% quiversc(ds.xp{1}(2,rng)/flow.H, ds.xp{1}(1,rng)/flow.H, ...
+%    ds.up{1}(2,rng), ds.up{1}(1,rng), scale, 'r');
+
+%quiversc(ds.xp{1}(2,rng)/flow.H, ds.xp{1}(1,rng)/flow.H, ...
+%    ds.ap{1}(2,rng), ds.ap{1}(1,rng), scale, 'r');
+%quiversc(ds.xp{1}(2,rng)/flow.H, ds.xp{1}(1,rng)/flow.H, ...
+%    ds.ap_recon(2,rng), ds.ap_recon(1,rng), scale*2, 'k');
 
 axis equal tight xy;
 cb=colorbar;
@@ -250,8 +267,59 @@ clim([-1 1]*4);
 colormap(flip(brewermap(64,'RdBu')));
 %title(cb,'$v/U_\infty$', 'interpreter', 'latex', 'fontsize', font_size);
 title(cb,'$\omega_3 H/U_\infty$', 'interpreter', 'latex', 'fontsize', font_size);
+%title(cb,'$p/{\rho U_0^2}$', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 %colormap(brewermap(64,'PuBu'))
+
+ylabel('$x_2/H$', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x_1/H$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
+
+return;
+
+%% extrapolate
+fprintf('extrapolating velocity field...\n')
+[x1e,x2e,x3e] = ndgrid(gpmodel.x1vec, gpmodel.x2vec, gpmodel.x3vec);
+x_extrap = [x1e(:) x2e(:) x3e(:)]';
+u_extrap = gpmodel.designMatrixProduct(ds.weights, x_extrap);
+u_extrap = reshape(u_extrap', [gpmodel.n_x 3]);
+
+%% display slice in 2D
+figure(fig_offset+11);
+clf;
+nexttile;
+
+xp_sel  = ds.xp{1};
+up_sel  = ds.up{1};
+c       = 1;
+scale   = 1e-3;
+skip    = 2;
+ix3     = round(length(x3vec)/2);
+bg      = u_extrap(:,:,ix3,1) / flow.U0;
+% background
+h       = pcolor(gpmodel.x2vec/flow.H, gpmodel.x1vec/flow.H, bg);
+set(h,'edgecolor', 'none', 'FaceColor', 'interp');
+hold on;
+% reconstructed vectors
+
+quiversc(x2e(1:skip:end,1:skip:end,ix3)/flow.H, x1e(1:skip:end,1:skip:end,ix3)/flow.H, ...
+    u_extrap(1:skip:end,1:skip:end,ix3,2), u_extrap(1:skip:end,1:skip:end,ix3,1), scale, 'k');
+% data points
+rng = (xp_sel(3,:)<x3vec(ix3+1)) & (xp_sel(3,:)>x3vec(ix3-1));
+%plot((xp_sel(2,rng)-origin(2))/flow.H, (xp_sel(1,rng)-origin(1))/flow.H, 'ko', 'markerfacecolor', 'k', 'markersize', 6);
+quiversc(ds.xp{1}(2,rng)/flow.H, ds.xp{1}(1,rng)/flow.H, ...
+    ds.up{1}(2,rng), ds.up{1}(1,rng), scale, 'k');
+
+axis equal tight xy;
+cb=colorbar;
+colormap(redblue);
+xlim(gpmodel.x2vec([1 end])/flow.H);
+ylim(gpmodel.x1vec([1 end])/flow.H);
+clim([-1 1]*1);
+colormap(flip(brewermap(64,'RdBu')));
+title(cb,'$v/U_\infty$', 'interpreter', 'latex', 'fontsize', font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+colormap(flip(brewermap(64,'RdBu')))
 
 ylabel('$x_2/H$', 'interpreter', 'latex', 'fontsize', font_size);
 xlabel('$x_1/H$', 'interpreter', 'latex', 'fontsize', font_size);

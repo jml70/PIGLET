@@ -1,29 +1,30 @@
-addpath([pwd '/../misc/'])
+addpath([pwd '/../../'])
 makepath;
+addpath([pwd '/../../../misc'])
 
 %% input parameters
 src_dir                 = 'L:\ptvdata\SquarePrism\';
+stat_pat                = '%s/%s/coherence.mat';
 
-dset_id                 = 1;
-dset_list               = {'ds10_tstep16/epoch0/','ds50_tstep16/epoch0', 'ds90_tstep16/epoch0/'};
+dset_list               = { 'DS10_FP10/120L25/epoch5/', ...
+                            'DS50_FP10/120L25/epoch5/', ...
+                            'DS90_FP10/120L25/epoch5'};
+dset_list               = { 'DS10_FP10/VIC', ...
+                            'DS50_FP10/VIC', ...
+                            'DS90_FP10/VIC'};
 
-isvic = true;
+isvic                   = contains(dset_list{1}, 'VIC');
 if isvic
-    marker                  = '+';
-    stat_pat                = '%s/%s/vicplus_coherence.mat';
+    marker               = '+';
 else
-    marker                  = 'o';
-    stat_pat                = '%s/%s/kriging_coherence.mat';
+    marker               = 'o';
 end
 
-model_pat               = '%s/%s/epoch%d/GPModel.mat';
-model_file_fun          = @(epoch) sprintf(model_pat, src_dir, dset, epoch);
-
 cmap                    = brewermap(6, 'Dark2');
-
-marker_colour           = 'k';
+cmap_piglet             = [1,0,.5; 0.5, 0.25, 0.0; .22, .4, .7; 0, 0, 0];
+marker_colour           = cmap_piglet(3,:);
 marker_face_colour      = 'k';
-fig_offset              = 20;
+fig_offset              = 10;
 
 font_size               = 20;
 
@@ -62,11 +63,10 @@ flow                    = stats{1}.flow;
 
 %% plot volume average enstrophy
 figure(fig_offset+1);
-isvic = contains(stat_file, 'vicplus');
 if isvic
-    legstr = 'VIC+';
+    legstr = 'VIC#';
 else
-    legstr = 'GPR';
+    legstr = 'Linear';
     clf;
 end
 

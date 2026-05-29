@@ -1,27 +1,25 @@
-addpath([pwd '/../misc/'])
+addpath([pwd '/../../../misc/'])
+addpath([pwd '/../../'])
 makepath;
 
 %% input parameters
 src_dir                 = 'L:\ptvdata\SquarePrism\';
 
-dset_id                 = 1;
-dset_list               = {'ds10/120/epoch6/','ds50/120/epoch6/', 'ds90/120/epoch6/'};
-dset_name               = {'GPR, 10%', 'GPR, 50%', 'GPR, 90%'};
-stat_pat                = '%s/%s/kriging_statistics.mat';
+dset_list               = {'DS10_FP10/120L25/epoch5/', 'DS50_FP10/120L25/epoch5/', 'DS90_FP10/120L25/epoch5/'}; %'ds10/120/epoch6/','ds50/120/epoch6/', 'ds90/120/epoch6/'};
+dset_list               = {'DS10_FP10/VIC/', 'DS50_FP10/VIC/', 'DS90_FP10/VIC/'};
+dset_name               = {'Linear, 10%', 'Linear, 50%', 'Linear, 90%'};
+stat_pat                = '%s/%s/statistics.mat';
 
 %stat_pat                = '%s/%s/../../vicplus_statistics.mat';
 % dset_name               = {'VIC+, 10%', 'VIC+, 50%', 'VIC+, 90%'};
 
-model_pat               = '%s/%s/epoch%d/GPModel.mat';
-model_file_fun          = @(epoch) sprintf(model_pat, src_dir, dset, epoch);
-
 cmap                    = brewermap(6, 'Dark2');
+cmap_piglet             = [1,0,.5; 0.5, 0.25, 0.0; .22, .4, .7; 0, 0, 0];
 
-marker                  = '+-';
-marker_colour           = 'k';
+marker                  = '+';
+marker_colour           = cmap_piglet(3,:);
 marker_face_colour      = 'k';
-fig_offset              = 100;
-epoch_range             = 0:5;
+fig_offset              = 110;
 maybeclf                = @() gcf;
 
 
@@ -61,35 +59,36 @@ flow                    = stats{1}.flow;
 
 %% plot volume average mean square error 
 figure(fig_offset+1);
-%clf;
-isvic = contains(stat_file, 'vicplus');
+isvic = contains(stat_file, 'VIC');
 
 cmap = brewermap(6,'Dark2');
 legstr=dset_name;%sprintf('$N_p\\approx%0.0f$',round(n_p_mean/100)*100);
-for c = 1 : 3
-    
+linestyle = {':','-','--'};
+for c = 2 : 3
     if isvic 
-        legstr = sprintf('VIC+, $u_%d$', c);
-        marker='+-';
+        legstr = sprintf('VIC#, $u_%d$', c);
+        marker ='+';
     else
-        legstr = sprintf('GPR, $u_%d$', c);
+        legstr = sprintf('Nonlinear, $u_%d$', c);
     end
 
     plot(rho_p_recon, ui_mse(c,:)/flow.U0^2, marker, ...
         'LineWidth', 1.5, 'displayname', legstr, ...
-        'color', cmap(c,:), 'HandleVisibility', 'on');
+        'linestyle', linestyle{c}, ...
+        'color', marker_colour, 'HandleVisibility', 'on');
     hold on;
     
     plot([0 rho_p_total(1)], [1 1]*noise_variance(c,end)/flow.U0^2, ...
-        'LineWidth', 1.5, 'LineStyle', ':', ...
-        'color', cmap(c,:), 'HandleVisibility', 'off');
+        'LineWidth', 1.5, 'LineStyle', linestyle{c}, ...
+        'color', 'k', 'HandleVisibility', 'off');
 end
 
-for c=1:3
-    if ~isvic
+for c=2:3
+    if ~isnan(cv_uncertainty(1))
         plot(rho_p_recon, cv_uncertainty(c,:)/flow.U0^2, 'o--', ...
             'LineWidth', 1.5, 'displayname', sprintf('Uncertainty, $u_%d$',c), ...
-            'color', cmap(c,:), 'markerfacecolor', cmap(c,:));
+             'linestyle', linestyle{c}, ...
+        'color', marker_colour, 'MarkerFaceColor',marker_colour);
     end
 end
 

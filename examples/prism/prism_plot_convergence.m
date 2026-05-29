@@ -5,7 +5,7 @@ makepath;
 src_dir                 = 'L:\ptvdata\SquarePrism\';
 
 dset_id                 = 3;
-dset                    = {'DS10_FP/120/','DS50_FP/120/','DS90_FP/120/'};
+dset                    = {'DS10_FP10/120L25/','DS50_FP10/120L25/', 'DS50_TR10/120L25/', 'DS90_FP10/120L25/', 'DS50_tstep18/120blob25'};
 dset                    = dset{dset_id};
 dset_name               = dset;%'novar';
 
@@ -21,7 +21,7 @@ marker                  = {'o:','s:','d:'};
 marker_colour           = 'k';
 marker_face_colour      = 'k';
 fig_offset              = 100;
-epoch_range             = 0:4;
+epoch_range             = 0:5;
 maybeclf                = @() gcf;
 
 

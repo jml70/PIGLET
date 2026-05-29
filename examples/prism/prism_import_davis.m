@@ -1,12 +1,14 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % import davis VIC# reconstructions back into MATLAB format
+addpath([pwd '/../../'])
 makepath;
-addpath([pwd '/../readimx-v2.1.9-win64/']);   
+addpath([pwd '/../../../readimx-v2.1.9-win64/']);
+
 %% input parameters
-src_dir         = 'L:\ptvdata\SquarePrism\ds90_tstep18\';
+src_dir         = 'L:\ptvdata\SquarePrism\DS90_FP11\';
 src_pat         = '%s/t%05d.mat';
-vc7_pat         = '%s/t%05d/VIC+/B00001.vc7';
-dst_pat         = '%s/t%05d/VIC+/B00001.mat';
+vc7_pat         = '%s/t%05d/VIC/B00001.vc7';
+dst_pat         = '%s/t%05d/VIC/B00001.mat';
 
 sample_range    = 1:120;%1:72;
 
@@ -31,7 +33,7 @@ for s = sample_range
     dx2             = mean(diff(ds.x2vec));
     dx3             = mean(diff(ds.x3vec));
     % get velocity field reconstruction
-    ds.ui_recon     = cat(4, V.U, -V.V, -V.W)*1e3;% m/s to mm/s
+    ds.ui_recon     = cat(4, -V.U, V.V, V.W)*1e3;% m/s to mm/s
     ds.ui_recon     = ds.ui_recon(r1,r2,r3,:);% permute ordering to match
     ds.ui_uncertainty=nan(size(ds.ui_recon));
     ds.noiseVariance= nan(3,1);
@@ -59,7 +61,7 @@ for s = sample_range
     save(dst_file, '-struct', 'ds');
 
     %% compare
-    continue;
+    %continue;
     figure(1);
     clf;
     for c = 1 : 3

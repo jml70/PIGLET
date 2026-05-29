@@ -4,6 +4,8 @@
 % based on previous reconstructions using Gaussian process regression
 
 addpath([pwd '/../../']);
+addpath([pwd '/../../../misc']);
+
 makepath;
 
 %% input parameters
@@ -13,7 +15,8 @@ src_dir         = 'L:\ptvdata\SquarePrism\';
 if isunix
     src_dir     = '/scratch/jml1g18/SquarePrism/';
 end
-%dset            = 'DS90_FP/120';
+
+dset            = 'DS90_FP10/120L25/';
 if ~isempty(getenv('DATASET'))
     dset        = getenv('DATASET');
 end
@@ -27,10 +30,10 @@ output_file_fun = @(epoch) sprintf(output_pat, src_dir, dset, epoch);
 % flag to disable fitting, e.g. to just plot output
 b_fit           = true;%false & ispc;
 % save result afterwards?
-b_save          = true;
+b_save          = false;
 
 % range of data to process
-epoch           = -1;           % index of epoch, or -1 to use latest
+epoch           = 5;%-1;           % index of epoch, or -1 to use latest
 
 % fitting parameters
 b_update_mean   = true;     % iteratively update estimate of mean flow?
@@ -44,12 +47,6 @@ x1plot          = -50;
 %% get cluster options from environment variables
 if ~isempty(getenv('EPOCH'))
     epoch       = str2double(getenv('EPOCH'));
-end
-
-%% start parallel pool
-pool            = gcp('nocreate');
-if isempty(pool)
-    pool        = parpool('Threads');
 end
 
 %% load correlation object from current epoch
@@ -97,7 +94,7 @@ if n_batches < 1
     error('no training data found');
 end
 if n_samples_found < n_samples_expected
-    error('found fewer training data than expected');
+    warning('found fewer training data than expected');
 end
 if ~isempty(setdiff(src_range_found(:), src_range(:)))
     warning('there were the same number of training data, but the samples were different')
@@ -198,32 +195,32 @@ fprintf('noise:    %6.2f mm^2/s^2\n', gpmodel.noiseVariance);
 figure(fig_offset+2);
 clf;
 c       = 2;
-scale   =.07;
+scale   = .001;
 ix3     = round(length(gpmodel.x3vec)/2);
-bg      = Ui_mean(:,:,ix3,c);
-cbtitle = '$U$ [mm/s]';
+bg      = mean(Ui_mean(:,:,1:15,c),3)/flow.U0;
+cbtitle = '$U/U_0$';
 
 % background
-h = pcolor(gpmodel.x2vec, gpmodel.x1vec, bg);
+h = pcolor(gpmodel.x2vec/flow.H, gpmodel.x1vec/flow.H, bg);
 set(h,'edgecolor', 'none', 'FaceColor', 'interp');
 hold on;
 % reconstructed vectors
-quiversc(x2m(:,:,ix3), x1m(:,:,ix3), Ui_mean(:,:,ix3,2), Ui_mean(:,:,ix3,1), scale, 'k');
+quiversc(x2m(:,:,ix3)/flow.H, x1m(:,:,ix3)/flow.H, ...
+    Ui_mean(:,:,ix3,2), Ui_mean(:,:,ix3,1), scale, 'k');
 
 axis equal tight xy;
 cb=colorbar;
-colormap(redblue);
-xlim(gpmodel.x2vec([1 gpmodel.n_x(2)/2]));
-ylim(gpmodel.x1vec([1 gpmodel.n_x(1)/2]));
+xlim(gpmodel.x2vec([1 gpmodel.n_x(2)/2])/flow.H);
+ylim(gpmodel.x1vec([1 gpmodel.n_x(1)/2])/flow.H);
 %caxis([0 180]);
-caxis([0 1]*flow.U0);
-colormap parula;
+clim([0 1.1]);
+colormap(brewermap(64,'PuBu'));
 title(cb,cbtitle, 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 %colormap(brewermap(64,'PuBu'))
 
-xlabel('$x$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$y$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
+xlabel('$x/H$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$y/H$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 titstr = sprintf('Mean Flow, epoch %d', epoch);
 title(titstr, 'Interpreter', 'latex', 'fontsize',font_size);
@@ -231,29 +228,31 @@ title(titstr, 'Interpreter', 'latex', 'fontsize',font_size);
 %% plot two point correlation in x1-x2 plane
 figure(fig_offset+4);
 clf;
-layout     = tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
+%layout     = tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
 ir3_origin = find(r3vec == 0);
-for i = 1 : 3
-    for j = i : 3
+for i = 1% : 3
+    for j = i% : 3
         nexttile;
-        bg=Rij_grid(:,:,ir3_origin,i,j) / mean(u_var);
+        bg=Rij_grid(:,:,ir3_origin,i,j) / sqrt(u_var(i)*u_var(j));
         clevel = -1:.1:1;
-        S=contourf(r2vec, r1vec, bg, clevel);
+        S=contourf(r2vec/flow.H, r1vec/flow.H, bg, clevel);
         %set(S,'FaceColor','interp','EdgeColor','none')
         axis equal tight xy;
         titstr=sprintf('i=%d,j=%d',i,j);
-        title(titstr,'interpreter','latex','fontsize',20);
+        %title(titstr,'interpreter','latex','fontsize',20);
         cb=colorbar;
         caxis([-1 1]);
-        xlabel('$r_2$ [mm]','interpreter','latex','fontsize',20);
-        ylabel('$r_1$ [mm]','interpreter','latex','fontsize',20);
+        xlabel('$x_1/H$','interpreter','latex','fontsize',20);
+        ylabel('$x_2/H$','interpreter','latex','fontsize',20);
         set(gca,'TickLabelInterpreter','latex','fontsize',20);
-
-        xlim([-1 1]*75);
-        ylim([-1 1]*75);
+        title(cb, '$R_{22}(\mathbf{x},0)/\langle u_2^2 \rangle$', 'interpreter','latex')
+        %xlim([-1 1]*75);
+        %ylim([-1 1]*75);
+        ylim([-3 3]);
+        xlim([-6 6]);
     end
 end
-colormap redblue;
+colormap(flip(brewermap(64,'RdBu')));
 set(gcf,'FileName','Rij_x1x2_plane.fig');
 
 %% plot two point correlation in x1-x3 plane
@@ -264,7 +263,7 @@ ir2_origin = find(r2vec == 0);
 for i = 1 : 3
     for j = i : 3
         nexttile;
-        bg=squeeze(Rij_grid(:,ir2_origin,:,i,j)) / mean(u_var);
+        bg=squeeze(Rij_grid(:,ir2_origin,:,i,j)) / sqrt(u_var(i)*u_var(j));
         clevel = -1:.1:1;
         S=contourf(r1vec, r3vec, bg', clevel);
         %set(S,'FaceColor','interp','EdgeColor','none')
@@ -277,36 +276,36 @@ for i = 1 : 3
         ylabel('$r_3$ [mm]','interpreter','latex','fontsize',20);
         set(gca,'TickLabelInterpreter','latex','fontsize',20);
 
-        xlim([-1 1]*75);
-        ylim([-1 1]*75);
+        %xlim([-1 1]*75);
+        %ylim([-1 1]*75);
     end
 end
-colormap redblue;
+colormap(brewermap(64,'RdBu'))
 set(gcf,'FileName','Rij_x1x3_plane.fig');
 
 %% plot two point correlation in x2-x3 plane
 figure(fig_offset+6);
 clf;
-layout     = tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
+%layout     = tiledlayout(2,3,'TileSpacing','compact','Padding','compact');
 ir1_origin = find(r1vec == 0);
-for i = 1 : 3
-    for j = i : 3
+for i = 1% : 3
+    for j = 1%i : 3
         nexttile;
-        bg=squeeze(Rij_grid(ir1_origin,:,:,i,j)) / mean(u_var);
+        bg=squeeze(Rij_grid(ir1_origin,:,:,i,j))' / sqrt(u_var(i)*u_var(j));
         clevel = -1:.1:1;
-        S=contourf(r3vec, r2vec, bg, clevel);
+        S=contourf(r2vec/flow.H, r3vec/flow.H, bg, clevel);
         %set(S,'FaceColor','interp','EdgeColor','none')
         axis equal tight xy;
         titstr=sprintf('i=%d,j=%d',i,j);
         title(titstr,'interpreter','latex','fontsize',20);
         cb=colorbar;
         caxis([-1 1]);
-        xlabel('$r_3$ [mm]','interpreter','latex','fontsize',20);
-        ylabel('$r_2$ [mm]','interpreter','latex','fontsize',20);
+        xlabel('$x/H$','interpreter','latex','fontsize',20);
+        ylabel('$z/H$','interpreter','latex','fontsize',20);
         set(gca,'TickLabelInterpreter','latex','fontsize',20);
 
-        xlim([-1 1]*75);
-        ylim([-1 1]*75);
+        %xlim([-1 1]*75);
+        %ylim([-1 1]*75);
     end
 end
 colormap redblue;

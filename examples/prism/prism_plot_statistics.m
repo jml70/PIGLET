@@ -3,9 +3,13 @@
 addpath([pwd '/../misc'])
 %% input parameters
 
-dset_id             = 1;
-dset_list           = {'DS90_FP/120/epoch4', 'ds10/120/epoch6','ds50/120/epoch6','ds90/120/epoch6', 'ds10/120/epoch0', 'ds10/120robust/epoch0'};
-
+dset_id             = 6;
+dset_list           = { 'DS10_FP10/120L25/epoch5/', ...
+                        'DS50_FP10/120L25/epoch5/', ...
+                        'DS90_FP10/120L25/epoch5', ...
+                        'DS10_FP10/VIC', ...
+                        'DS50_FP10/VIC', ...
+                        'DS90_FP10/VIC'};
 src_dir             = 'L:\ptvdata\SquarePrism/';
 dset                = dset_list{dset_id};
 stat_pat            = '%s/%s/statistics.mat';
@@ -53,7 +57,7 @@ fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ui_mse, sum(ui_mse));
 fprintf('predicted uncertainty:\t\t');
 fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', cv_uncertainty_mean, sum(cv_uncertainty_mean));
 fprintf('model noise:\t\t\t');
-fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.velNoiseVariance, sum(ds.velNoiseVariance));
+%fprintf('   %6.1f + %6.1f + %6.1f = %0.3g\n', ds.velNoiseVariance, sum(ds.velNoiseVariance));
 
 fprintf('standard uncertainty:\t\t');
 fprintf('   %6.3f %6.3f %6.3f\n', sqrt(ui_uncertainty_vav));
@@ -257,15 +261,13 @@ ylabel('$u''/U_\infty, v''/U_\infty$', 'interpreter', 'latex', 'fontsize', font_
 xlabel('$x_1/H$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca, 'TickLabelInterpreter', 'latex', 'fontsize', font_size);
 
-
-return;
 %% plot mean square error from cross-validation
 figure(fig_offset + 5);
 clf;
 x1b=e2b(x1vec);
 x2b=e2b(x2vec);
 %layout = tiledlayout(2,2);
-max_error=0.06; % (mm^2/s^2)
+max_error=0.1; % (mm^2/s^2)
 error  = {uiuj_error_x1x2(:,:,1,1) + uiuj_error_x1x2(:,:,2,2) + uiuj_error_x1x2(:,:,3,3), ...
           mean(sum(ui_uncertainty_mean,4),3) + sum(noise_variance), ...
           uiuj_error_x1x3(:,:,1,1) + uiuj_error_x1x3(:,:,2,2) + uiuj_error_x1x3(:,:,3,3), ...
@@ -300,8 +302,6 @@ plot(sample_range, ui_mse_sample, '.-');
 xlabel('Sample');
 ylabel('Mean squaer error')
 pbaspect([4/3 1 1]);
-
-
 
 %% plot z-score pdf
 figure(fig_offset+8);
