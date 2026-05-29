@@ -58,12 +58,12 @@ function [U, p, gradp, del2U, dUdx, dUdy, dUdz] = taylorgreen(xyz, ABC, abc)
     % velocity gradient
     dUdx = [-A.*a.*sin(a.*x).*sin(b.*y).*sin(c.*z);
              B.*a.*cos(a.*x).*cos(b.*y).*sin(c.*z);
-             C.*a.*cos(a.*x).*cos(c.*z).*sin(b.*y)];
+             C.*a.*cos(a.*x).*sin(b.*y).*cos(c.*z)];
     dUdy = [ A.*b.*cos(a.*x).*cos(b.*y).*sin(c.*z);
             -B.*b.*sin(a.*x).*sin(b.*y).*sin(c.*z);
-             C.*b.*cos(b.*y).*cos(c.*z).*sin(a.*x)];
-    dUdz = [ A.*c.*cos(a.*x).*cos(c.*z).*sin(b.*y);
-             B.*c.*cos(b.*y).*cos(c.*z).*sin(a.*x);
+             C.*b.*sin(a.*x).*cos(b.*y).*cos(c.*z)];
+    dUdz = [ A.*c.*cos(a.*x).*sin(b.*y).*cos(c.*z);
+             B.*c.*sin(a.*x).*cos(b.*y).*cos(c.*z);
             -C.*c.*sin(a.*x).*sin(b.*y).*sin(c.*z)];
 
     %% compute pressure field
