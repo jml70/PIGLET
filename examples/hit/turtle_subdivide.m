@@ -13,14 +13,13 @@ sim_name            = 'p512';
 sim_pat             = '%s/%s.h5';
 particles_pat       = '%s/%s_particles.h5';
 check_pat           = '%s/%s_checkpoint_%d.h5';
-recon_pat           = '%s/downsample%dx/t%06d/s%04d-noise0.mat';
+recon_pat           = '%s/bigbox%dx/t%06d/s%04d-noise0.mat';
 
-x_noise_std         = 0.1*2.2616e-04;%3*4.4354e-05;   % uncertainty in particle position
-n_downsample        = 8;            % factor by which to downsample particles
-n_box_per_side      = 8;            % split domain into equal parts
+x_noise_std         = 0.5*2.2324e-04;% 3*4.4354e-05, 2.2616e-04;   % uncertainty in particle position
+n_downsample        = 32;          % factor by which to downsample particles
+n_box_per_side      = 4;            % split domain into equal parts
 refinement          = 1;
 
-taylor_series       = true;             % use taylor series to evaluate trajectory?
 delta_iter_trk      = [-20 -4 4 20];    % time lag, in number of iterations, for track
 delta_iter_fit      = [0];           % time lag, in number of iterations, where polynomial fit is evaluated
 polyorder           = 2;                % order of polynomial used for track fitting
@@ -46,6 +45,7 @@ dx                  = 2*pi/N;
 % timestep
 dt                  = flow.parameters.dt;
 niter_vel           = double(flow.parameters.niter_out);
+niter_part          = double(flow.parameters.niter_part);
 % checkpoints
 checkpoints_per_file= double(flow.parameters.checkpoints_per_file);
 
@@ -93,14 +93,17 @@ for n = 1 : n_timestep
     part_file       = sprintf(particles_pat, sim_dir, sim_name);
     checkpoint0     = sprintf(check_pat, sim_dir, sim_name, floor(it0/(niter_vel*checkpoints_per_file)));
 
-    %% load fourier space velocity field at t0
+    %% load velocity and pressure field at t0
     fprintf('loading velocity %06d/%s ...\n', it0, checkpoint0);
     ui_full         = turtle_read_checkpoint_velocity_phys(checkpoint0, it0);
+    % load pressure
+    fprintf('loading pressure %06d/%s ...\n', it0, checkpoint0);
+    p_full          = turtle_read_checkpoint_pressure_phys(checkpoint0, it0);
 
     %% load particle velocity point cloud
     % nearest timestep for Taylor series expansion
-    iter_ts0        = iter0*[1 1 1 1];% round(iter_trk/niter_vel)*niter_vel;
-    warning('dodgy hack')
+    iter_ts0        = round(iter_trk/niter_part)*niter_part;
+    %warning('dodgy hack')
     
     % load
     xp_ts0          = cell(1,track_length);
@@ -134,9 +137,9 @@ for n = 1 : n_timestep
             up_ref{k}   = up_ts0{k}(:, sel) + tau(k)*ap_ref{k};
             xp_ref{k}   = xp_ts0{k}(:, sel) + tau(k)*up_ts0{k}(:,sel) + 1/2*tau(k)^2*ap_ref{k} - x0box(:,s);
         end
-        clear tau;
 
         %% add noise
+        rng(1);% make noise repeatable
         xp_noisy        = cell2mat(reshape(xp_ref, [1 1 track_length]));
         xp_noisy        = permute(xp_noisy, [3 1 2]);
         xp_noisy        = xp_noisy + randn(size(xp_noisy)) * x_noise_std;
@@ -172,6 +175,15 @@ for n = 1 : n_timestep
         x2ref           = x(jj) - x0box(2,s);
         x3ref           = x(kk) - x0box(3,s);
         ui_ref          = ui_full(ii,jj,kk,:);
+        p_ref           = p_full(ii,jj,kk);
+
+        %% check: error in velocity
+        u_error         = up{1} - 0.5*(up_ref{2} + up_ref{3});
+        a_error         = ap{1} - 0.5*(ap_ref{2} + ap_ref{3});
+        SNR_acc         = -10 * log10 ( mean(a_error.^2,'all') / mean(ap{1}.^2, 'all') );
+        SNR_vel         = -10 * log10 ( mean(u_error.^2,'all') / mean(up{1}.^2, 'all') );
+        fprintf('velocity     mse: %0.3g (should be %0.3g, SNR = %0.2f dB)\n', mean(u_error.^2,'all'), sum(Ustencil.^2)*x_noise_std^2, SNR_vel);
+        fprintf('acceleration mse: %0.3g (should be %0.3g, SNR = %0.2f dB)\n', mean(a_error.^2,'all'), sum(Astencil.^2)*x_noise_std^2, SNR_acc);
 
         %% save to file
         recon_file  = sprintf(recon_pat, sim_dir, n_downsample, it0, s);
@@ -216,6 +228,7 @@ for n = 1 : n_timestep
         fs.Astencil = Astencil;
         % reference velocity field reconstruction
         fs.ui_ref   = ui_ref;
+        fs.p_ref    = p_ref;
         % make output directory if necessary
         recon_dir   = fileparts(recon_file);
         if exist(recon_dir, 'dir') == 0
@@ -223,6 +236,7 @@ for n = 1 : n_timestep
         end
         % save
         save(recon_file, '-struct', 'fs');
+        %warning('not saved')
     end
 
     %% debug plot
