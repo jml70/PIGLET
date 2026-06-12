@@ -23,7 +23,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
         acc         (3,:)       double {mustBeReal} = [] % optional acceleration for use with Navier-Stokes model
         options.scale (:,1)    double {mustBeReal} = 1 % optional preconditioner
         % use convective acceleration: only enable this for data assimilation challenge!
-        options.Convective (1,1) logical = false 
+        options.Convective (1,1) logical = true 
     end
     
     t_eval             = tic;
@@ -38,7 +38,6 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
     end
     assert(isscalar(options.scale) || length(options.scale) == length(weightvec), ...
         'preconditioner scale should be scalar or same size as weight vector');
-    assert(obj.weightFormat == 1, 'dataObjective is only compatible with fourier weight format');
 
     %% convert kernelFactor to complex
     % in subsequent calls within this function, we will use pagemtimes
@@ -77,6 +76,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
             % use convective acceleration (u.gradu) for buggy data
             % assimilation challenge case01 dataset
             acc_model   = obj.convectiveAcceleration(pos, weights);
+            acc_model=0.75*acc_model;
         else
             acc_model   = obj.acceleration(pos, weights);
         end
@@ -114,6 +114,7 @@ function [f,grad,Hinfo] = dataObjective(obj, weightvec, pos, vel, acc, options)
             % use convective acceleration (u.gradu) for buggy data
             % assimilation challenge case01 dataset
             [~,grad_acc]= obj.convectiveAcceleration(pos, weights, eps_acc./sqrt(obj.accNoiseVariance(:)));
+            grad_acc=0.75*grad_acc;
         else
             [~,grad_acc]= obj.acceleration(pos, weights, eps_acc./sqrt(obj.accNoiseVariance(:)));
         end

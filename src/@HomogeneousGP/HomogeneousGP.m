@@ -31,9 +31,6 @@ classdef HomogeneousGP < BaseGP
         CtC_noise       (:,:)       double = 1; % LHS of noise model
         n_train_noise   (1,1)       double = 0; % number of data points used to train noise observations
     end
-    properties (Transient)
-        weightFormat   (1,1)        double = 1; % 1 = real valued field, 2 = fourier coefficients
-    end
     
     methods
         function obj = HomogeneousGP(x1vec, x2vec, x3vec)
