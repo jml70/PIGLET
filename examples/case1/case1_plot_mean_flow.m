@@ -3,7 +3,7 @@
 % compare this to the mean flow field for the reference DNS
 % 
 
-mean_file   = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
+mean_file   = 'plotyz_Retau1000.dat.txt';
 src_dir     = 'L:\DAChallenge\DA_CASE01\DA_CASE01_TR\DA_CASE01_TR_ppp_0_200\CV10-TR\';
 src_pat     = '%s/s%04d.mat';
 dst_pat     = src_pat;

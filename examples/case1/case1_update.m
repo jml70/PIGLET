@@ -13,7 +13,7 @@ if isunix
 else
     src_dir     = 'L:\DAChallenge\DA_CASE01_12092025\';
 end
-dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/';
+dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/';
 
 % training dataset
 input_pat       = '%s/%s/epoch%d/MirrorGP128-t%05d.mat';
@@ -27,10 +27,10 @@ b_fit           = true;%false & ispc;
 b_save          = true;
 
 % range of data to process
-epoch           = 3;           % index of epoch, or -1 to use latest
+epoch           = -1;           % index of epoch, or -1 to use latest
 
 % fitting parameters
-b_update_mean   = true;     % iteratively update estimate of mean flow?
+b_update_mean   = false;     % iteratively update estimate of mean flow?
 b_isotropic_noise=false;     % use isotropic noise model?
 b_symmetry      = false;      % apply symmetry in y and z plane?
 
@@ -64,8 +64,8 @@ end
 model_old       = output_file_fun(epoch);
 fprintf('Loading correlation object from previous epoch\n');
 fprintf('   epoch%d: %s\n', epoch, model_old);
-fs              = load(model_old, 'tstep_range');
-src_range       = fs.tstep_range;
+fs              = load(model_old, 'src_range');
+src_range       = 0:6:50;%fs.src_range;
 fprintf('samples within each timstep:\n');
 disp(src_range);
 
@@ -79,12 +79,12 @@ for n = 1 : length(src_range)
     input_file  = input_file_fun(epoch, src_range(n));
     if exist(input_file, 'file') ~= 0
         % add training samples to list of samples used
-        fs          = load(input_file, 'tstep_range');
-        s0vec       = [s0vec; fs.tstep_range(1)];
-        src_range_found = union(fs.tstep_range, src_range_found);
+        fs          = load(input_file, 'src_range');
+        s0vec       = [s0vec; fs.src_range(1)];
+        src_range_found = union(fs.src_range, src_range_found);
     end
 end
-src_range_found  = src_range_found(:)';
+src_range_found     = src_range_found(:)';
 n_samples_found     = length(src_range_found);
 b_used_for_training = ismember(src_range_found, src_range);
 n_batches           = length(s0vec);
@@ -94,7 +94,7 @@ if n_batches < 1
     error('no training data found');
 end
 if n_samples_found < n_samples_expected
-    error('found fewer training data than expected');
+    warning('found fewer training data than expected');
 end
 if ~isempty(setdiff(src_range_found(:), src_range(:)))
     warning('there were the same number of training data, but the samples were different')
@@ -115,7 +115,7 @@ for n = 2 : n_batches
     fs_new          = load(input_file);
     %% accumulate
     fs.gpmodel.accumulate(fs_new.correlation);
-    fs.tstep_range = union(fs.tstep_range, fs_new.src_range);
+    fs.src_range = union(fs.src_range, fs_new.src_range);
 end
 
 % check
@@ -123,7 +123,7 @@ fprintf('Combined model has data from %d process realisations\n', fs.gpmodel.nWe
 
 %% report
 fprintf('Updated model contains data from:\n');
-disp(fs.tstep_range);
+disp(fs.src_range);
 
 %% fit new model
 if b_fit
@@ -141,7 +141,7 @@ if b_fit
         mkdir(model_dir);
     end
     fs.input_pat                = input_pat;
-    fs.tstep_range              = src_range;
+    fs.src_range              = src_range;
     % training options
     fs.training                 = struct();
     fs.training.src_range       = src_range;

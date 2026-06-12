@@ -7,14 +7,14 @@ addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters
-dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/epoch4/';
+dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_200/CV10-SP/';
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\';
-src_pat             = '%s/%s/s%04d-newmean.mat';
+src_pat             = '%s/%s/s%04d-mirror192.mat';
 %src_pat             = '%s/%s/s%04d-linear.mat';
 tstep               = 24;
 
 font_size           = 28;
-fig_offset          = 20;
+fig_offset          = 60;
 b_plot_velocity     = 1;
 b_plot_pressure     = 1;
 b_plot_vorticity    = 1;
@@ -65,10 +65,10 @@ ds.enstrophy = sum(ds.omega.^2,4);
 
 %% cross-validation with reserved data points
 % exclude near edges
-ok          = ds.xp_ref{1}(1,:) > 0.0025 & ds.xp_ref{1}(1,:) < 0.975;
-ds.xp_ref{1}= ds.xp_ref{1}(:,ok);
-ds.up_ref{1}= ds.up_ref{1}(:,ok);
-ds.ap_ref{1}= ds.ap_ref{1}(:,ok);
+% ok          = ds.xp_ref{1}(1,:) > 0.0025 & ds.xp_ref{1}(1,:) < 0.975;
+% ds.xp_ref{1}= ds.xp_ref{1}(:,ok);
+% ds.up_ref{1}= ds.up_ref{1}(:,ok);
+% ds.ap_ref{1}= ds.ap_ref{1}(:,ok);
 
 xp_cv       = ds.xp_ref{1};
 up_cv       = ds.up_ref{1};
@@ -82,16 +82,17 @@ Ub11113     = zeros(1,1,1,1,3);
 Ub11113(1)  = flow.U_bulk;
 u_dudx      = sum(reshape(ds.ui_recon, [n_grid 1 3]) .* ds.vgt, 5);
 %u_dudx      = sum(Ub11113 .* ds.vgt, 5);
+ds.up_cross = nan(size(ds.xp_ref{1}));
 for c=1:3
-    up_interp(c,:) = interpn(ds.x1vec, ds.x2vec, ds.x3vec, ...
+    ds.up_cross(c,:) = interpn(ds.x1vec, ds.x2vec, ds.x3vec, ...
         ds.ui_recon(:,:,:,c), ...
-        xp_cv(1,:), xp_cv(2,:), xp_cv(3,:), 'spline');
-
+        ds.xp_ref{1}(1,:), ds.xp_ref{1}(2,:), ds.xp_ref{1}(3,:), 'spline');
     u_dudx_interp(c,:) = interpn(ds.x1vec, ds.x2vec, ds.x3vec, ...
         u_dudx(:,:,:,c), ...
         ds.xp{1}(1,:), ds.xp{1}(2,:), ds.xp{1}(3,:), 'spline');
 end
-ui_error    = up_interp - up_cv;
+ui_error    = ds.up_cross - up_cv;
+%z_score     = ui_error ./ sqrt(ds.up_cross_uncertainty + ds.u_noise_var(:));
 ui_error_rms= sqrt(mean(ui_error.^2, 2));
 ui_mse      = mean(ui_error.^2,'all')*3;% 3 comes from sum over dimension 4
 fprintf('cross-validation with %d points\n', n_cv);
@@ -109,11 +110,13 @@ a_recon_rms = rms(ds.ap_recon,2);
 a_plus      = flow.u_tau^3/flow.nu;
 R_a_ap      = zeros(3,3);
 R_a_ududx   = zeros(3,3);
+a_mixed     = u_dudx_interp;% ds.ap_recon;%ds.ac_recon*0.75 + ds.ap_recon*0.25;
+
 for i = 1 : 3
     for j = 1 : 3
         R   = corrcoef(ds.ap{1}(i,:), ds.ap_recon(j,:));
         R_a_ap(i,j) = R(1,2);
-        R   = corrcoef(ds.ap{1}(i,:), u_dudx_interp(j,:));
+        R   = corrcoef(ds.ap{1}(i,:), a_mixed(j,:));
         R_a_ududx(i,j) = R(1,2);
     end
 end
@@ -122,8 +125,8 @@ fprintf('RMS acceleration: %6.3f %6.3f %6.3f m/s^2\n', a_meas_rms);
 fprintf('                  %6.3f %6.3f %6.3f + units\n', a_meas_rms/a_plus);
 fprintf('RMS model accn:   %6.3f %6.3f %6.3f m/s^2\n', a_recon_rms);
 fprintf('                  %6.3f %6.3f %6.3f + units\n', a_recon_rms/a_plus);
-fprintf('RMS accn noise:   %6.3f %6.3f %6.3f m/s^2\n', sqrt(ds.a_noise_var));
-fprintf('                  %6.3f %6.3f %6.3f + units\n', sqrt(ds.a_noise_var)/a_plus);
+%fprintf('RMS accn noise:   %6.3f %6.3f %6.3f m/s^2\n', sqrt(ds.a_noise_var));
+%fprintf('                  %6.3f %6.3f %6.3f + units\n', sqrt(ds.a_noise_var)/a_plus);
 
 fprintf('correlation between measured acceleration and model acceleration:\n')
 disp(R_a_ap);

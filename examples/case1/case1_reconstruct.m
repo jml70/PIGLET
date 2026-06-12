@@ -13,12 +13,12 @@ else
 end
 dset            = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/';
 input_pat       = '%s/%s/s%04d.mat';
-recon_pat       = '%s/%s/epoch%d/s%04d-newmean.mat';
-initial_pat     = '%s/%s/epoch%d/s%04d-nonlin.mat';
-model_pat       = '%s/%s/../epoch%d/MirrorGP128.mat';
-train_pat       = '%s/%s/../epoch%d/MirrorGP128-t00000.mat';
-tstep_range     = 24;%2:5:49;
-epoch           = 4;    % epoch of model to use for reconstruction
+recon_pat       = '%s/%s/epoch%d/s%04d-nonlin.mat';
+initial_pat     = '%s/%s/epoch%d/s%04d-Exact.mat';
+model_pat       = '%s/%s/epoch%d/MirrorGP128.mat';
+train_pat       = '%s/%s/epoch%d/MirrorGP128-t00000.mat';
+tstep_range     = 24;% 0:6:48;%2:5:49;
+epoch           = 5;%-1;    % epoch of model to use for reconstruction
 
 % boundary conditions
 b_apply_bc      = 1;    % apply no slip boundary condition?
@@ -30,13 +30,13 @@ algorithm       = 'MAP';    % algorithm for reconstruction: Exact, PoE or MAP
 % options for PoE and Exact GPR methods
 checkoutput     = false;    % check output exists before processing
 ensemble_training= true;    % add conditional ensemble to training data for Expectation-Maximisation routine?
-ensemble_uncertainty=false; % evaluate uncertainty from ensemble
+ensemble_uncertainty=true; % evaluate uncertainty from ensemble
 ensemble_size   = 30;       % if empty, use model default
 
 % options for MAP method
-b_use_acceleration=0;       % use acceleration information?
-b_use_initial    = 0;       % use initial condition loaded from file
-n_p_max_kernel  = 50e3/4;   % maximum number of particles to for kernel with MAP/PoE method
+b_use_acceleration=1;       % use acceleration information?
+b_use_initial    = 1;       % use initial condition loaded from file
+n_p_max_kernel  = 1;%50e3;   % maximum number of particles to for kernel with MAP/PoE method
 n_max_iter      = 2000;      % maximum number of iterations for MLE
 
 font_size       = 20;
@@ -57,6 +57,14 @@ if ~isnan(slurm_n_tasks) && ~isnan(slurm_task_id)
     fprintf('SLURM job %d of %d\n', slurm_task_id, slurm_n_tasks);
     fprintf('dataset: %s\n', dset);
     disp(tstep_range);
+end
+
+%% load correlation object from current epoch
+if epoch < 0
+    fprintf('Searching for latest epoch...\n');
+    model_file_fun = @(epoch) sprintf(model_pat, src_dir, dset, epoch);
+    epoch       = find_last_file(model_file_fun, 0);
+    fprintf('latest model found at epoch %d\n', epoch);
 end
 
 %% load correlation from file
@@ -118,7 +126,9 @@ for tstep = tstep_range
     % use grid defined by reference
     [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
     n_grid          = size(x1m);
-    xquery          = [x1m(:) x2m(:) x3m(:)].';
+    xquery_grid     = [x1m(:) x2m(:) x3m(:)].';
+    % add cross-validation locations to queyr
+    xquery          = [ds.xp_ref{1}, xquery_grid];
 
     %% apply boundary condition
     % generate pseudo-data which encode the no-slip boundary condition at
@@ -191,14 +201,16 @@ for tstep = tstep_range
     ds.options      = recon.options;
 
     %% store in structure
+    % store uncertainty
+    n_cross         = length(ds.xp_ref{1});
+    ds.up_cross     = recon.velocity(:, 1:n_cross);
+    ds.up_cross_uncertainty = recon.uncertainty(:, 1:n_cross);
+    recon.velocity(:,1:n_cross) = [];
+    recon.uncertainty(:,1:n_cross) = [];
+    % store 
     ds.ui_recon     = permute(reshape(recon.velocity   , [3   n_grid]), [2 3 4 1]);
     ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3   n_grid]), [2 3 4 1]);
-    if recon.options.EnsembleUncertainty
-        ds.ui_ensemble=reshape(recon.ensemble.output, 3, n_grid(1), n_grid(2), n_grid(3), []);
-        ds.ui_ensemble=permute(ds.ui_ensemble, [2 3 4 1 5]);% nx,ny,nz,3,T
-    else
-        ds.ui_ensemble=ds.ui_recon;
-    end
+        
     fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
 
     %% solve for vgt, pressure and acceleration
@@ -209,10 +221,10 @@ for tstep = tstep_range
     ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, ds.xp{1});
     ds.up_cross     = gpmodel.designMatrixProduct(ds.weights, ds.xp_ref{1});
     fprintf('   solving for velocity gradient...\n')
-    ds.vgt          = gpmodel.vgt(ds.weights, xquery);
+    ds.vgt          = gpmodel.vgt(ds.weights, xquery_grid);
     ds.vgt          = permute(reshape(ds.vgt, [3 3 n_grid]), [3 4 5 1 2]);
     fprintf('   solving for acceleration field...\n');
-    ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
+    ds.a_recon      = gpmodel.acceleration(xquery_grid, ds.weights);
     ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
     % solve for acceleration on particles
     % bug in DA challenge data means (u.grad u) is better predictor of
@@ -220,17 +232,24 @@ for tstep = tstep_range
     ds.ap_recon     = gpmodel.acceleration(ds.xp{1}, ds.weights);
     ds.ac_recon     = gpmodel.convectiveAcceleration(ds.xp{1}, ds.weights);
     fprintf('   solving for pressure field...\n')
-    ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
+    ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery_grid);
     ds.p_recon      = reshape(ds.p_recon, n_grid);
     % don't save weights
-    ds              = rmfield(ds,'weights');
+    if strcmpi(algorithm,'MAP') == false
+        ds          = rmfield(ds,'weights');
+    end
 
     %% report cross-validation statistics
     n_cross         = size(ds.up_ref{1},2);
     u_cross_error   = ds.up_cross - ds.up_ref{1};
     u_cross_rms     = rms(u_cross_error,2);
+    u_cross_sigma   = sqrt(ds.up_cross_uncertainty + ds.u_noise_var);
+    z_score         = u_cross_error ./ u_cross_sigma;
+    z_score_ms      = mean(z_score.^2,2);
     
     fprintf('   cross-validation error %0.3f %0.3f %0.3f U_bulk (%d particles)\n', u_cross_rms/flow.U_bulk, n_cross);
+    fprintf('   rms uncertainty:       %0.3f %0.3f %0.3f U_bulk\n', rms(u_cross_sigma,2)/flow.U_bulk);
+    fprintf('   mean square z score:   %0.3f %0.3f %0.3f\n', z_score_ms);
     for i = 1 : 3
        R_cross      = corrcoef(ds.up_ref{1}(i,:), ds.up_cross(i,:)); 
        p_cross      = polyfit(ds.up_cross(i,:), ds.up_ref{1}(i,:), 1);
@@ -253,6 +272,7 @@ if ensemble_training && strcmpi(algorithm, 'MAP') == false
     fs.src_range    = tstep_range;
     fprintf('saving updated model with training data to %s\n', train_file);
     save(train_file, '-fromstruct', fs, '-v7.3');
+    case1_update;
 end
 
 %% 
