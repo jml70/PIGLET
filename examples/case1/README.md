@@ -99,6 +99,7 @@ The script is also compatible with SLURM array jobs for parallel cluster executi
 It also performs cross-validation against the withheld particle subset and reports interpolation error statistics.
 
 You should generate output that looks like this:
+
 <img width="800" alt="Velocity field reconstructed for time resolved case at timestep 24 and seeding concentration of 0.050 ppp" src="figures/case1_TR_ppp_0_050_024.png" />
 
 # Export to challenge submission format
