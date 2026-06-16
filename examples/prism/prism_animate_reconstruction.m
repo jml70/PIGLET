@@ -1,4 +1,3 @@
-addpath([pwd '/../../../misc/']);
 addpath([pwd '/../../']);
 makepath;
 

@@ -4,7 +4,6 @@
 % regression
 % 
 addpath([pwd '/../../']); 
-addpath([pwd '/../../../misc']); 
 makepath;
 
 %% input parameters
@@ -41,7 +40,6 @@ font_size       = 20;       % font size for plots
 partition_method='random'; % method for partitioning input into experts
 poe_expert_size = 2000;     % max number of particles for PoE experts
 normalised      = false;    % if true, process weights are normalised
-fourier_weights = false;    % if true, apply PoE to Fourier weights
 
 % Ensemble generation options
 ensemble_size   = 30;       % ensemble size. if empty, use model default
@@ -93,11 +91,6 @@ warning('fixing viscosity');
 gpmodel.nu      = 1.0480e-3;
 warning('fixing acceleration noise variance')
 gpmodel.accNoiseVariance = gpmodel.noiseVariance * 2.3666e+04;
-if fourier_weights
-    gpmodel.weightFormat = 2;
-else
-    gpmodel.weightFormat = 1;
-end
 
 clear fs;
 if isa(gpmodel, 'HomogeneousGP')

@@ -13,7 +13,7 @@ makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
-model_pat      = '%s/downsample32x/noise1/72refactor/epoch0/ChannelGP.mat';
+model_pat       = '%s/downsample32x/noise1/72refactor/epoch0/ChannelGP.mat';
 input_pat       = '%s/downsample32x/t%06d/s%04d-noise1.mat';
 sample_range    = 1 : 72;
 tstep_range     = 50e3;%50000 : 500 : 60000;

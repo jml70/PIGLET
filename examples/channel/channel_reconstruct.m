@@ -2,7 +2,6 @@
 %
 % perform Gaussian process regression of turbulent channel flow
 addpath([pwd '/../../']);
-addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters

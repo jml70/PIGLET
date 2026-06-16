@@ -1,13 +1,12 @@
-addpath([pwd '/../../../misc/']);
 addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
-dataset             = 'gpr';
+dataset             = 'vic';
 src_dir             = 'L:\ptvdata\SquarePrism\';
 if strcmp(dataset,'vic')
     recon_pat       = '%s/%s/t%05d/VIC/B00001.mat';
-    dset            = 'DS90_FP10';
+    dset            = 'DS10_FP10';
     fig_offset      = 100;
     maybeclf        = @() gcf;
 elseif strcmp(dataset, 'tcf')
@@ -153,9 +152,13 @@ faces = [1 3 4 2;   % -x face
          2 4 8 6];  % +z face
 
 % Plot cuboid
-% patch('Vertices',[X' Y' Z'],'Faces',faces, ...
-%       'FaceColor',[1 1 1]*0.2, 'EdgeColor','k');
+patch('Vertices',[X' Y' Z'],'Faces',faces, ...
+      'FaceColor',[1 1 1]*0.2, 'EdgeColor','k');
 hold on;
+% plot flow
+for p0 = [1.8 0 -0.37; .9 0 -0.37; -.9 0 -0.37; -1.8 0 -0.37]'
+    mArrow3(p0, p0 + [0 .7 0]', 'Color', 'k', 'stemWidth', 0.05, 'tipWidth', 0.1);
+end
 
 if showvec
     plot3(xp_sel(1,:)/flow.H, xp_sel(2,:)/flow.H, xp_sel(3,:)/flow.H, 'ko', 'markerfacecolor', 'k', 'markersize', 4);
@@ -194,8 +197,8 @@ if showsurf
 end
 axis equal xy;
 xlim(x1vec([1 end])/flow.H);
-%ylim([-0.5 x2vec(end)/flow.H]);
-ylim(x2vec([1 end])/flow.H);
+ylim([-0.5 x2vec(end)/flow.H]);
+%ylim(x2vec([1 end])/flow.H);
 zlim(x3vec([1 end])/flow.H);
 view(30,-60);
 camup([1 0 0]);

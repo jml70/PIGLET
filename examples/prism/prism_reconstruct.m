@@ -3,7 +3,6 @@
 % perform GP reconstruction of flow behind a square cylinder using
 % homogeneous gaussian process model
 addpath([pwd '/../../']);
-addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters

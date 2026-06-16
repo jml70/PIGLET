@@ -1,6 +1,5 @@
 addpath([pwd '/../../'])
 makepath;
-addpath([pwd '/../../../misc'])
 
 %% input parameters
 src_dir                 = 'L:\ptvdata\SquarePrism\';

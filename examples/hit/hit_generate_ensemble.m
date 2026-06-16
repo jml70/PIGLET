@@ -2,7 +2,6 @@
 % draw unconditional realisations of a flow field from a Gaussian process
 
 addpath([pwd '/../../']); 
-addpath([pwd '/../../../misc']); 
 makepath;
 
 %% input parameters

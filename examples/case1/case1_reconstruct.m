@@ -1,7 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
 % perform Kriging reconstruction of case 1 from data assimilation challenge
-addpath([pwd '/../../../misc']);
 addpath([pwd '/../../']);
 makepath;
 

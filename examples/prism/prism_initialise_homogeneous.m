@@ -2,7 +2,6 @@
 %
 % initialise HomogeneousGP model from point cloud of position and velocity data
 addpath([pwd '/../../']);
-addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters

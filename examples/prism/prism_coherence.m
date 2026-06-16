@@ -3,8 +3,8 @@
 % evaluate temporal coherence of flow fields 
 
 addpath([pwd '/../..']);
-addpath([pwd '/../../../misc']);
 makepath;
+
 %% input parameters
 % bins for z-score statistics
 n_z_bins            = 200;

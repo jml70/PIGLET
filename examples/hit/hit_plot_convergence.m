@@ -2,7 +2,6 @@
 % plot convergence of GPR
 
 addpath([pwd '/../../']);
-addpath([pwd '/../../../misc']);
 
 makepath;
 

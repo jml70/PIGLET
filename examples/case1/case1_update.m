@@ -4,7 +4,6 @@
 % based on previous reconstructions using Gaussian process regression
 
 addpath([pwd '/../../']);
-addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters

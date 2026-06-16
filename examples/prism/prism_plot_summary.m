@@ -1,5 +1,4 @@
-addpath([pwd '/../../../misc/'])
-addpath([pwd '/../../'])
+addpath([pwd '/../../']);
 makepath;
 
 %% input parameters
