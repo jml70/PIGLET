@@ -4,10 +4,10 @@ addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
 
 %% input parameters
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\models';
-correl_pat          = '%s/IsotropicGP-SP.mat';
-r_cut               = 0.05;% cutoff length-scale for fit
-initial_guess       = 'zero'; % uniform, lsq or zero
-algorithm           = 'sqp';%'trust-region-reflective'; % trust-region-reflective, interior-point, 'active-set';
+correl_pat          = '%s/IsotropicGP.mat';
+r_cut               = 0.2;% cutoff length-scale for fit
+initial_guess       = 'uniform'; % uniform, lsq or zero
+algorithm           = 'active-set';%'trust-region-reflective'; % trust-region-reflective, interior-point, 'active-set';
 font_size           = 24;
 n_kappa             = 128;
 
@@ -34,8 +34,8 @@ gpmodel.n_kappa     = length(kvec);
 
 %% fit using log likelihood model
 fprintf('fitting maximum likelihood estimate\n')
-gpmodel.fit(r_cut, 'InitialGuess', initial_guess, ...
-    'Algorithm', algorithm);
+%gpmodel.fit(r_cut, 'InitialGuess', initial_guess, ...
+%    'Algorithm', algorithm);
 % set acceleration noise variance
 posErrorVariance    = gpmodel.noiseVariance / sum(flow.Vstencil.^2);
 gpmodel.accNoiseVariance = sum(flow.Astencil.^2) * posErrorVariance;
@@ -104,6 +104,7 @@ xlabel('$\kappa \eta$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$E_{11}$', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
 axis tight;
+pbaspect([4/3 1 1]);
 %ylim([1e-6 1e-3]);
 
 %% plot the gpmodel functions
@@ -122,11 +123,13 @@ pbaspect([4/3 1 1]);
 ylim([-0.2 1.1]);
 xlim([0 rvec(end)/eta_ref]);
 xlabel('$r/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$R_{LL}/u''^2, R_{NN}/u''^2$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$R_{LL}/{u''}^2, R_{NN}/{u''}^2$', 'interpreter', 'latex', 'fontsize', font_size);
 set(legend,'interpreter','latex','fontsize',font_size,'location','northeast','numcolumns',2);
 set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');
 hold on;
 %set(gca,'xscale','log')
+
+exportgraphics(gcf, 'figures/case1_isotropic_correlation.png', 'ContentType', 'Image');
 
 return;
 

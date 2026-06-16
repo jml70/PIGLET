@@ -7,23 +7,26 @@ makepath;
 
 %% input parameters
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\';
-hit_model_pat       = '%s/models/IsotropicGP-SP.mat';
-hom_model_pat       = '%s/DA_CASE01_TR_ppp_0_200/epoch0/MirrorGP128.mat';
+mean_model_pat      = '%s/../MeanFlow.mat';
+hit_model_pat       = '%s/models/IsotropicGP.mat';
+hom_model_pat       = '%s/DA_CASE01_TR_ppp_0_050/CV10-SP/epoch0/MirrorGP128.mat';
 font_size           = 24;
 truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
-b_incompressible    = true; % apply incompressibility to mean flow
-b_mirror            = true;
 n_grid_x            = 128;
-
-%% load mean flow
-mean_file           = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';
-[Vmean, flow]       = case1_loadmean(mean_file);
 
 %% start parallel pool
 pool                = gcp('nocreate');
 if isempty(pool)
     pool            = parpool('Threads');
 end
+
+
+%% load mean flow model
+mean_file           = sprintf(mean_model_pat, src_dir);
+fprintf('loading mean flow from %s\n', mean_file);
+fs                  = load(mean_file);
+duct                = fs.duct;
+flow                = fs.flow;
 
 %% load HIT isotropic GP model
 hit_model_file     = sprintf(hit_model_pat, src_dir);
@@ -37,80 +40,70 @@ u_prime             = sqrt(u_var);
 fprintf('done\n');
 
 %% create homogeneous GP model
-if b_mirror
-    n_grid          = [1 2 2] * n_grid_x;
-    dx              = [2 4 4] * flow.h ./ n_grid;
-else
-    % increase resolution to account for periodicity of the homogeneous GP model
-    n_grid          = [1 1 1] * n_grid_x; 
-    % spacing between grid elements
-    dx              = [2 2 2] * flow.h ./ n_grid;
-end
+n_grid              = [1 2 2] * n_grid_x;
+dx                  = [2 4 4] * flow.h ./ n_grid;
 domainSize          = n_grid .* dx;
 % create uniform grid 
-x1pad               = hit.x1vec(1) + (0 : (n_grid(1)-1)) / n_grid(1) * domainSize(1);
-x2pad               = hit.x2vec(1) + (0 : (n_grid(2)-1)) / n_grid(2) * domainSize(2);
-x3pad               = hit.x3vec(1) + (0 : (n_grid(3)-1)) / n_grid(3) * domainSize(3);
+x1pad               = (0 : (n_grid(1)-1)) / n_grid(1) * domainSize(1);
+x2pad               = (0 : (n_grid(2)-1)) / n_grid(2) * domainSize(2);
+x3pad               = (0 : (n_grid(3)-1)) / n_grid(3) * domainSize(3);
 fprintf('creating HomogeneousGP model on %dx%dx%d grid\n', n_grid(1), n_grid(2), n_grid(3));
 hom                 = HomogeneousGP(x1pad, x2pad, x3pad);
 
-%% hack: override mean flow field
-if b_mirror
-    %% mirror mean flow field to create antisymmetric flow
-    hit.x1vec       = linspace(0, 1, 5) * 2*flow.h;
-    hit.x2vec       = [Vmean.y Vmean.y(2:end)+2*flow.h];
-    hit.x3vec       = [Vmean.z Vmean.z(2:end)+2*flow.h];
-    U_mean          = cat(1, Vmean.U, -Vmean.U(2:end,:,:)); % mirror image in y=0
-    U_mean          = cat(2, U_mean, -U_mean(:,2:end,:));   % mirror image in z=0
-    hit.U_mean      = repmat(shiftdim(U_mean,-1), [5 1 1 1]);
-    hit.domainSize  = [4 4 4]*flow.h;
-    hit.domain      = [0 0 0; 4 4 4]*flow.h;
-    hit.n_x         = [length(hit.x1vec) length(hit.x2vec) length(hit.x3vec)];
-else
-    hit.x1vec       = linspace(0, 1, 5) * 2*flow.h;
-    hit.x2vec       = Vmean.y;
-    hit.x3vec       = Vmean.z;
-    hit.U_mean      = repmat(shiftdim(Vmean.U,-1), [5 1 1 1]);
-    hit.domainSize  = [2 2 2]*flow.h;
-    hit.domain      = [0 0 0; 2 2 2]*flow.h;
-    hit.n_x         = [length(hit.x1vec) length(hit.x2vec) length(hit.x3vec)];
-end
+%% override mean flow field
+% map mean flow coordinate to periodic domain [0,2h] x [0,2h] x [0,2h]
+x1map               = hom.x1vec;
+x2map               = mod(hom.x2vec, 2*flow.h);
+x3map               = mod(hom.x3vec, 2*flow.h);
+% map to nearest wall-normal coordinate
+x2map               = min(x2map, 2*flow.h - x2map);
+x3map               = min(x3map, 2*flow.h - x3map);
+% compute mean flow at new grid points
+[x1m,x2m,x3m]       = ndgrid(x1map, x2map, x3map);
+xquery              = [x1m(:) x2m(:) x3m(:)]';
+U_mean              = reshape(duct.meanFlow(xquery)', [size(x1m) 3]); % n1, n2, n3, 3
+% apply antisymmetry condition to mean flow
+flip2               = 1 - 2*(hom.x2vec > 2*flow.h);
+flip3               = 1 - 2*(hom.x3vec > 2*flow.h);
+U_mean              = U_mean .* reshape(flip2, [1 hom.n_x(2) 1]) .* reshape(flip3, [1 1 hom.n_x(3)]);
+% update mean flow field in HIT object
+hit.x1vec           = hom.x1vec;
+hit.x2vec           = hom.x2vec;
+hit.x3vec           = hom.x3vec;
+hit.U_mean          = U_mean;
+hit.domainSize      = domainSize;
+hit.domain          = [0 0 0; domainSize];
+hit.n_x             = [length(hit.x1vec) length(hit.x2vec) length(hit.x3vec)];
 
 %% initialise with spectrum and mean flow from HIT
 hom.fromIsotropicGP(hit, 'Truncate', truncate);
 
-if b_mirror
-    % spectral density of even modes should be zero in y and z directions
-    hom.kernelFactor(:,:,:,1:2:end,:) = 0;
-    hom.kernelFactor(:,:,:,:,1:2:end) = 0;
-    % re-scale kernel to give same variance
-    hom.updateVariance();
-    hom_var = hom.variance([0;0;0]);
-    hit_var = hit.variance([0;0;0]);
-    scale   = sqrt(sum(hit_var) / sum(hom_var));
-    hom.kernelFactor = hom.kernelFactor * scale;
-    % update variance
-    hom.updateVariance();
-end
+% spectral density of even modes should be zero in y and z directions
+hom.kernelFactor(:,:,:,1:2:end,:) = 0;
+hom.kernelFactor(:,:,:,:,1:2:end) = 0;
+% re-scale kernel to give same variance
+hom.updateVariance();
+hom_var = hom.variance([0;0;0]);
+hit_var = hit.variance([0;0;0]);
+scale   = sqrt(sum(hit_var) / sum(hom_var));
+hom.kernelFactor = hom.kernelFactor * scale;
+% update variance
+hom.updateVariance();
 
 fprintf('done\n');
 
-%% hack: 
-
-%% optional: apply incompressibility to mean flow
-if b_incompressible
-    fprintf('applying incompressibility to mean flow\n');
-    [k1m,k2m,k3m]   = ndgrid(hom.k1vec, hom.k2vec, hom.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    kmat            = cat(4, k1m, k2m, k3m); % obj.n_x(1), obj.n_x(2), obj.n_x(3), 3
-    clear k1m k2m k3m;
-    kmat            = permute(kmat, [4 5 1 2 3]); % 3, 1, obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    kikj            = kmat .* permute(kmat, [2 1 3 4 5]);% 3, 3, obj.n_x
-    k2              = sum(kmat.^2, 1); % 1,1,obj.n_x(1), obj.n_x(2), obj.n_x(3)
-    kikj            = kikj ./ k2;
-    kikj(:,:,1,1,1) = 0;
-    hom.meanWeights = hom.meanWeights - pagemtimes(kikj, hom.meanWeights); % project out component of mean flow parallel to k
-    clear khat kmat k2 w_dot_k;
-end
+%% apply incompressibility to mean flow
+fprintf('applying incompressibility to mean flow\n');
+[k1m,k2m,k3m]   = ndgrid(hom.k1vec, hom.k2vec, hom.k3vec); % obj.n_x(1), obj.n_x(2), obj.n_x(3)
+kmat            = cat(4, k1m, k2m, k3m); % obj.n_x(1), obj.n_x(2), obj.n_x(3), 3
+clear k1m k2m k3m;
+kmat            = permute(kmat, [4 5 1 2 3]); % 3, 1, obj.n_x(1), obj.n_x(2), obj.n_x(3)
+kikj            = kmat .* permute(kmat, [2 1 3 4 5]);% 3, 3, obj.n_x
+k2              = sum(kmat.^2, 1); % 1,1,obj.n_x(1), obj.n_x(2), obj.n_x(3)
+kikj            = kikj ./ k2;
+kikj(:,:,1,1,1) = 0;
+hom.meanWeights = hom.meanWeights - pagemtimes(kikj, hom.meanWeights); % project out component of mean flow parallel to k
+clear khat kmat k2 w_dot_k;
 
 %% check mean flow
 % sample a set of grid points in the measurement domain
@@ -138,13 +131,22 @@ omega = cat(4, ...
     vgt(:,:,:,2,1)-vgt(:,:,:,1,2));
 enstrophy = sum(omega.^2,4);
 
-%% plot enstrophy
+%% plot mean flow field
 figure(1);
 clf;
-pcolor(hom.x2vec, hom.x3vec, squeeze(enstrophy(1,:,:,1))', 'EdgeColor','none');
-caxis([0 1000]);
+pcolor(hom.x2vec/flow.h, hom.x3vec/flow.h, ...
+    squeeze(U_hom(1,:,:,1))' / flow.U_bulk, ...
+    'EdgeColor','none');
+clim([-1.2 1.2]);
+axis equal tight;
+xlabel('$y/h$', 'Interpreter', 'Latex', 'FontSize', font_size);
+ylabel('$z/h$', 'Interpreter', 'Latex', 'FontSize', font_size);
 cb=colorbar;
-title(cb,'Enstrophy')
+title(cb,'$U/U_{b}$','Interpreter','latex','FontSize',font_size);
+set([cb gca], 'TickLabelInterpreter', 'latex', 'FontSize', font_size);
+xlim([0 4]);
+ylim([0 4]);
+set(gca,'xtick',0:4,'ytick',0:4);
 
 %% compare two-point correlation
 rvec                = [0;1;0]*hom.x2vec;
@@ -157,6 +159,7 @@ R_hit               = permute(R_hit, [2 1 3 4]); % n1,3,3
 fprintf('saving %s\n', hom_model_file);
 fs.gpmodel          = hom;
 save(hom_model_file, '-struct', 'fs', '-v7.3');
+%warning('Save disabled for now');
 fprintf('done\n');
 
 %% report Reynolds stress tensor
@@ -167,9 +170,9 @@ disp(Rij/u_var);
 %% plot comparison of mean flow field
 figure(11);
 clf;
-scale=1;
-bg = vecnorm(U_error,2,4);
-ix1 = 1;
+scale   = 1;
+bg      = vecnorm(U_error,2,4);
+ix1     = 1;
 
 ry = 1 : 4 : hom.n_x(2);
 rz = 1 : 4 : hom.n_x(3);

@@ -1,6 +1,6 @@
 # Data Assimilation Challenge Case #1: Turbulent Duct Flow
 
-This folder provides scripts which can be used to reproduce the results of PIGLET's entry into the 2nd Data Assimilation Challenge.
+This folder provides scripts which can be used to reproduce the results of PIGLET's entry into the [2nd Data Assimilation Challenge](https://onera-flow-benchmarks.fr/en/Second_DA_1_Datasets).
 
 There are seven steps to this process:
 1. Import of the dataset into MATLAB format for
@@ -13,6 +13,16 @@ There are seven steps to this process:
 5. Reconstruct flow fields and further train the model using `case1_reconstruct.m`
 6. Evaluate and plot reconstructed flow fields using `case1_plot_reconstruction.m`
 7. Export data from MATLAB to the challenge submission format using `case1_export.m`
+
+# Description of the test case
+
+The case simulates a synthetic experiment derived from a scaled direct numerical simulation of the incompressible turbulence in a square duct at a friction Reynolds number $Re_\tau \approx 1000$.
+The flow is aligned with the $x_1$ direction with no-slip walls at $x_2 = 0$ and $2h$ and $x_3 = 0$ and $2h$, where $h = 0.1\text{m}$ is the half-height of the duct.
+The bulk flow velocity $U_b$ is 0.2m/s.
+The synthetic experiment provides the positions of tracers in a cubic box spanning $[0:h]\times [0:h] \times [0:h]$.
+There are between $1000$ and $200,000$ tracers, corresponding to seeding concentrations between $0.001$ and $0.200$ ppp.
+The highest seeding concentration represents a significant challenge for exact Gaussian process regression, since the kernel matrix alone would require $2.88\text{TB}$ of memory to store.
+Therefore, solution using an the Bayesian inference method implemented in `@HomogenousGP` is essential.
 
 # Importing the challenge datasets into MATLAB
 
@@ -41,15 +51,23 @@ A helper function **`case1_loadmean.m`** loads the reference DNS mean velocity f
 It assembles position/velocity pairs from every imported timestep and dataset, then fits a `SquareDuct` low-dimensional basis to the mean flow using regularised least squares. 
 The fitted model and associated flow statistics are saved to `MeanFlow.mat` for use by subsequent scripts.
 
+You should generate output that looks something like this:
+<img width="1000" alt="Mean flow field in a square duct learned by PIGLET" src="figures/case1_mean_flow.png" />
+<img width="1000" alt="Profiles of mean flow learned by PIGLET" src="figures/case1_mean_flow_profile.png" />
+
 # Training an initial `@IsotropicGP` model
 
 **`case1_train_isotropic.m`** builds a homogeneous isotropic Gaussian process (GP) model from the particle velocity data. 
-It accumulates two-point velocity structure functions into radial histograms over many timesteps, then stores the result as an `IsotropicGP` object (saved to `IsotropicGP-*.mat`). The model captures the turbulence energy spectrum, velocity variance, and measurement noise variance from the raw data.
+It accumulates two-point velocity structure functions into radial histograms over many timesteps, then stores the result as an `IsotropicGP` object.
+The model captures the turbulence energy spectrum, velocity variance, and measurement noise variance from the raw data.
 
 **`case1_fit_isotropic.m`** fits parametric spectral models to the structure-function histograms produced by `case1_train_isotropic.m`. 
-It solves a maximum-likelihood optimisation problem (using `fmincon` with a chosen algorithm, e.g. `sqp`) to determine the energy spectrum shape, turbulence intensity, and noise level. 
+It solves a maximum-likelihood optimisation problem (using `fmincon` with a chosen algorithm, e.g. `sqp`, `active-set`) to determine the energy spectrum shape, turbulence intensity, and noise level. 
 Acceleration noise variance is also estimated from the position-error budget. 
 The fitted model is written back to the same file.
+
+You should fit a model of the two-point correlation that looks something like this:
+<img width="1000" alt="Isotropic model of two-point correlation learned by PIGLET in a square duct flow" src="figures/case1_isotropic_correlation.png" />
 
 # Convert to a `@HomogeneousGP` model
 
