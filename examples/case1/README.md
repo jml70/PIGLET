@@ -52,8 +52,9 @@ It assembles position/velocity pairs from every imported timestep and dataset, t
 The fitted model and associated flow statistics are saved to `MeanFlow.mat` for use by subsequent scripts.
 
 You should generate output that looks something like this:
-<img width="1000" alt="Mean flow field in a square duct learned by PIGLET" src="figures/case1_mean_flow.png" />
-<img width="1000" alt="Profiles of mean flow learned by PIGLET" src="figures/case1_mean_flow_profile.png" />
+
+<img width="800" alt="Mean flow field in a square duct learned by PIGLET" src="figures/case1_mean_flow.png" />
+<img width="800" alt="Profiles of mean flow learned by PIGLET" src="figures/case1_mean_flow_profile.png" />
 
 # Training an initial `@IsotropicGP` model
 
@@ -67,15 +68,27 @@ Acceleration noise variance is also estimated from the position-error budget.
 The fitted model is written back to the same file.
 
 You should fit a model of the two-point correlation that looks something like this:
-<img width="1000" alt="Isotropic model of two-point correlation learned by PIGLET in a square duct flow" src="figures/case1_isotropic_correlation.png" />
+<img width="800" alt="Isotropic model of two-point correlation learned by PIGLET in a square duct flow" src="figures/case1_isotropic_correlation.png" />
 
 # Convert to a `@HomogeneousGP` model
 
-**`case1_hit_to_homogeneous.m`** converts the fitted isotropic GP (which assumes homogeneous isotropic turbulence) into a spatially-varying `HomogeneousGP` model suitable for the inhomogeneous duct flow. It mirrors the mean velocity field antisymmetrically about the duct walls to enforce the no-slip boundary condition via the method of images, then initialises the `HomogeneousGP` object from the isotropic energy spectrum using `fromIsotropicGP`.
+**`case1_hit_to_homogeneous.m`** converts the fitted isotropic GP into a `HomogeneousGP` model suitable for Gaussian Process Regression of very large datasets. 
+The boundary condition on the duct walls at $y = 0$ and $z = 0$ is applied via the method of images.
+This mirrors the velocity field antisymmetrically about the duct walls to enforce the no-slip boundary condition, then initialises the `HomogeneousGP` object from the isotropic energy spectrum using `fromIsotropicGP`.
+
+You should generate something that looks a bit like a Battenburg cake:
+
+<img width="800" alt="Antisymmetric model of the mean flow used by PIGLET to model square duct flow" src="figures/case1_mean_flow_antisymmetry.png" />
+
+Note that the two-point correlation function here illustrates the antisymmetry condition.
+Velocity fluctuations at $y=0$ are anticorrelated with those at $y=2h$.
+
+<img width="800" alt="Antisymmetric model of the mean flow used by PIGLET to model square duct flow" src="figures/case1_correlation_antisymmetry.png" />
+
 
 # Reconstruct flow fields and train using expectation-maximisation
 
-**`case1_reconstruct.m`** is the main reconstruction script. It loads a `HomogeneousGP` model and performs GPR velocity field reconstruction on the 3-D grid for each timestep. 
+**`case1_reconstruct.m`** is the main reconstruction script. It loads a `HomogeneousGP` model and performs GPR velocity field reconstruction on the 3D grid for each timestep. 
 Three reconstruction algorithms are supported: `Exact` (full GP posterior), `PoE` (product-of-experts approximation), and `MAP` (maximum a posteriori with optional acceleration data). 
 When `ensemble_training` is enabled, an ensemble of conditional realisations is drawn and added to the training set to iteratively refine the GP model via expectation-maximisation. Output files contain the reconstructed velocity field, velocity gradient tensor, pressure, and cross-validation residuals. 
 The script is also compatible with SLURM array jobs for parallel cluster execution.
@@ -85,9 +98,11 @@ The script is also compatible with SLURM array jobs for parallel cluster executi
 **`case1_plot_reconstruction.m`** loads a single reconstruction file and produces a suite of diagnostic plots: 2-D slices of velocity components, vorticity, enstrophy, pressure, and (optionally) posterior uncertainty weights. 
 It also performs cross-validation against the withheld particle subset and reports interpolation error statistics.
 
+You should generate output that looks like this:
+<img width="800" alt="Velocity field reconstructed for time resolved case at timestep 24 and seeding concentration of 0.050 ppp" src="figures/case1_TR_ppp_0_050_024.png" />
+
 # Export to challenge submission format
 
 **`case1_export.m`** converts the MATLAB reconstruction files into the HDF5 format required by the Data Assimilation Challenge submission portal. 
-For each seeding density, it reads the reconstructed velocity, velocity gradient tensor, and pressure fields from the corresponding `.mat` file, normalises the pressure to the reference point, and writes all fields as linear arrays into an `.h5` file following the challenge naming convention (e.g. `PIGLET-NONLIN_DA_CASE01_TR_ppp_0_050_PartFile_0024.h5`). 
+For each seeding density, it reads the reconstructed velocity, velocity gradient tensor, and pressure fields from the corresponding `.mat` file, normalises the pressure to the reference point, and writes all fields as linear arrays into an `.h5` file following the challenge naming convention. 
 The helper function **`case1_generate_DA_output.m`** handles the actual HDF5 write calls and is called directly by `case1_export.m`.
-

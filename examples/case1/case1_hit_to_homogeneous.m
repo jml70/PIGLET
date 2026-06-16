@@ -148,6 +148,8 @@ xlim([0 4]);
 ylim([0 4]);
 set(gca,'xtick',0:4,'ytick',0:4);
 
+exportgraphics(gcf, 'figures/case1_mean_flow_antisymmetry.png', 'ContentType', 'Image');
+
 %% compare two-point correlation
 rvec                = [0;1;0]*hom.x2vec;
 R_hom               = hom.covarianceTensor(rvec, [0;0;0]); % 3,n1,3,1
@@ -191,6 +193,8 @@ xlabel('$x$','interpreter','latex');
 ylabel('$y$','interpreter','latex');
 set(gca,'ticklabelinterpreter','latex','fontsize',20);
 
+
+
 %% plot comparison of models
 figure(10);
 clf;
@@ -204,11 +208,11 @@ for i = 1 : 3
             nexttile(3+i, [1 1]);
             disp([i j])
         end
-        plot(rvec(2,:), R_hom(:,i,j)/u_var, 'o-', 'DisplayName', 'Hom');
+        plot(rvec(2,:)/flow.h, R_hom(:,i,j)/u_var, 'o-', 'DisplayName', 'Hom');
         hold on;
-        plot(rvec(2,:), R_hit(:,i,j)/u_var, 'x-', 'DisplayName', 'HIT');
+        plot(rvec(2,:)/flow.h, R_hit(:,i,j)/u_var, 'x-', 'DisplayName', 'HIT');
     
-        plot([1 1]*domainSize(1), [-1 1], 'k--', 'HandleVisibility','off')
+        plot([1 1]*domainSize(1)/flow.h, [-1 1], 'k--', 'HandleVisibility','off')
     
         pbaspect([4/3 1 1]);
         box on;
@@ -216,5 +220,8 @@ for i = 1 : 3
         ylabel(sprintf('$R_{%d%d}(r)/{u''}^2$',i,j),'Interpreter','latex','FontSize',font_size);
         set(gca,'FontSize',font_size,'TickLabelInterpreter','latex');
         ylim([-1 1]);
+        set(gca,'xtick',0:4);
     end
 end
+
+exportgraphics(gcf, 'figures/case1_correlation_antisymmetry.png', 'ContentType', 'Image');

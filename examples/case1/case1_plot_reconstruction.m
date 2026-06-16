@@ -7,14 +7,14 @@ addpath([pwd '/../../../misc']);
 makepath;
 
 %% input parameters
-dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_200/CV10-SP/';
+dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/';
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\';
-src_pat             = '%s/%s/s%04d-mirror192.mat';
+src_pat             = '%s/%s/epoch0/s%04d-Exact.mat';
 %src_pat             = '%s/%s/s%04d-linear.mat';
 tstep               = 24;
 
 font_size           = 28;
-fig_offset          = 60;
+fig_offset          = 10;
 b_plot_velocity     = 1;
 b_plot_pressure     = 1;
 b_plot_vorticity    = 1;
@@ -200,7 +200,7 @@ if b_plot_velocity
     quiversc(x2m(ix1,ry,rz)/flow.h, ...
         x3m(ix1,ry,rz)/flow.h, ...
         ds.ui_recon(ix1,ry,rz,2), ...
-        ds.ui_recon(ix1,ry,rz,3), scale, 'k-');
+        ds.ui_recon(ix1,ry,rz,3), scale, 'k-', 'LineWidth', 1.5);
     
     axis equal tight xy;
     cb=colorbar;
