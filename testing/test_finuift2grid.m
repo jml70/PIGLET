@@ -1,9 +1,7 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test interpolation of periodic data using nonuniform inverse Fourier
 % transform nuift2grid
-cd ..
-makepath
-cd testing
+
 %% input
 N       = [65 33];
 ksize   = [7 7];

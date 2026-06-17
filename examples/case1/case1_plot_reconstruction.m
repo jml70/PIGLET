@@ -2,9 +2,6 @@
 % Example script to plot velocity field from data assimilation challenge
 % case 1
 
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 dset                = 'DA_CASE01_TR/DA_CASE01_TR_ppp_0_050/CV10-SP/';
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\';

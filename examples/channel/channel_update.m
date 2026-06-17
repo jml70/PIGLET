@@ -3,9 +3,6 @@
 % update Gaussian process model of turbulent channel flow
 % based on previous reconstructions using Gaussian process regression
 
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 % where to find the training data
 if isunix

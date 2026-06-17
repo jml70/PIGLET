@@ -1,6 +1,3 @@
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 dataset             = 'vic';
 src_dir             = 'L:\ptvdata\SquarePrism\';

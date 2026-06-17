@@ -2,8 +2,6 @@
 % hit_to_homogeneous.m
 % convert a HIT isotropic GP to a homogeneous GP model
 %
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 src_dir             = 'L:\DAChallenge\DA_CASE01_12092025\DA_CASE01_TR\';

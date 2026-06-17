@@ -2,8 +2,6 @@
 %
 % evaluate statistics of gaussian process regression reconstruction 
 % of the flow behind a square prism
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 % bins for z-score statistics

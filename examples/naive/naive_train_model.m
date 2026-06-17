@@ -1,6 +1,4 @@
-% train NaiveGP model on particle data
-makepath;
-addpath([pwd '/../misc']);
+% train IncompressibleGP model on particle data
 
 %% input parameters
 if isunix

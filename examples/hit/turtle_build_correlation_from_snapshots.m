@@ -1,6 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % build two-point, two-time correlation 
-makepath;
 
 %% input parameters
 sim_dir             = 'L:\turtle\p512\';

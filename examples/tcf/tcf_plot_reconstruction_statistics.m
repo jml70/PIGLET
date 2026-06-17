@@ -1,7 +1,3 @@
-addpath([pwd '/../shenfun/'])
-addpath([pwd '/../misc/'])
-makepath;
-
 %% input parameters
 dset_id                 = 3;
 cmap                    = brewermap(6, 'Dark2');

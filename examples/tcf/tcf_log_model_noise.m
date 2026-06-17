@@ -1,4 +1,3 @@
-makepath;
 src_dir            = '/scratch/jml1g18/tcf/Re180/';
 n_downsample_range = [32 8 2];
 n_train_range      = [72 360 1512];

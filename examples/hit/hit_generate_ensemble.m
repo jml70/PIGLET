@@ -1,9 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % draw unconditional realisations of a flow field from a Gaussian process
 
-addpath([pwd '/../../']); 
-makepath;
-
 %% input parameters
 model_dir       = 'L:/turtle/p512_decay/';
 model_pat       = '%s/downsample2x/noise1/HomogeneousGP128.mat';

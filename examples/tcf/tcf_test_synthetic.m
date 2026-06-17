@@ -2,7 +2,6 @@
 %
 % test the generation of synthetic velocity fields using random
 % realisations of turbulent channel flow
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

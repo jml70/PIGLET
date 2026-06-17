@@ -1,8 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
 % perform Gaussian process regression of turbulent channel flow
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

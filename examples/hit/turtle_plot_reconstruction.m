@@ -1,6 +1,3 @@
-addpath([pwd '/../../../misc/']);
-addpath(genpath([fileparts(mfilename('fullpath')) '/core']));
-
 %% input parameters
 src_dir             = 'L:\turtle\p512_decay';
 simname             = 'p512';

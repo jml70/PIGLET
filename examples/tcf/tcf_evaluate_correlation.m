@@ -2,8 +2,6 @@
 % accumulate training data from ChannelFlowCorrelation objects to
 % reconstruct the two point correlation and mean flow from multiple
 % datasets
-addpath([pwd '/../shenfun']);
-makepath;
 
 %% input parameters
 if isunix

@@ -3,10 +3,6 @@
 % train Gaussian process model of turbulent channel flow
 % based on previous reconstructions using Gaussian process regression
 
-addpath([pwd '/../shenfun']);
-addpath([pwd '/../misc']);
-makepath;
-
 %% input parameters
 % where to find the training data
 if isunix

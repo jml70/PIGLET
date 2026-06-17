@@ -1,9 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
 % perform Kriging reconstruction of Homogeneous isotropic turbulence
-addpath([pwd '/../shenfun']);
-addpath([pwd '/../misc']);
-makepath;
 
 %% input parameters
 if isunix

@@ -1,8 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
 % initialise HomogeneousGP model from point cloud of position and velocity data
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\ptvdata\SquarePrism\DS50_TR10\';

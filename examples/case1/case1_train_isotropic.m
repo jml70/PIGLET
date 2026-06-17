@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % build two point gpmodel from particle data
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 % replace src_dir with your path to the DA Challenge Dataset 

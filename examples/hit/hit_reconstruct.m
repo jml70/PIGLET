@@ -3,8 +3,6 @@
 % reconstruct and quantify uncertainty in flow fields with Gaussian process
 % regression
 % 
-addpath([pwd '/../../']); 
-makepath;
 
 %% input parameters
 % Paths to data

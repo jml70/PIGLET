@@ -2,10 +2,6 @@
 %
 % test the definition of the objective function for GP regression of
 % turbulent channel flow
-cd ..
-makepath;
-cd testing
-
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 correl_pat      = '%s/%s/epoch%d/GPModel.mat';

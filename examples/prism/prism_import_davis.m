@@ -1,7 +1,7 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % import davis VIC# reconstructions back into MATLAB format
-addpath([pwd '/../../'])
-makepath;
+
+% replace this with the path to your readimx installation
 addpath([pwd '/../../../readimx-v2.1.9-win64/']);
 
 %% input parameters

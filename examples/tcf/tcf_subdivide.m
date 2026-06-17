@@ -1,9 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % subdivide simulation into subdomains for testing of Kriging
 % reconstruction
-addpath([pwd '/../shenfun']);
-addpath([pwd '/../misc']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

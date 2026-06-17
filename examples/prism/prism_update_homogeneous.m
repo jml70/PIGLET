@@ -3,9 +3,6 @@
 % train Gaussian process model of prism wake flow
 % based on previous reconstructions using Gaussian process regression
 
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 
 % where to find the training data

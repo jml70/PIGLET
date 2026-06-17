@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test accelertion and velocity fields from turtle output
-addpath([pwd '/../']);
-makepath;
 
 %% input parameters
 if ispc

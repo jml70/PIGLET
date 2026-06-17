@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % build Gaussian process model from homogeneous isotropic turbulence data
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 if isunix

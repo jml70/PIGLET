@@ -3,9 +3,6 @@
 % train Gaussian process model of turbulent duct flow
 % based on previous reconstructions using Gaussian process regression
 
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 if isunix
     src_dir     = '/scratch/jml1g18/DAChallenge/DA_CASE01_12092025/';

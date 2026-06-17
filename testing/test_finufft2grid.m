@@ -1,6 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluating nonuniform DFT using nufft3grid
-cd('..'); makepath; cd('testing');
 
 %% inpt parameters
 n_pts   = 1e3;

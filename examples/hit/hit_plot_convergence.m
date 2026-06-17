@@ -1,10 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % plot convergence of GPR
 
-addpath([pwd '/../../']);
-
-makepath;
-
 %% input parameters
 src_dir             = 'L:\turtle\p512_decay';
 src_pat             = '%s/bigbox%dx/t%06d/noise1/s%04d-linear0ic-%d.mat';

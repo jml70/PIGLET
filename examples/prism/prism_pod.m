@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % perform POD on velocity field data from square prism experiment
-addpath([pwd '/../misc'])
+
 %% input parameters
 src_dir             = 'L:\ptvdata\SquarePrism\';
 % src_pat             = '%s/%s/t%05d/VIC+/B00001.mat';

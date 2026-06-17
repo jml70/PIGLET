@@ -1,4 +1,3 @@
-makepath;
 %% input arguments
 if isunix
     profile         = 'Slurm2022b';

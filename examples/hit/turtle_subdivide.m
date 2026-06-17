@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % build two point correlation from particle data
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 if isunix

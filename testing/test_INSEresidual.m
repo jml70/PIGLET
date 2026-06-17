@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % test evaluation of the residual in incompressible Navier Stokes equation
-addpath([pwd '/../']);
-makepath;
 
 %% input parameters
 n_grid  = [10 10 10];

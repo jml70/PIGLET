@@ -2,9 +2,6 @@
 % hit_to_homogeneous.m
 % convert a HIT isotropic GP to a homogeneous GP model
 %
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 sim_dir             = 'L:\turtle\p512_decay\';
 sim_name            = 'p512';

@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % create a reference measurement of the two-point correlation function 
-addpath([pwd '/../shenfun/'])
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % fit isotropic gaussian process model to histogram data
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 sim_dir             = 'L:\turtle\p512_decay';

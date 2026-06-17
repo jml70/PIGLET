@@ -8,9 +8,6 @@
 % blob model.
 %
 
-addpath([pwd '/../../']);
-makepath;
-
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';
 model_pat       = '%s/downsample32x/noise1/72refactor/epoch0/ChannelGP.mat';

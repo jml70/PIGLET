@@ -2,9 +2,6 @@
 %
 % perform Kriging reconstruction of turbulent channel flow using empirical
 % database
-addpath([pwd '/../shenfun']);
-addpath([pwd '/../misc']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

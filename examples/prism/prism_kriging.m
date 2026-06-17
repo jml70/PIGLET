@@ -1,8 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
 % perform Kriging reconstruction of flow behind a square cylinder
-addpath([pwd '/../misc']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\ptvdata\SquarePrism\';

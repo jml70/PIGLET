@@ -2,8 +2,6 @@
 %
 % evaluate statistics of GP reconstruction in homogeneous, isotropic
 % turbulence
-addpath([pwd '/../../'])
-makepath;
 
 %% input parameters
 windowfun           = @hann;

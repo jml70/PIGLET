@@ -6,9 +6,6 @@
 %   Aij(x,x') = <a_i(x) a_j(x')>
 % where a(x) is the convective acceleration
 %   a_i(x) = u_j(x) d/dx_j u_i(x)
-addpath([pwd '/../shenfun']);
-addpath([pwd '/../misc']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

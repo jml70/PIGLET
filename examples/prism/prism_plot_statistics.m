@@ -1,6 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % plot statistics of flow behind square prism
-addpath([pwd '/../misc'])
+
 %% input parameters
 
 dset_id             = 6;

@@ -1,7 +1,5 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % accumulate training data from ChannelFlowCorrelation objects 
-addpath([pwd '/../shenfun']);
-makepath;
 
 %% input parameters
 if isunix

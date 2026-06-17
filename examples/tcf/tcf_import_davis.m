@@ -1,7 +1,9 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % import davis VIC# reconstructions back into MATALB format
-makepath;
-addpath([pwd '/../readimx-v2.1.9-win64/']);   
+
+% replace this with the path to your readimx installation
+addpath([pwd '/../../../readimx-v2.1.9-win64/']);   
+
 %% input parameters
 % src_dir         = 'L:\shenfun\Re180\';
 % src_pat         = '%s/downsample%dx/t%06d/s%04d-noise1.mat';

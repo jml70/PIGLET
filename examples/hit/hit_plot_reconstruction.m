@@ -3,7 +3,6 @@
 % Isotropic Turbulence
 
 addpath([pwd '/../../']);
-addpath([pwd '/../../../misc']);
 
 makepath;
 

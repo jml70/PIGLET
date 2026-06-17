@@ -1,7 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % convert two point correlation obtained from gridded data to
 % ChannelFlowCorrelation object
-makepath;
 
 %% input parameters
 src_dir         = 'L:\shenfun\Re180\';

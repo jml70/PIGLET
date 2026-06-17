@@ -44,13 +44,18 @@ No statistical symmetries are applied.
 This provides the most flexible Gaussian process model at the expense of model complexity, resulting in significantly higher training and inference costs.
 Currently, only exact Gaussian process regression is supported.
 
+## Dependencies
+
+PIGLET requires [finufft](https://finufft.readthedocs.io/en/latest/). 
+You can download one of the binary releases [from their github (easy)](https://github.com/flatironinstitute/finufft/releases) or [follow their instructions to build from source (hard)](https://finufft.readthedocs.io/en/latest/install.html).
+
 ## Installation
 
-To install PIGLET, you need to compile the MEX files for optimal performance:
+To install PIGLET:
 
 1. Navigate to the PIGLET root directory
-2. Run `make'
-3. Add PIGLET to your MATLAB path
+2. Edit `makepath.m` and provide paths to your local installation of finufft
+2. Run `makepath' to add PIGLET to your MATLAB path
 
 ## Running Examples
 

@@ -1,8 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % fit training data from GPChannelFlowCorrelation object to
 % Gaussian Process Model
-addpath([pwd '/../shenfun']);
-makepath;
 
 %% input parameters
 if isunix

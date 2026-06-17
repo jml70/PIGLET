@@ -1,8 +1,6 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % create MATLAB formatted data files from data provided in data
 % assimilation challenge CASE01
-addpath([pwd '/../../']);
-makepath;
 
 %% input
 mean_file   = 'L:\DAChallenge\plotyz_Retau1000.dat.txt';

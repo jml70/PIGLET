@@ -2,8 +2,6 @@
 %
 % perform GP reconstruction of flow behind a square cylinder using
 % homogeneous gaussian process model
-addpath([pwd '/../../']);
-makepath;
 
 %% input parameters
 src_dir         = 'L:\ptvdata\SquarePrism\';
