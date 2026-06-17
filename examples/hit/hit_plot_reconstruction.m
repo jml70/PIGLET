@@ -2,31 +2,28 @@
 % Example script to plot velocity field reconstructions of Homogeneous
 % Isotropic Turbulence
 
-addpath([pwd '/../../']);
-
-makepath;
-
 %% input parameters
-src_dir             = 'L:\turtle\p512_decay';
-src_pat             = '%s/bigbox%dx/t%06d/noise1/s%04d-linear128-2000.mat';
-%src_pat             = '%s/downsample%dx/t%06d/noise1/s%04d-homo192.mat';
-%src_pat             = '%s/downsample%dx/t%06d/noise3/s%04d-uncertainty.mat';
-%src_pat           = '%s/downsample%dx/t%06d/noise3/s%04d/B00001.mat';
-
-downsample          = 2;
-timestep            = 16416;
+% Paths to data
+src_dir             = 'L:\ptvdata\PIGLET\hit\';
+% specify file pattern of reconstruction data
+src_pat             = '%s/%s/output/s%04d.mat';
+% specify which dataset to plot
+dataset             = 'bigbox32x/noise1/';
+% specify which sample to plot
 sampleid            = 1;
 
+% font size for plots
 font_size           = 28;
+% offset for figure numbers
 fig_offset          = 40;
+% flag to plot uncertainty
 b_plot_uncertainty  = 0;
 
 %% load reconstruction
-src_file            = sprintf(src_pat, src_dir, downsample, timestep, sampleid);
+src_file            = sprintf(src_pat, src_dir, dataset, sampleid);
 fprintf('------------------------------------------------------------------\n');
 fprintf('loading reconstruction from %s\n', src_file);
 ds                  = load(src_file);
-ds.p_recon          = 1e-3*ds.p_recon;% fix pressure
 % set datum for pressure
 ds.p_recon          = ds.p_recon - mean(ds.p_recon,'all');%ds.p_recon(64,64,64);
 ds.p_ref            = ds.p_ref   - mean(ds.p_ref,'all');%ds.p_ref(64,64,64);
@@ -52,8 +49,6 @@ up                  = ds.up{1};
 n_p_recon           = size(xp,2);
 % flow reconstruction on grid
 ui_recon            = ds.ui_recon;
-%warning('using ensemble realisation')
-%ui_recon=permute(ds.ui_ensemble(:,:,:,:,1),[2 3 4 1]);
 if isfield(ds,'ui_uncertainty')
     ui_uncertainty  = ds.ui_uncertainty;
 else
@@ -67,9 +62,6 @@ end
 
 %% load metadata about the flow
 flow                = ds.flow;
-flow.u_prime        = sqrt(2/3*flow.moments.tke(end));
-flow.tau_eta        = flow.moments.enstrophy(end).^-0.5;
-flow.eta            = sqrt(flow.parameters.nu*flow.tau_eta);
 
 %% calculate statistics of error
 % pressure error
@@ -250,9 +242,6 @@ hold on;
 plot(z_edges, normcdf(z_edges), 'k-', 'linewidth', 2, 'DisplayName', '$\mathcal{N}(0,1)$');
 pbaspect([4/3 1 1]);
 
-
-return;
-
 %% display reconstruction in 3D
 figure(fig_offset+1);
 clf;
@@ -355,6 +344,8 @@ pbaspect([4/3 1 1]);
 ylim([0 1].*ylim);
 
 %% extrapolate
+% only works if the gpmodel used to reconstruct this field is currently loaded
+return;
 fprintf('extrapolating velocity field...\n')
 [x1e,x2e,x3e] = ndgrid(gpmodel.x1vec, gpmodel.x2vec, gpmodel.x3vec);
 x_extrap = [x1e(:) x2e(:) x3e(:)]';

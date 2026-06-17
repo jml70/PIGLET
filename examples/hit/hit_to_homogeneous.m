@@ -1,29 +1,28 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % hit_to_homogeneous.m
 % convert a HIT isotropic GP to a homogeneous GP model
-%
-%% input parameters
-sim_dir             = 'L:\turtle\p512_decay\';
-sim_name            = 'p512';
-sim_pat             = '%s/%s.h5';
-hit_model_pat       = '%s/bigbox8x/noise1/IsotropicGP.mat';
-hom_model_pat       = '%s/bigbox8x/noise1/HomogeneousGP128_3x3.mat';
-font_size           = 24;
-truncate            = false; % flag to enable or disable trunctation of high wavenumber modes
 
-%% start parallel pool
-pool                = gcp('nocreate');
-if isempty(pool)
-    pool            = parpool('Threads');
-end
+%% input parameters
+% change this path to where you have saved the PIGLET dataset
+src_dir             = 'L:\ptvdata\PIGLET\hit\';
+% specify which dataset to process
+dataset             = 'bigbox32x/noise1';
+% specify where the IsotropicGP model is saved
+hit_model_pat       = '%s/%s/models/IsotropicGP.mat';
+% specify where you would like to save the HomogeneousGP model
+hom_model_pat       = '%s/%s/models/HomogeneousGP128.mat';
+% font size for plots
+font_size           = 24;
+% flag to enable or disable trunctation of high wavenumber modes
+truncate            = false; 
 
 %% load HIT isotropic GP model
-hit_model_file     = sprintf(hit_model_pat, sim_dir);
-hom_model_file     = sprintf(hom_model_pat, sim_dir);
+hit_model_file     = sprintf(hit_model_pat, src_dir, dataset);
+hom_model_file     = sprintf(hom_model_pat, src_dir, dataset);
 fprintf('loading %s\n', hit_model_file);
 fs                  = load(hit_model_file);
 hit                 = fs.gpmodel;
-
+flow                = hit.flow; % metadata about this flow
 u_var               = mean(hit.variance([0;0;0]));
 u_prime             = sqrt(u_var);
 

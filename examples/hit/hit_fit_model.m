@@ -2,21 +2,17 @@
 % fit isotropic gaussian process model to histogram data
 
 %% input parameters
-sim_dir             = 'L:\turtle\p512_decay';
-sim_name            = 'p512';
-sim_pat             = '%s/%s.h5';
-model_pat           = '%s/bigbox32x/noise2/IsotropicGP.mat';
-
+% change this path to where you have saved the PIGLET dataset
+src_dir             = 'L:\ptvdata\PIGLET\hit\';
+% specify which dataset to process
+dataset             = 'bigbox32x/noise1';
+% specify where the model is saved
+model_pat           = '%s/%s/models/IsotropicGP.mat';
+% font size for plots
 font_size           = 24;
 
-%% start parallel pool
-pool                = gcp('nocreate');
-if isempty(pool)
-    pool            = parpool('Threads');
-end
-
 %% load
-model_file          = sprintf(model_pat, sim_dir);
+model_file          = sprintf(model_pat, src_dir, dataset);
 
 fprintf('loading %s\n', model_file);
 fs                  = load(model_file);
@@ -30,7 +26,7 @@ kappa               = gpmodel.kappa;
 flow                = gpmodel.flow;
 nu                  = flow.parameters.nu;
 tau_eta_ref         = 1/sqrt(flow.moments.enstrophy(512));
-eta_ref             = sqrt(nu*tau_eta_ref);
+eta_ref             = flow.eta;
 
 fprintf('done\n');
 
@@ -97,29 +93,11 @@ fprintf('tau_eta_ref   : %g\n', tau_eta_ref);
 %% save
 fs.gpmodel          = gpmodel;
 fprintf('saving to %s\n', model_file);
-%save(model_file, '-v7.3', '-struct', 'fs');
-warning('NOT SAVED')
-
-%% plot the energy spectrum
-figure(5);
-clf;
-loglog(kfine * eta_ref, E3D, 'k-', 'DisplayName', 'ML Fit', 'linewidth',2)
-hold on;
-E_k41 = 1.5 * epsilon^(2/3)*kappa.^(-5/3); % Equation 6.239 from Pope(2000) with C=1.5
-loglog(kappa * eta_ref, E_k41, 'k--', 'DisplayName', '$1.5 \epsilon^{2/3}\kappa^{-5/3}$')
-xlabel('$\kappa \eta$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$E(\kappa)$', 'interpreter', 'latex', 'fontsize', font_size);
-set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
-%ylim([1e-6 1]);
-set(legend,'interpreter','latex','location','south')
-pbaspect([4/3 1 1]);
-set(gca,'ytick',10.^(-12:2:0));
-set(gca,'xtick',10.^(-4:1));
+save(model_file, '-v7.3', '-struct', 'fs');
 
 %% plot the correlation functions
 figure(1);
 clf;
-eta_ref=flow.eta;
 plot(rvec/eta_ref, RLL / RLL(1), 'r-', 'DisplayName', '$R_{LL}$ Fit', 'LineWidth', 2);
 hold on;
 plot(rvec/eta_ref, RLL_cond_r/ RLL(1), 'r.', 'DisplayName', '$R_{LL}$ Hist.');
@@ -138,7 +116,27 @@ set(legend,'interpreter','latex','fontsize',font_size,'location','southeast','nu
 set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');
 hold on;
 
-%% plot structure functions functions
+exportgraphics(gcf, 'figures/hit_isotropic_correlation.png', 'ContentType', 'Image');
+
+%% plot the energy spectrum
+figure(2);
+clf;
+loglog(kfine * eta_ref, E3D, 'k-', 'DisplayName', 'ML Fit', 'linewidth',2)
+hold on;
+E_k41 = 1.5 * epsilon^(2/3)*kappa.^(-5/3); % Equation 6.239 from Pope(2000) with C=1.5
+loglog(kappa * eta_ref, E_k41, 'k--', 'DisplayName', '$1.5 \epsilon^{2/3}\kappa^{-5/3}$')
+xlabel('$\kappa \eta$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$E(\kappa)$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'fontsize',font_size,'ticklabelinterpreter','latex');
+%ylim([1e-6 1]);
+set(legend,'interpreter','latex','location','south')
+pbaspect([4/3 1 1]);
+set(gca,'ytick',10.^(-12:2:0));
+set(gca,'xtick',10.^(-4:1));
+
+exportgraphics(gcf, 'figures/hit_energy_spectrum.png', 'ContentType', 'Image');
+
+%% plot structure functions
 figure(3);
 clf;
 set(gcf,'color','w');
@@ -179,6 +177,9 @@ xlabel('$r/\eta$', 'interpreter', 'latex', 'fontsize', font_size);
 ylabel('$S_{LL}/{u''}^2, S_{NN}/{u''}^2$', 'interpreter', 'latex', 'fontsize', font_size);
 set(legend,'interpreter','latex','fontsize',font_size,'location','southeast','numcolumns',2);
 set(gca,'fontsize',font_size,'TickLabelInterpreter','latex');
+
+exportgraphics(gcf, 'figures/hit_isotropic_structure_functions.png', 'ContentType', 'Image');
+
 
 %% plot kernel hyperparameters
 figure(4);

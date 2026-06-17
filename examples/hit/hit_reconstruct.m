@@ -1,37 +1,29 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % using particle tracking data from homomgeneous, isotropic turbulence
-% reconstruct and quantify uncertainty in flow fields with Gaussian process
-% regression
+% reconstruct and quantify uncertainty in flow fields with GPR
 % 
 
 %% input parameters
 % Paths to data
-if isunix
-    src_dir     = '/scratch/jml1g18/hit/';
-else
-    src_dir     = 'L:/turtle/p512_decay/';
-end
-input_pat       = '%s/bigbox%dx/t%06d/s%04d-%s.mat';
-correl_pat      = '%s/bigbox%dx/%s/HomogeneousGP128.mat';
-initial_pat     = '%s/bigbox%dx/t%06d/%s/s%04d-linear0ic-%d.mat';
-recon_pat       = '%s/bigbox%dx/t%06d/%s/s%04d-linear0ic-%d.mat';
-% What data to process
-noiselevel      = 'noise1';
-n_downsample    = 32;       % factor by which to downsample particles
-t_range         = 16416;    % timesteps to perform reconstructions for
-sample_range    = 1;%1:64;
+src_dir         = 'L:\ptvdata\PIGLET\hit\';
+% specify where the model is saved
+model_pat       = '%s/%s/models/HomogeneousGP128.mat';
+% specify path to input data
+input_pat       = '%s/%s/input/s%04d.mat';
+% specify path to where data will be saved
+recon_pat       = '%s/%s/output/s%04d.mat';
+% if using an initial condition for MAP algorithm, specify path to where it is saved
+initial_pat     = '%s/%s/output/s%04d.mat';
 
-if ispc
-    n_threads_per_process = 20;       % number of threads/process for parfor
-else
-    n_threads_per_process = 3;
-end
+% What data to process
+dataset         = 'bigbox32x/noise1/';
+sample_range    = 1;%1:64;
 
 % Algorithm options
 b_use_acceleration=0;       % use acceleration information?
 checkoutput     = false;    % check output exists before processing
 uncertainty     = false;    % evaluate GPR uncertainty
-algorithm       = 'MAP';    %  Exact, MAP, PoE, Kalman
+algorithm       = 'Exact';  % Exact, MAP, PoE
 font_size       = 20;       % font size for plots
 
 % PoE specific options
@@ -43,13 +35,22 @@ normalised      = false;    % if true, process weights are normalised
 ensemble_size   = 30;       % ensemble size. if empty, use model default
 ensemble_uncertainty=true;  % generate uncertainty from ensemble?
 ensemble_weights= false;    % save weights from ensemble?
+ensemble_save   = false;    % save ensemble of reconstructed velocity fields to file afterwards?
 
 % MAP algorithm specific options
-b_use_initial_condition=1;  % load initial condition from previous calculation?
-n_p_first_guess = 1;      % maximum number of particles to use in initial guess
-%n_max_iter      = 1000;       % maximum number of iterations for MAP estimate
+b_use_initial_condition=0;  % load initial condition from previous calculation?
+n_p_first_guess = 1;        % maximum number of particles to use in initial guess
+n_max_iter      = 1000;     % maximum number of iterations for MAP estimate
 lbfgs_modes     = 5;        % number of vectors to use with lbfgs
 
+%% options to be set when processing on HPC
+% number of threads/process for parfor
+if ispc
+    n_threads_per_process = 20;
+else
+    n_threads_per_process = 3;
+end
+% slurm task distribution
 slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
 if ~isempty(slurm_task_id)
     fprintf('slurm task id = "%s"\n', slurm_task_id);
@@ -61,13 +62,10 @@ if ~isempty(slurm_task_id)
     sample_range = reshape(sample_range, [], slurm_chunk_size);
     sample_range = sample_range(slurm_task_id,:);
 else
-    %sample_range = sample_range(1);
+    sample_range = sample_range(1);
 end
-if ~isempty(getenv('DOWNSAMPLE'))
-    n_downsample = str2double(getenv('DOWNSAMPLE'));
-end
-if ~isempty(getenv('NOISE'))
-    noiselevel   = getenv('NOISE');
+if ~isempty(getenv('DATASET'))
+    dataset     = getenv('DATASET');
 end
 
 %% start parallel pool
@@ -75,145 +73,144 @@ pool            = gcp('nocreate');
 if isempty(pool) 
     n_cores     = feature('numcores');
     n_workers   = floor(n_cores / n_threads_per_process);
-    %pool        = parpool('Processes', n_workers);
+    pool        = parpool('Processes', n_workers);
     maxNumCompThreads(n_threads_per_process);
 end
 setenv('OMP_NUM_THREADS', num2str(maxNumCompThreads));
 
 %% load correlation from file
-model_file     = sprintf(correl_pat, src_dir, n_downsample, noiselevel);
+model_file     = sprintf(model_pat, src_dir, dataset);
 fprintf('loading twopoint correlation from %s\n', model_file);
 fs              = load(model_file);
 gpmodel         = fs.gpmodel;
-warning('fixing viscosity');
-gpmodel.nu      = 1.0480e-3;
-warning('fixing acceleration noise variance')
-gpmodel.accNoiseVariance = gpmodel.noiseVariance * 2.3666e+04;
+fprintf('model parameters:\n');
+fprintf('viscosity:      %0.3g m/s^2\n', gpmodel.nu);
+fprintf('velocity noise: %0.3g m^2/s^2\n', gpmodel.noiseVariance);
+fprintf('accn noise:     %0.3g m^2/s^4\n', gpmodel.accNoiseVariance);
 
 clear fs;
 if isa(gpmodel, 'HomogeneousGP')
-    fprintf('model size %d x %d x %d\n', gpmodel.n_x);
+    fprintf('model size %d x %d x %d Fourier modes\n', gpmodel.n_x);
 end
 
-%% iterate over timestep and subdomain
-for tstep = t_range
-    %% iterate over subdomains
-    for s = sample_range(:)'
-        maxNumCompThreads(n_threads_per_process);
-        %% check output
-        recon_file      = sprintf(recon_pat, src_dir, n_downsample, t_range, noiselevel, s, iter0+n_max_iter);
-        if checkoutput && exist(recon_file, 'file') ~= 0
-            warning('output %s already exists, skipping', recon_file);
-            continue;
-        end
+%% iterate over samples
+% switch this out for a parfor loop to enable parallel processing
+for s = sample_range(:)' 
+    maxNumCompThreads(n_threads_per_process);
 
-        %% load input
-        input_file      = sprintf(input_pat, src_dir, n_downsample, tstep, s, noiselevel);
-        fprintf('t=%6d, s=%3d\n', tstep, s);
-        fprintf('   loading particle cloud: %s\n', input_file);
-        ds              = load(input_file);
-        n_t             = length(ds.t);
-
-        %% get trajectory
-        pos                 = ds.xp{1};
-        vel                 = ds.up{1};
-        if b_use_acceleration
-            acc             = ds.ap{1};
-        else
-            acc             = [];
-        end
-
-        %% define grid for reconstruction
-        % use grid defined by reference
-        ds.x1vec        = ds.x1ref;
-        ds.x2vec        = ds.x2ref;
-        ds.x3vec        = ds.x3ref;
-        [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
-        n_grid          = size(x1m);
-        xquery          = [x1m(:) x2m(:) x3m(:)].';
-
-        %% reconstruct
-        fprintf('   GPR reconstruction:\n');
-        ds.model_file   = model_file;
-        ds.t_recon      = ds.t;
-        ds.gpmodel.noiseVariance    = gpmodel.noiseVariance;
-        ds.gpmodel.accNoiseVariance = gpmodel.accNoiseVariance;
-        t_interp        = tic;
-        if strcmpi(algorithm, 'MAP')
-            %% optionally, load initial condition
-            weights0 = [];
-            if b_use_initial_condition
-                icfile   = sprintf(initial_pat, src_dir, n_downsample, tstep, noiselevel, s, iter0);
-                fprintf('loading initial condition from %s\n', icfile);
-                try
-                    ic       = load(icfile);
-                    weights0 = ic.weights;
-                catch
-                    warning('failed to load initial condition');
-                end
-            end
-            recon           = gpmodel.predict(...
-                xquery, ...
-                pos, vel, acc, ...
-                algorithm, ...
-                'Pmax', n_p_first_guess, ...
-                'm', lbfgs_modes, ...
-                'MaxIterations', n_max_iter, ...
-                'InitialCondition', weights0);
-        else
-            recon           = gpmodel.predict(...
-                xquery, ...
-                pos, vel, acc, ...
-                algorithm, ...
-                'PartitionMethod', partition_method, ...
-                'Normalised', normalised, ...
-                'MaxInputSize', poe_expert_size, ...
-                'Ensemble', ensemble_uncertainty, ...
-                'EnsembleUncertainty', ensemble_uncertainty, ...
-                'EnsembleSize', ensemble_size, ...
-                'Uncertainty', uncertainty);
-        end
-
-        ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
-        ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
-        if recon.options.Ensemble
-            ds.ui_ensemble=reshape(recon.ensemble.output, 3, n_grid(1), n_grid(2), n_grid(3), []);
-            ds.ui_ensemble=permute(ds.ui_ensemble, [2 3 4 1 5]);% nx,ny,nz,3,T
-        else
-            ds.ui_ensemble=ds.ui_recon;
-        end
-        fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
-
-        %% solve for extras
-        fprintf('   solving for velocity on tracers...\n');
-        if isvector(recon.ensemble.meanWeights)
-            ds.weights  = gpmodel.toTensorWeights(recon.ensemble.meanWeights, 'Normalised', false);
-        else
-            ds.weights  = recon.ensemble.meanWeights;
-        end
-        ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, pos);
-        fprintf('   solving for acceleration field...\n');
-        ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
-        ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
-        % solve for acceleration on particles
-        ds.ap_recon     = gpmodel.acceleration(pos, ds.weights);
-        fprintf('   solving for pressure field...\n')
-        ds.p_recon      = 1000*gpmodel.pressure(ds.weights, xquery);
-        ds.p_recon      = reshape(ds.p_recon, n_grid);
-
-        % get rid of weights
-        if strcmpi(algorithm, 'MAP') == false
-            ds          = rmfield(ds, 'weights');
-        end
-        
-        %% save reconstruction to file
-        fprintf('   saving reconstruction to %s\n', recon_file);
-        recon_dir       = fileparts(recon_file);
-        if exist(recon_dir, 'dir') == 0
-            mkdir(recon_dir);
-        end
-        save(recon_file, '-fromstruct', ds, '-v7.3');
+    %% check output
+    recon_file      = sprintf(recon_pat, src_dir, dataset, s);
+    if checkoutput && exist(recon_file, 'file') ~= 0
+        warning('output %s already exists, skipping', recon_file);
+        continue;
     end
+
+    %% load input
+    input_file      = sprintf(input_pat, src_dir, dataset, s);
+    fprintf('s=%3d\n', s);
+    fprintf('   loading particle cloud: %s\n', input_file);
+    ds              = load(input_file);
+    n_t             = length(ds.t);
+
+    %% get position, velocity, and acceleration data
+    pos                 = ds.xp{1};
+    vel                 = ds.up{1};
+    if b_use_acceleration
+        acc             = ds.ap{1};
+    else
+        acc             = [];
+    end
+
+    %% define grid for reconstruction
+    % use grid defined by reference
+    ds.x1vec        = ds.x1ref;
+    ds.x2vec        = ds.x2ref;
+    ds.x3vec        = ds.x3ref;
+    [x1m,x2m,x3m]   = ndgrid(ds.x1vec, ds.x2vec, ds.x3vec);
+    n_grid          = size(x1m);
+    xquery          = [x1m(:) x2m(:) x3m(:)].';
+
+    %% reconstruct
+    fprintf('   GPR reconstruction:\n');
+    ds.model_file   = model_file;
+    ds.t_recon      = ds.t;
+    ds.gpmodel.noiseVariance    = gpmodel.noiseVariance;
+    ds.gpmodel.accNoiseVariance = gpmodel.accNoiseVariance;
+    t_interp        = tic;
+    if strcmpi(algorithm, 'MAP')
+        %% optionally, load initial condition
+        weights0 = [];
+        if b_use_initial_condition
+            icfile   = sprintf(initial_pat, src_dir, dataset, s);
+            fprintf('loading initial condition from %s\n', icfile);
+            try
+                ic       = load(icfile);
+                weights0 = ic.weights;
+            catch
+                warning('failed to load initial condition');
+            end
+        end
+        recon           = gpmodel.predict(...
+            xquery, ...
+            pos, vel, acc, ...
+            algorithm, ...
+            'Pmax', n_p_first_guess, ...
+            'm', lbfgs_modes, ...
+            'MaxIterations', n_max_iter, ...
+            'InitialCondition', weights0);
+    else
+        recon           = gpmodel.predict(...
+            xquery, ...
+            pos, vel, acc, ...
+            algorithm, ...
+            'PartitionMethod', partition_method, ...
+            'Normalised', normalised, ...
+            'MaxInputSize', poe_expert_size, ...
+            'Ensemble', ensemble_save, ...
+            'EnsembleUncertainty', ensemble_uncertainty, ...
+            'EnsembleSize', ensemble_size, ...
+            'Uncertainty', uncertainty);
+    end
+
+    ds.ui_recon     = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]);
+    ds.ui_uncertainty=permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]);
+    if recon.options.Ensemble && b_save_ensemble
+        ds.ui_ensemble=reshape(recon.ensemble.output, 3, n_grid(1), n_grid(2), n_grid(3), []);
+        ds.ui_ensemble=permute(ds.ui_ensemble, [2 3 4 1 5]);% nx,ny,nz,3,T
+    else
+        ds.ui_ensemble=ds.ui_recon;
+    end
+    fprintf('   reconstruction took %0.1f s\n', toc(t_interp));
+
+    %% solve for extras
+    fprintf('   solving for velocity on tracers...\n');
+    if isvector(recon.ensemble.meanWeights)
+        ds.weights  = gpmodel.toTensorWeights(recon.ensemble.meanWeights, 'Normalised', false);
+    else
+        ds.weights  = recon.ensemble.meanWeights;
+    end
+    ds.up_recon     = gpmodel.designMatrixProduct(ds.weights, pos);
+    fprintf('   solving for acceleration field...\n');
+    ds.a_recon      = gpmodel.acceleration(xquery, ds.weights);
+    ds.a_recon      = permute(reshape(ds.a_recon ,[3 n_grid]), [2 3 4 1]);   
+    % solve for acceleration on particles
+    ds.ap_recon     = gpmodel.acceleration(pos, ds.weights);
+    fprintf('   solving for pressure field...\n')
+    ds.p_recon      = gpmodel.pressure(ds.weights, xquery);
+    ds.p_recon      = reshape(ds.p_recon, n_grid);
+
+    % get rid of weights
+    if strcmpi(algorithm, 'MAP') == false
+        ds          = rmfield(ds, 'weights');
+    end
+    
+    %% save reconstruction to file
+    fprintf('   saving reconstruction to %s\n', recon_file);
+    recon_dir       = fileparts(recon_file);
+    if exist(recon_dir, 'dir') == 0
+        mkdir(recon_dir);
+    end
+    save(recon_file, '-fromstruct', ds, '-v7.3');
 end
 
 %% interpolate reference on reconstruction grid
@@ -241,7 +238,7 @@ if strcmpi(algorithm, 'PoE')
         rms(ndtrace(vgt)) );
 end
 
-%% 
+%% disable plotting on HPC
 if isunix
     return;
 end
@@ -252,12 +249,8 @@ clf;
 scale=0.05;
 plot3(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), 'ko', 'markerfacecolor', 'k', 'markersize', 4);
 hold on;
-% quiver3sc(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), ...
-%     up_sel(1,:), up_sel(2,:), up_sel(3,:), scale, 'k-');
-
 quiver3(xp_sel(1,:), xp_sel(2,:), xp_sel(3,:), ...
      up_sel(1,:), up_sel(2,:), up_sel(3,:), 'k-');
-
 c = 1;
 h_slice = slicen(x1vec, x2vec, x3vec, ui_recon(:,:,:,c), x1vec([1 end]), x2vec(end), x3vec(end));
 set(h_slice, 'EdgeColor', 'k', 'FaceColor', 'interp');
@@ -296,10 +289,8 @@ hold on;
 rx=1:2:length(x1vec);
 ry=1:2:length(x2vec);
 % reference vectors
-%quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-', 'color', [1 1 1]*.5);
-%quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
-quiver(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k-', 'color', [1 1 1]*.5);
-quiver(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k-');
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_ref(rx,ry,ix3,2), ui_ref(rx,ry,ix3,1), scale, 'k', 'color', [1 1 1]*.5);
+quiversc(x2m(rx,ry,ix3)/eta_ref, x1m(rx,ry,ix3)/eta_ref, ui_recon(rx,ry,ix3,2), ui_recon(rx,ry,ix3,1), scale, 'k');
 
 % data points
 dx3=mean(diff(x3vec));
@@ -311,7 +302,7 @@ axis equal tight xy;
 cb=colorbar;
 cmap=flip(brewermap(64,'RdBu'));
 colormap(cmap);
-caxis([-1 1]*0.3);
+clim([-1 1]*0.3);
 xlim(x2vec([1 end])/eta_ref);
 ylim(x1vec([1 end])/eta_ref);
 title(cb,'$\Delta u/u''$', 'interpreter', 'latex', 'fontsize', font_size);

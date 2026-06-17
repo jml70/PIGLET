@@ -1,35 +1,23 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% build Gaussian process model from homogeneous isotropic turbulence data
+% initialises a Gaussian process model from homogeneous isotropic turbulence
+% builds fine-grained histograms of the two-point correlation function from particle data
+% saves the model to disk for later use by hit_fit_model.m
 
 %% input parameters
-if isunix
-    sim_dir         = '/scratch/jml1g18/turtle/p512/';
-else
-    sim_dir         = 'L:\turtle\p512_decay\';
-end
-sim_name            = 'p512';
-sim_pat             = '%s/%s.h5';
-input_pat           = '%s/bigbox%dx/t%06d/s%04d-noise%d.mat';
-model_pat           = '%s/bigbox%dx/noise%d/IsotropicGP.mat';
-
-noise_level         = 1;
-n_downsample        = 2;
+% change this path to where you have saved the PIGLET dataset
+src_dir             = 'L:\ptvdata\PIGLET\hit\';
+% specify which dataset to process
+dataset             = 'bigbox32x/noise1/';
+% specify where the metadata about this flow is saved
+metadata_pat        = '%s/metadata.mat';
+% this provides the pattern the input data are saved with
+input_pat           = '%s/%s/input/s%04d.mat';
+% this provides the pattern the trained model will be saved to
+model_pat           = '%s/%s/models/IsotropicGP.mat';
+% specify the range of samples used for training fine-grained histogram
 sample_range        = 1:64;
-n_p_train           = 16e3; % use fewer particles for training
-iter0               = 16416;             % iteration to begin with
-iter1               = 16416;
-iter0_range         = iter0 : 1024 : iter1;
-slurm_task_id       = getenv('SLURM_ARRAY_TASK_ID');
-if ~isempty(slurm_task_id)
-    slurm_task_id   = str2double(slurm_task_id);
-    iter0_range     = iter0_range(slurm_task_id);
-end
-if ~isempty(getenv('DOWNSAMPLE'))
-    n_downsample    = str2double(getenv('DOWNSAMPLE'));
-end
-
-b_debug_plot        = true && ~isunix;
-font_size           = 24;
+% use this parameter to limit number of particles used for training
+n_p_max             = 16e3; 
 
 %% start parallel pool
 pool                = gcp('nocreate');
@@ -37,19 +25,19 @@ if isempty(pool)
     pool            = parpool('Threads');
 end
 
-%% load hdf5 with statistics
-sim_file            = sprintf(sim_pat, sim_dir, sim_name);
-fprintf('loading simulation data from %s\n', sim_file);
-flow                = turtle_parameters(sim_file);
+%% load flow metadata
+meta_file           = sprintf(metadata_pat, src_dir);
+fprintf('loading metadata from %s\n', meta_file);
+flow                = load(meta_file);
 n_iter	            = flow.iteration;
 N		            = flow.N;
 
 %% load prototype velocity field
-input_file          = sprintf(input_pat, sim_dir, n_downsample, iter0, sample_range(1), noise_level);
+input_file          = sprintf(input_pat, src_dir, dataset, sample_range(1));
 fprintf('loading %s\n', input_file);
 ds                  = load(input_file);
 delta_iter          = ds.tstep - ds.tstep0;
-tau                 = 0;%ds.t - ds.t0;
+tau                 = 0;
 x1vec               = ds.x1ref;
 x2vec               = ds.x2ref;
 x3vec               = ds.x3ref;
@@ -63,7 +51,6 @@ Ustencil            = ds.Ustencil;
 Astencil            = ds.Astencil;
 
 % define timesteps to evaluate correlation functions
-n_timestep          = length(iter0_range);
 n_delta             = length(delta_iter);
 k0                  = find(delta_iter == 0);
 box_size            = ds.domain(1);
@@ -84,9 +71,8 @@ n_r                 = length(rvec);
 dk                  = pi/r_max;
 xvec                = -r_max : dx : r_max;
 n_x                 = length(xvec);
-
-%n_k                 = ceil(r_max/dx);%1 + N/n_box_per_side;
-kvec                = 1:256;%(0:n_k-1).'/(n_k-1) * kmax;
+% define wavenumber axis for isotropic model
+kvec                = 1:256;
 
 %% define isotropic model
 gpmodel             = IsotropicGP(r_edges, tau, kvec);
@@ -98,45 +84,32 @@ gpmodel.flow        = flow;
 gpmodel.nu          = flow.nu;% Kinematic viscosity
 
 % where to save data?
-model_file          = sprintf(model_pat, sim_dir, n_downsample, noise_level);
+model_file          = sprintf(model_pat, src_dir, dataset);
 model_dir           = fileparts(model_file);
 if exist(model_dir, 'dir') == 0
     mkdir(model_dir);
 end
 
-%% evaluate correlation functions
-for n = 1 : n_timestep
-    it0             = iter0_range(n);
-    %% iterate over subdomains
-    for s = sample_range
-        %% load particle velocity
-        tic;
-        input_file  = sprintf(input_pat, sim_dir, n_downsample, it0, s, noise_level);
-        fprintf('loading %s\n', input_file);
-        ds          = load(input_file);
-        n_t         = length(ds.t);
+%% iterate over subdomains
+for s = sample_range
+    %% load particle velocity
+    tic;
+    input_file  = sprintf(input_pat, src_dir, dataset, s);
+    fprintf('loading %s\n', input_file);
+    ds          = load(input_file);
+    n_t         = length(ds.t);
 
-        %% differentiate trajectory for two-pulses
-        if length(ds.xp) == 2
-            n_p0            = size(ds.xp{1}, 2);
-            ds.up           = {    (ds.xp{2} - ds.xp{1})/(ds.t(2)-ds.t(1))};
-            ds.xp           = {1/2*(ds.xp{2} + ds.xp{1})};
-            ds.ap           = {zeros(size(ds.xp{1}))};
-            ds.id           = {1:size(ds.xp{1},2)};
-        end
-
-        %% add to correlation
-        rng = 1 : min(size(ds.xp{1},2), n_p_train);
-        gpmodel.addTrainingData(ds.xp{1}(:,rng), ds.up{1}(:,rng), ds.id{1}(:,rng));
-        fprintf('[%3d / %3d] %d particles, took %0.2f s\n', ...
-            s, length(sample_range), length(ds.xp{1}), toc);
-    end
+    %% add to correlation
+    rng         = 1 : min(size(ds.xp{1},2), n_p_max);
+    gpmodel.addTrainingData(ds.xp{1}(:,rng), ds.up{1}(:,rng), ds.id{1}(:,rng));
+    fprintf('[%3d / %3d] %d particles, took %0.2f s\n', ...
+        s, length(sample_range), length(ds.xp{1}), toc);
 end
 
 %% save 
 fprintf('saving to %s\n', model_file);
 save(model_file, '-v7.3', ...
-    'sim_dir', ...
-    'input_pat', 'sample_range', 'iter0_range', ...
+    'src_dir', ...
+    'input_pat', 'sample_range', ...
     'Xstencil', 'Ustencil', 'Astencil', ...
     'gpmodel');
