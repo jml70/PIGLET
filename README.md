@@ -49,13 +49,16 @@ Currently, only exact Gaussian process regression is supported.
 PIGLET requires [finufft](https://finufft.readthedocs.io/en/latest/). 
 You can download one of the binary releases [from their github (easy)](https://github.com/flatironinstitute/finufft/releases) or [follow their instructions to build from source (hard)](https://finufft.readthedocs.io/en/latest/install.html).
 
+If you want to use the DaViS Shake-The-Box import functionality, you will also need to install the `lvpyio` package in your MATLAB Python environment.
+Follow the instructions in `examples/prism/README.md` to set up your MATLAB Python environment and install `lvpyio`.
+
 ## Installation
 
 To install PIGLET:
 
 1. Navigate to the PIGLET root directory
 2. Edit `makepath.m` and provide paths to your local installation of finufft
-2. Run `makepath' to add PIGLET to your MATLAB path
+3. Run `makepath` to add PIGLET to your MATLAB path
 
 ## Running Examples
 
