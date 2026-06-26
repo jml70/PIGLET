@@ -4,31 +4,25 @@
 % based on previous reconstructions using Gaussian process regression
 
 %% input parameters
-
-% where to find the training data
-src_dir         = 'L:\ptvdata\SquarePrism\';
-if isunix
-    src_dir     = '/scratch/jml1g18/SquarePrism/';
-end
-
-dset            = 'DS90_FP10/120L25/';
-if ~isempty(getenv('DATASET'))
-    dset        = getenv('DATASET');
-end
-
-% training dataset
+% Update this with path where training data are saved
+src_dir         = 'L:\ptvdata\PIGLET\prism';
+% Specify the dataset within root directory to process
+dset            = 'DS10/';
+% specify the pattern under which partially trained models have been saved
 input_pat       = '%s/%s/epoch%d/HomogeneousGP-t%05d.mat';
 input_file_fun  = @(epoch,s) sprintf(input_pat, src_dir, dset, epoch, s);
+% specify the pattern which the new model will be saved to
 output_pat      = '%s/%s/epoch%d/HomogeneousGP.mat';
 output_file_fun = @(epoch) sprintf(output_pat, src_dir, dset, epoch);
 
 % flag to disable fitting, e.g. to just plot output
-b_fit           = true;%false & ispc;
+b_fit           = false;%false & ispc;
 % save result afterwards?
 b_save          = false;
 
 % range of data to process
-epoch           = 5;%-1;           % index of epoch, or -1 to use latest
+% index of epoch, or -1 to use latest
+epoch           = 0;           
 
 % fitting parameters
 b_update_mean   = true;     % iteratively update estimate of mean flow?
@@ -37,11 +31,13 @@ b_isotropic_noise=false;    % use isotropic noise model?
 % debug plot options
 font_size       = 20;
 fig_offset      = 100*(1+epoch) + 0;
-x1plot          = -50;
 
 %% get cluster options from environment variables
+if ~isempty(getenv('DATASET'))
+    dset        = getenv('DATASET');
+end
 if ~isempty(getenv('EPOCH'))
-    epoch       = str2double(getenv('EPOCH'));
+    epoch       = str2num(getenv('EPOCH'));
 end
 
 %% load correlation object from current epoch
@@ -190,7 +186,7 @@ fprintf('noise:    %6.2f mm^2/s^2\n', gpmodel.noiseVariance);
 figure(fig_offset+2);
 clf;
 c       = 2;
-scale   = .001;
+scale   = .0012;
 ix3     = round(length(gpmodel.x3vec)/2);
 bg      = mean(Ui_mean(:,:,1:15,c),3)/flow.U0;
 cbtitle = '$U/U_0$';
@@ -201,7 +197,12 @@ set(h,'edgecolor', 'none', 'FaceColor', 'interp');
 hold on;
 % reconstructed vectors
 quiversc(x2m(:,:,ix3)/flow.H, x1m(:,:,ix3)/flow.H, ...
-    Ui_mean(:,:,ix3,2), Ui_mean(:,:,ix3,1), scale, 'k');
+   Ui_mean(:,:,ix3,2), Ui_mean(:,:,ix3,1), scale, 'k', 'LineWidth', 1.5);
+% ystart = x1vec(1:2:end)/flow.H;
+% xstart = x2vec(1)/flow.H* ones(size(ystart));
+% streamline(x2m(:,:,ix3)/flow.H, x1m(:,:,ix3)/flow.H, ...
+%     Ui_mean(:,:,ix3,2), Ui_mean(:,:,ix3,1), ...
+%     xstart, ystart, 'Color', 'k', 'LineWidth', 2);
 
 axis equal tight xy;
 cb=colorbar;
@@ -209,16 +210,22 @@ xlim(gpmodel.x2vec([1 gpmodel.n_x(2)/2])/flow.H);
 ylim(gpmodel.x1vec([1 gpmodel.n_x(1)/2])/flow.H);
 %caxis([0 180]);
 clim([0 1.1]);
-colormap(brewermap(64,'PuBu'));
+%cmap = brewermap(64,'PuBu');
+%cmap = flip(multigradient([1 0 0.5; 1 1 1; 0.5 0.25 0]));
+cmap=jet;
+colormap(cmap);
 title(cb,cbtitle, 'interpreter', 'latex', 'fontsize', font_size);
-set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
+set(cb,'TickLabelInterpreter','latex','fontsize',font_size,'LineWidth',1);
 %colormap(brewermap(64,'PuBu'))
 
-xlabel('$x/H$', 'interpreter', 'latex', 'fontsize', font_size);
-ylabel('$y/H$', 'interpreter', 'latex', 'fontsize', font_size);
-set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
-titstr = sprintf('Mean Flow, epoch %d', epoch);
+xlabel('$x_1/H$', 'interpreter', 'latex', 'fontsize', font_size);
+ylabel('$x_2/H$', 'interpreter', 'latex', 'fontsize', font_size);
+set(gca,'TickLabelInterpreter','latex','fontsize',font_size,'LineWidth',2);
+titstr = sprintf('Mean Flow, Epoch %d', epoch);
 title(titstr, 'Interpreter', 'latex', 'fontsize',font_size);
+
+figstr=sprintf('figures/mean_flow_epoch%d.png', epoch);
+exportgraphics(gcf,figstr,'ContentType','image')
 
 %% plot two point correlation in x1-x2 plane
 figure(fig_offset+4);
@@ -229,8 +236,8 @@ for i = 1% : 3
     for j = i% : 3
         nexttile;
         bg=Rij_grid(:,:,ir3_origin,i,j) / sqrt(u_var(i)*u_var(j));
-        clevel = -1:.1:1;
-        S=contourf(r2vec/flow.H, r1vec/flow.H, bg, clevel);
+        clevel = setdiff(-1:.1:1,0);%[-1:0.1:-.1, -0.005, 0.002, 0.1:0.1:1];%
+        S=contourf(r2vec/flow.H, r1vec/flow.H, bg, clevel,'LineWidth',1);
         %set(S,'FaceColor','interp','EdgeColor','none')
         axis equal tight xy;
         titstr=sprintf('i=%d,j=%d',i,j);
@@ -239,7 +246,7 @@ for i = 1% : 3
         caxis([-1 1]);
         xlabel('$x_1/H$','interpreter','latex','fontsize',20);
         ylabel('$x_2/H$','interpreter','latex','fontsize',20);
-        set(gca,'TickLabelInterpreter','latex','fontsize',20);
+        set([cb gca],'TickLabelInterpreter','latex','fontsize',20);
         title(cb, '$R_{22}(\mathbf{x},0)/\langle u_2^2 \rangle$', 'interpreter','latex')
         %xlim([-1 1]*75);
         %ylim([-1 1]*75);
@@ -247,8 +254,16 @@ for i = 1% : 3
         xlim([-6 6]);
     end
 end
-colormap(flip(brewermap(64,'RdBu')));
+titstr=sprintf('Two-Point Velocity Correlation, Epoch %d', epoch);
+title(titstr,'Interpreter','latex','fontsize',20);
+%cmap=flip(brewermap(64,'RdBu'));
+%cmap = flip(multigradient([1 0 0.5; 1 1 1; 0.5 0.25 0]));
+cmap=jet;
+colormap(cmap);
 set(gcf,'FileName','Rij_x1x2_plane.fig');
+
+figstr=sprintf('figures/Rij_x1x2_plane_epoch%d.png', epoch);
+exportgraphics(gcf,figstr,'ContentType','image')
 
 %% plot two point correlation in x1-x3 plane
 figure(fig_offset+5);
@@ -275,7 +290,7 @@ for i = 1 : 3
         %ylim([-1 1]*75);
     end
 end
-colormap(brewermap(64,'RdBu'))
+%colormap(brewermap(64,'RdBu'))
 set(gcf,'FileName','Rij_x1x3_plane.fig');
 
 %% plot two point correlation in x2-x3 plane
@@ -303,5 +318,4 @@ for i = 1% : 3
         %ylim([-1 1]*75);
     end
 end
-colormap redblue;
 set(gcf,'FileName','Rij_x2x3_plane.fig');

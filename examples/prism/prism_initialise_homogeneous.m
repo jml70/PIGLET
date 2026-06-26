@@ -3,16 +3,23 @@
 % initialise HomogeneousGP model from point cloud of position and velocity data
 
 %% input parameters
-src_dir         = 'L:\ptvdata\SquarePrism\DS50_TR10\';
-input_pat       = '%s/t%05d.mat';
+% Update this with the path to where the imported tracks have been saved
+src_dir         = 'L:\ptvdata\PIGLET\prism\DS10\';
+% Specify the pattern under which input velocity fields are saved
+input_pat       = '%s/s%04d.mat';
+% Specify the range of input data
 input_range     = 1 : 120;
-model_pat       = '%s/120L25/epoch0/HomogeneousGP.mat';
-u_noise_var     = [50 50 200];   % estimated noise variance, mm^2/s^2
-H               = 50;   % prism height, mm
-sigma_rbf       = 25;   % characteristic width of Gaussian blob model
-model_resolution= [50 80 20];%[38 60 15]*2; % grid resolution for reconstruction
-n_max_iter      = 50;  % maximum number of iterations for fminunc
-
+% Specify the path of the model used to 
+model_pat       = '%s/epoch0/HomogeneousGP.mat';
+% Specify an initial guess for the noise variance, in mm^2/s^2
+u_noise_var     = [50 50 200];
+% Specify the characteristic width of Gaussian blob model
+sigma_rbf       = 25;   
+% Specify the grid resolution for reconstruction
+model_resolution= [50 80 20];
+% Specify the maximum number of iterations for fminunc
+n_max_iter      = 100; 
+% Font size for debugging plots
 font_size       = 20;
 
 %% model file
@@ -24,15 +31,12 @@ if exist(model_dir, 'dir') == 0
 end
 
 %% create flow object
+% this is used to store useful properties for normalisation and plotting
+% later. it can be any arbitrary metadata you like
+flow            = struct();
 flow.U0         = 150; % freestream velocity, mm/s
-flow.nu         = 1; % kinematic viscosity, mm^2/s
-flow.H          = H; % prism height, mm
-
-%% start parallel pool
-pool            = gcp('nocreate');
-if isempty(pool)
-    pool        = parpool('Threads');
-end
+flow.nu         = 1;   % kinematic viscosity, mm^2/s
+flow.H          = 50;  % prism height, mm
 
 %% domain for two point correlation
 input_file      = sprintf(input_pat, src_dir, input_range(1));
@@ -77,7 +81,6 @@ fprintf('   %d particles\n', ds.np);
 fprintf('   mean particle spacing   = %0.2f mm\n', ell_p);
 fprintf('   cutoff wavenumber k_cut = %0.2f mm^{-1}\n', k_cut);
 fprintf('   maximum wavenumber k_max= %0.2f %0.2f %0.2f mm^{-1}\n', k_max);
-
 
 %% gather training data for mean flow field
 fprintf('------------------------------------------------------------------\n');

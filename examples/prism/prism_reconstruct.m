@@ -4,39 +4,46 @@
 % homogeneous gaussian process model
 
 %% input parameters
-src_dir         = 'L:\ptvdata\SquarePrism\';
-if isunix
-    src_dir     = '/scratch/jml1g18/SquarePrism/';
-end
-src_range       = 1;%:120;              % range of datasets to process, leave empty if obtained from model
-input_pat       = '%s/%s/../t%05d.mat';
-recon_pat       = '%s/%s/epoch%d/t%05d-robust.mat';
+% Update this path with the path to the Square Prism sample data
+src_dir         = 'L:\ptvdata\PIGLET\prism\';
+% range of datasets to process, leave empty if obtained from model
+src_range       = 1:120;              
+% specify the pattern under which the input data are saved
+input_pat       = '%s/%s/s%04d.mat';
+% specify the file pattern under which the output data are saved
+recon_pat       = '%s/%s/epoch%d/t%05d-Exact.mat';
+% specify the pattern used to load the Gaussian process model
 model_pat       = '%s/%s/epoch%d/HomogeneousGP.mat';
+% specify where an updated model containing training data will be saved
 update_pat      = '%s/%s/epoch%d/HomogeneousGP-t%05d.mat';
+% specify the training epoch, or -1 for latest
+epoch           = 0;
+% specify the dataset 
+dset            = 'DS10/';
 
-epoch           = 5;                % training epoch
-dset            = 'DS50_FP10/120L25/';
+% multithreading options: specify number of threads/process for parfor
+if ispc
+    n_threads_per_process = 3;       
+else
+    n_threads_per_process = 3;
+end
 
-font_size       = 20;
-
+% GPR parameters
 use_acceleration= false;            % use acceleration?
 n_max_iter      = 1000;             % maximum number of iterations for MAP estimate
 n_p_max         = 12e3;            % max number of particles for MAP first guesss
 n_edge          = 10;              % number of points used to represent prism edge
-
 addbc           = false;           % add points on boundary?
 ensemble_size   = 30;              % number of realisations for ensemble
-robust          = true;           % use robust regression?
+robust          = false;           % use robust regression?
 robust_threshold= 4;               % z-score threshold for robust regression
-training        = isunix;            % update training data?
+training        = true;            % update training data?
 update_after    = true;            % update the model after training complete?
 uncertainty     = true;            % evaluate regression uncertainty
+ensemble        = true ;           % save ensemble of reconstructed velocity fields to file afterwards?
 
-if ispc
-    n_threads_per_process = 20;       % number of threads/process for parfor
-else
-    n_threads_per_process = 3;
-end
+% font size used for debug plots
+font_size       = 20;
 
 %% check compatibility of options
 if use_acceleration
@@ -107,11 +114,9 @@ fprintf('%s\n', update_file);
 input_file      = sprintf(input_pat, src_dir, dset, src_range(1));
 fprintf('   loading prototype field %s\n', input_file);
 ds              = load(input_file);
-% acceleration noise cannot exceed acceleration variance
-a_rms           = rms(ds.ap{1},2);
+
+warning('manual override of acceleration noise');
 gpmodel.accNoiseVariance = [6.764e+04; 7.752e+04; 9.596e+05];
-%[Xstencil,Vstencil,Astencil] = ppstencil(ds.t, mean(ds.t), 2);
-%gpmodel.accNoiseVariance = sum(Astencil.^2)/sum(Vstencil.^2) * gpmodel.noiseVariance;
 
 %% reset training data
 gpmodel.resetKernelTrainingData();
@@ -122,7 +127,7 @@ disp(src_range);
 
 %% launch multiple processes 
 trained_models          = [];
-%spmd(pool)
+spmd(pool) % comment out to execute without parallel processing
     %% initialise parallel environment
     maxNumCompThreads(n_threads_per_process);
 
@@ -195,6 +200,7 @@ trained_models          = [];
                 pos, vel, [], ...
                 'Exact', ...
                 'Robust', robust, 'RobustThreshold', robust_threshold, ...
+                'Ensemble', ensemble, ...
                 'EnsembleSize', ensemble_size, ...
                 'EnsembleUncertainty', uncertainty, ...
                 'EnsembleTraining', training);
@@ -209,10 +215,19 @@ trained_models          = [];
         ds.u_cross_uncertainty= recon.uncertainty(:, 1:n_cross);
         recon.velocity(:,1:n_cross) = [];
         recon.uncertainty(:,1:n_cross)=[];
-        
+
         % extract velocity field reconstruction
         ds.ui_recon      = permute(reshape(recon.velocity   , [3 n_grid]), [2 3 4 1]); % estimated velocity field
         ds.ui_uncertainty= permute(reshape(recon.uncertainty, [3 n_grid]), [2 3 4 1]); % uncertainty in estimated field
+
+        % save ensemble
+        if recon.options.Ensemble && ensemble
+            recon.ensemble.output(:,1:n_cross,:) = [];
+            ds.ui_ensemble=reshape(recon.ensemble.output, 3, n_grid(1), n_grid(2), n_grid(3), []);
+            ds.ui_ensemble=permute(ds.ui_ensemble, [2 3 4 1 5]);% nx,ny,nz,3,T
+        else
+            ds.ui_ensemble=ds.ui_recon;
+        end
     
         % save options in structure
         ds.options      = recon.options;      % optional arguments passed to reconstruction
@@ -238,7 +253,7 @@ trained_models          = [];
         ds.p_recon      = gpmodel.pressure(ds.weights, xquery);
         ds.p_recon      = reshape(ds.p_recon, n_grid);
         % comment this line if you want to save the weights
-        %ds              = rmfield(ds, 'weights');
+        ds              = rmfield(ds, 'weights');
     
         %% report cross-validation statistics
         u_cross_error   = ds.u_cross_recon - ds.u_cross_ref;
@@ -265,7 +280,7 @@ trained_models          = [];
     if training
         trained_models = gpmodel;
     end
-%end
+end % comment out to execute without parallel processing
 
 %% save to file
 if training
@@ -316,6 +331,7 @@ if isunix
     return;
 end
 return;
+
 %% display reconstruction in 3D
 xp_sel  = ds.xp{1};
 up_sel  = ds.up{1};
@@ -344,7 +360,7 @@ ylabel('$y$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
 zlabel('$z$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
 set(gca,'TickLabelInterpreter','latex','fontsize',font_size);
 cb=colorbar;
-colormap(redblue);
+colormap(parula);
 title(cb,'$v/U_b$', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
 
@@ -368,13 +384,12 @@ plot(xp_sel(2,:), xp_sel(1,:), 'ko', 'markerfacecolor', 'k', 'markersize', 4);
 
 axis equal tight xy;
 cb=colorbar;
-colormap(redblue);
+colormap(parula);
 xlim(x2vec([1 end]));
 ylim(x1vec([1 end]));
 caxis([0 180]);
 title(cb,'$U$ [mm/s]', 'interpreter', 'latex', 'fontsize', font_size);
 set(cb,'TickLabelInterpreter','latex','fontsize',font_size);
-colormap(brewermap(64,'PuBu'))
 
 ylabel('$y$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
 xlabel('$x$ [mm]', 'interpreter', 'latex', 'fontsize', font_size);
