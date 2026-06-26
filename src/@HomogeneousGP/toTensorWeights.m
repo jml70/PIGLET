@@ -35,23 +35,13 @@ function tensorWeights = toTensorWeights(obj, vectorWeights, options)
     % permute to (3,T,n1,n2,n3)
     tensorWeights   = permute(tensorWeights, [4 5 1 2 3]); % 3,T,n1,n2,n3
 
-    switch(obj.weightFormat)
-    case 1
-        % method 1: fourier transform
-        % convert from real valued format to complex valued format for use with designMatrixProduct
-        %tensorWeights   = fft(fft(fft(tensorWeights,[],3),[],4),[],5) / sqrt(prod(obj.n_x));
-        tensorWeights   = tensorWeights  / sqrt(prod(obj.n_x));
-        tensorWeights   = fft(tensorWeights,[],3);
-        tensorWeights   = fft(tensorWeights,[],4);
-        tensorWeights   = fft(tensorWeights,[],5);
-    case 2
-        % method 2: complex conjugate pairs
-        ik1p = [1 obj.n_x(1):-1:2];
-        ik2p = [1 obj.n_x(2):-1:2];
-        ik3p = [1 obj.n_x(3):-1:2];
-        tensorWeights = (1+1i)*tensorWeights;
-        tensorWeights = 0.5*(tensorWeights + conj(tensorWeights(:,:,ik1p,ik2p,ik3p)));
-    end
+    % use fourier transform to
+    % convert from real valued format to complex valued format for use with designMatrixProduct
+    %tensorWeights   = fft(fft(fft(tensorWeights,[],3),[],4),[],5) / sqrt(prod(obj.n_x));
+    tensorWeights   = tensorWeights  / sqrt(prod(obj.n_x));
+    tensorWeights   = fft(tensorWeights,[],3);
+    tensorWeights   = fft(tensorWeights,[],4);
+    tensorWeights   = fft(tensorWeights,[],5);
 
     %% account for normalisation if requested
     if options.Normalised    
