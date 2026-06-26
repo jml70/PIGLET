@@ -59,7 +59,8 @@ To install PIGLET:
 1. Navigate to the PIGLET root directory
 2. Edit `makepath.m` and provide paths to your local installation of finufft
 3. Run `makepath` to add PIGLET to your MATLAB path
-
+4. Download and extract data for the examples from [huggingface](https://huggingface.co/datasets/jml70/PIGLET-TestCases)
+ 
 ## Running Examples
 
 Test cases and example scripts are located in the `examples` folder:
