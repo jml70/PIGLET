@@ -15,6 +15,8 @@ function fromIsotropicGP(obj, hit, options)
     %% copy noise variance
     obj.noiseVariance = hit.noiseVariance;
     obj.accNoiseVariance = hit.accNoiseVariance;
+    % copy flow metadata
+    obj.flow = hit.flow;
 
     %% initialise mean flow from HIT
     % since HIT model defines mean flow on a smaller grid, we need to
