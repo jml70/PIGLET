@@ -1,6 +1,8 @@
 # Square Prism Wake Flow
 
 This case shows an example of how experimental data acquired using DaViS Shake-The-Box (STB) can be processed using PIGLET.
+A full description of the dataset and the methodology used are available at [https://doi.org/10.1103/zvm4-wtkq](https://doi.org/10.1103/zvm4-wtkq).
+
 The main steps in velocity field reconstruction are:
 1. **`prism_import.m`** - Imports STB particle tracks from DaViS format into PIGLET. Optionally, the tracks can be partitioned into training and testing sets for cross-validation. Note: this requires the `lvpyio` package to be installed in your MATLAB Python environment.
 2. **`prism_initialise_homogeneous.m`** - Initialises a `HomogeneousGP` model with an initial mean flow and Gaussian-blob covariance.
